@@ -3,7 +3,7 @@
 // it stops where the engineer has to act.
 const test = require('node:test');
 const assert = require('node:assert');
-const { nextStep } = require('../lib/chain');
+const { nextStep, afterQuestions } = require('../lib/chain');
 
 const ok = { status: 'checked', check: { ready: true, items: [] } };
 test('a check with nothing to fix goes on to draw', () => {
@@ -43,4 +43,55 @@ test('a cancelled run never goes on', () => {
 test('the main process runs the chain from the finished job', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(src, /nextStep\(kind, result, \{[^}]*cancelled/);
+});
+
+// ---- questions (engine 4.0 bundles): reading cards before the first draw, crossing cards after it ----
+const asks = { asks: true, hasKey: true };
+test('a ready check asks the reading questions when the engine can ask them', () => {
+  assert.deepStrictEqual(nextStep('check', ok, Object.assign({ runId: 'R1' }, asks)), { kind: 'questions', stage: 'reading' });
+  // a marked drawing still asks (the questions may be none)
+  const marked = { status: 'checked', check: { ready: true, mode: 'equipment', items: [] } };
+  assert.deepStrictEqual(nextStep('check', marked, Object.assign({ runId: 'R1' }, asks)), { kind: 'questions', stage: 'reading' });
+  assert.deepStrictEqual(nextStep('check', { status: 'checked', check: { ready: false, items: [] } }, asks), { stop: 'check_fix' });
+});
+test('reading questions stop the chain', () => {
+  const q = { status: 'questions', kind: 'questions', stage: 'reading', cards: 3 };
+  assert.deepStrictEqual(nextStep('questions', q, Object.assign({ runId: 'Q1', stage: 'reading' }, asks)), { stop: 'questions', runId: 'Q1' });
+});
+test('no cards goes straight to draw', () => {
+  const q = { status: 'none', kind: 'questions', stage: 'reading', cards: 0 };
+  assert.deepStrictEqual(nextStep('questions', q, Object.assign({ runId: 'Q1', stage: 'reading' }, asks)), { kind: 'draw', decisionsFrom: 'Q1' });
+});
+test('a questions run that failed stops the chain', () => {
+  assert.deepStrictEqual(nextStep('questions', { status: 'error', kind: 'questions' }, Object.assign({ runId: 'Q1', stage: 'reading' }, asks)), { stop: 'failed' });
+});
+test('after the reading questions are answered, Continue draws with their replies', () => {
+  assert.deepStrictEqual(afterQuestions('reading', { runId: 'Q1' }), { kind: 'draw', decisionsFrom: 'Q1' });
+});
+test('crossing questions after the first draw', () => {
+  const d = { status: 'done', outlets: { routed: 10, marked: 12 } };
+  assert.deepStrictEqual(nextStep('draw', d, Object.assign({ runId: 'R2' }, asks)), { kind: 'questions', stage: 'crossing', fromRunId: 'R2' });
+  const q = { status: 'questions', kind: 'questions', stage: 'crossing', cards: 2 };
+  assert.deepStrictEqual(nextStep('questions', q, Object.assign({ runId: 'Q2', stage: 'crossing', from: 'R2' }, asks)), { stop: 'questions', runId: 'Q2' });
+  // without the question builder (bundles before 4.0) the draw goes on as before
+  assert.deepStrictEqual(nextStep('draw', d, { runId: 'R2', hasKey: true }), { kind: 'repair', fromRunId: 'R2' });
+});
+test('Continue after the crossing questions draws again, replaying the replies so far', () => {
+  assert.deepStrictEqual(afterQuestions('crossing', { runId: 'Q2' }), { kind: 'draw', decisionsFrom: 'Q2', afterCrossing: true });
+});
+test('the second draw goes on to repair or edit', () => {
+  const d = { status: 'done', outlets: { routed: 10, marked: 12 } };
+  assert.deepStrictEqual(nextStep('draw', d, Object.assign({ runId: 'R3', afterCrossing: true }, asks)), { kind: 'repair', fromRunId: 'R3' });
+  const all = { status: 'done', outlets: { routed: 12, marked: 12 } };
+  assert.deepStrictEqual(nextStep('draw', all, Object.assign({ runId: 'R3', afterCrossing: true }, asks)), { kind: 'edit', fromRunId: 'R3', skipped: 'repair_not_needed' });
+});
+test('no crossing cards: the first draw goes on to repair or edit without drawing again', () => {
+  const d = { status: 'done', outlets: { routed: 10, marked: 12 } };
+  const q = { status: 'none', kind: 'questions', stage: 'crossing', cards: 0 };
+  assert.deepStrictEqual(nextStep('questions', q, Object.assign({ runId: 'Q2', stage: 'crossing', from: 'R2', fromResult: d }, asks)), { kind: 'repair', fromRunId: 'R2' });
+  assert.deepStrictEqual(nextStep('questions', q, { runId: 'Q2', stage: 'crossing', from: 'R2', fromResult: d, hasKey: false, asks: true }), { kind: 'edit', fromRunId: 'R2', skipped: 'repair_no_key' });
+});
+test('unknown questions stage never goes on', () => {
+  assert.deepStrictEqual(nextStep('questions', { status: 'none', cards: 0 }, { runId: 'Q', stage: 'later' }), { stop: 'failed' });
+  assert.deepStrictEqual(afterQuestions('later', { runId: 'Q' }), { stop: 'failed' });
 });

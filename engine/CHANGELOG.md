@@ -8,6 +8,8 @@
   region-level answers (`regions`, `crossing`) tied to a region by a signature (floor name, centroid in metres, label). A
   signature that no longer matches is an orphan: reported in `understanding.json` `answers.orphans`, never applied.
   `run_job(..., answers_file=...)` loads it; engineer answers come after any agent override and win.
+  An optional `notes` list (`{card, kind, text, not_sure}`) keeps the engineer's free text and "not sure" per question
+  card; the engine reads past it.
 - **Picture task** (`understand/region_pictures.py`, task `region_kind`, thresholds in `config/questions.json`): for unnamed
   regions (kind `unlabelled`, at least 4 m2) that hold an ambiguous or unresolved position, the agent gets the plan's own line
   work with the region ids written on it (`vision/regions/<floor>-<nn>.png`, at most 40 regions and aspect at most 3:1 per

@@ -204,3 +204,20 @@ def test_run_job_takes_an_answers_file_and_reports_an_invalid_one(tmp_path):
     res = run_job(p, tmp_path / "job2", unit="m", answers_file=bad)
     assert res["status"] == "error" and "labels.X" in res["message"]
     assert json.loads((tmp_path / "job2" / "job-result.json").read_text())["status"] == "error"
+
+
+def test_engineer_notes_are_valid_and_change_nothing(tmp_path):
+    """The app keeps the engineer's free text and "not sure" per card in notes; the engine reads past them."""
+    f = tmp_path / "answers.json"
+    data = {"format": "medgas-answers/1.0", "symbols": {"BED-A": "patient_bed"},
+            "notes": [{"card": "c0ffee0000000001", "kind": "crossing", "text": "the store is a shaft"},
+                      {"card": "c0ffee0000000002", "kind": "symbol_role", "not_sure": True}]}
+    f.write_text(json.dumps(data), encoding="utf-8")
+    loaded = load_answers(f)
+    without = dict(loaded)
+    del without["notes"]
+    assert to_project(loaded) == to_project(without)
+    bad = dict(data, notes=[{"card": "c0ffee0000000001", "command": "reroute"}])
+    f.write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(AnswersError, match=r"notes\[0\]"):
+        load_answers(f)

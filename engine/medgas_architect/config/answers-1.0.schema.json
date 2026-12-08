@@ -18,9 +18,21 @@
                                       "emergency", "theatre", "non_clinical", "prohibited", "corridor"]}
   },
   "regions": {"type": "array", "items": {"$ref": "#/$defs/region_answer"}},
-  "crossing": {"type": "array", "items": {"$ref": "#/$defs/crossing_answer"}}
+  "crossing": {"type": "array", "items": {"$ref": "#/$defs/crossing_answer"}},
+  "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}}
  },
  "$defs": {
+  "note": {
+   "type": "object",
+   "required": ["card"],
+   "additionalProperties": false,
+   "properties": {
+    "card": {"type": "string"},
+    "kind": {"type": "string"},
+    "text": {"type": "string"},
+    "not_sure": {"type": "boolean"}
+   }
+  },
   "signature": {
    "type": "object",
    "required": ["floor_name", "centroid_m", "label"],
