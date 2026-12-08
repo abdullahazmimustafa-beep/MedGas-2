@@ -183,13 +183,38 @@ plan has the same structure the edit file needs (zones with `demands`, `avsu_xy`
 - [ ] **Step 3: Run** → FAIL. **Step 4: Implement.** **Step 5: Run** recalc, runner, engine suites → all pass.
 - [ ] **Step 6: Commit** `recalc 0.3: edit file and recalculation for auto-planned runs`.
 
+### Task 6c: Engine faults found on the Atrium test drawing (engine 4.0)
+
+Added during execution (controller ruling, 2026-12-09). The owner supplied an AI-generated 1,000-bed test hospital
+(`Atrium_1000_Test.dxf`) to test the app on. Its earlier test with engine 3.3 (project doc
+`medgas-atrium-1000-real-test-2026-12-08`) found three general faults that 4.0 inherited unchanged; Task 7 cannot
+pass on it without them.
+
+**Files:**
+- Modify: `engine/medgas_architect/understand/rooms.py` (shaft kind), `engine/medgas_architect/calc/calculate.py` (`_size`), the run status where 0 routed outlets is reported as done (find it in pipeline/api), `app/runner/check.py` (severity)
+- Create: `engine/tests/test_v40_atrium_faults.py`, `app/runner/tests/test_check_severity.py` (or extend test_check.py)
+
+**Faults and required behaviour:**
+- A. A region becomes `shaft` because of its label even when it is a large connected circulation space, which then
+  blocks every route. Required: a shaft label makes a region a shaft only when the region is small (threshold in
+  config, starting 30 m², justified on more than one drawing); a larger region keeps its circulation/other kind and
+  the label is reported. A run that routes 0 of its outlets is never `done` (status `stopped` with the reason).
+- B. Pressure upsizing stops for the whole gas when the steepest section on the worst path is already the largest
+  table diameter. Required: choose among the sections that can still grow; stop only when none can.
+- C. The check marks recognised terminal blocks on a non-gas layer inside a zone as "confirm"; they silently get no
+  gas. Required: level "fix".
+
+- [ ] **Step 1: Write the failing tests** on synthetic drawings: a riser label inside a large corridor region → region not a shaft, routes reach outlets; a run with 0 routed outlets → status stopped; a worst path whose steepest section is at the table maximum while another section can grow → limit met; terminal blocks on a non-gas layer inside a zone → check item level "fix".
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** (general rules only; no Atrium-specific value). **Step 4:** engine suite, runner tests → all pass; Karbala-like regression: the existing engine tests that cover real-drawing patterns stay green.
+- [ ] **Step 5: Rebuild `bundles/medgas-architect-v4.0.zip`** (unreleased, so rebuilt in place — controller ruling) and update its sha256/bytes in `updates.json`. **Commit** `engine 4.0: shaft size, upsizing past a maxed section, zero-routed status; check severity`.
+
 ### Task 7: Real drawings, determinism, regression
 
 **Files:**
 - Create: `experiments/plan2-check/run.py`, `experiments/plan2-check/RESULTS.md`
 
-- [ ] **Step 1:** For Royal, Al-Warith and Karbala (without pipes): run `questions(reading)` with the key; accept every suggestion and answer the remaining cards with the defaults (a "lazy engineer"); `draw`; `questions(crossing)`; accept suggestions; `draw`. Record cards per stage, positions settled, terminals routed, wall and structure crossings, time.
-- [ ] **Step 2: Determinism:** repeat the whole sequence in fresh folders with `provider=None` and the saved `agent-decisions.json`; `network.json`, `calculation.json` and the workbook values must be identical.
+- [ ] **Step 1:** For Royal, Al-Warith and Karbala (without pipes), and the owner's AI-generated test drawing Atrium_1000_Test (marked; work/atrium.dxf): run `questions(reading)` with the key; accept every suggestion and answer the remaining cards with the defaults (a "lazy engineer"); `draw`; `questions(crossing)`; accept suggestions; `draw`. Record cards per stage, positions settled, terminals routed, wall and structure crossings, time.
+- [ ] **Step 2: Determinism (owner: run it several times):** repeat the whole sequence three times in fresh folders with `provider=None` and the saved `agent-decisions.json`; `network.json`, `calculation.json` and the workbook values must be identical.
 - [ ] **Step 3: Regression (Review Focus 5):** `sample-8-outlets.dxf` and Al-Warith with pipes through engine 4.0 vs 3.3: identical `calculation.json`; no reading card for what the marks answer.
 - [ ] **Step 4:** Write `RESULTS.md`; state that all three drawings took part in development. Commit; push `main`.
 
