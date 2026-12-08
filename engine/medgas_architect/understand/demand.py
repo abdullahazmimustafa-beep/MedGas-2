@@ -211,7 +211,7 @@ def _make(k, fl, role, reps, xy, xy_basis, reg, label, contain, programme, appro
         status = "proposed" if status == "confirmed_required" else status
         reasons.append("room label associated by line of sight, not by a closed room boundary")
     if dept is None:
-        if rkind in ("circulation", "non_clinical", "prohibited", "source_room", "shaft", "exterior"):
+        if rkind in ("circulation", "non_clinical", "prohibited", "source_room", "shaft") or (answered and rkind == "exterior"):
             status = "excluded"
             reasons.append(f"position stands in a {rkind} space ('{label or '-'}'): no clinical demand assumed; engineer may override")
         else:

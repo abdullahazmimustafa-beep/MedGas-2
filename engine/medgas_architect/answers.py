@@ -63,7 +63,8 @@ def to_project(answers, project=None):
             fd[fam] = {"role": None if role in NON_ROLES else role, "decided_by": "engineer", "why": f"answers file: {role}"}
         project["family_decisions"] = fd
     if answers.get("labels"):
-        project["room_label_departments"] = dict(project.get("room_label_departments", {}), **answers["labels"])
+        project["room_label_departments"] = dict(project.get("room_label_departments", {}),
+                                                         **{k: ("circulation" if v == "corridor" else v) for k, v in answers["labels"].items()})
     ov = []
     for r in answers.get("regions", []):
         ov.append({"floor": r["floor"], "region": r["region"], **_entry(r, r["kind"])})
@@ -71,14 +72,17 @@ def to_project(answers, project=None):
         ov.append({"floor": c["floor"], "region": c["region"], **_entry(c, "corridor" if c["pass"] else "prohibited"), "crossing": True})
     if ov or "region_overrides" in project:
         by_floor = {fl: {rid: dict(v) for rid, v in regs.items()} for fl, regs in project.get("region_overrides", {}).items()}
+        ov.sort(key=lambda o: o["by"] != "agent")           # agent entries first (stable): the engineer's always come last
         for o in ov:
             e = {k: o[k] for k in ("kind", "signature", "by")}
+            cur = by_floor.get(o["floor"], {}).get(o["region"])
+            if e["by"] == "agent" and cur and cur.get("by") == "engineer":
+                continue                           # an agent answer never replaces the engineer's
             if o.get("crossing") and e["kind"] == "corridor":
-                cur = by_floor.get(o["floor"], {}).get(o["region"])
-                if cur and (cur["kind"] in DEPARTMENTS):
+                if cur and cur["kind"] in DEPARTMENTS:
                     continue                       # a pass answer never replaces a clinical kind
                 e["crossing_pass"] = True
-            by_floor.setdefault(o["floor"], {})[o["region"]] = e     # later entries win: the engineer's come last
+            by_floor.setdefault(o["floor"], {})[o["region"]] = e
         project["region_overrides"] = by_floor
     return project
 
@@ -97,6 +101,9 @@ def apply_region_overrides(spaces, overrides, f, floor_names=None):
                 orphans.append({"floor": floor, "region": rid, "why": why})
                 continue
             kind = e["kind"]
+            if e.get("crossing_pass") and reg.kind == "clinical":
+                reg.notes.append(f"answers: pipes may pass ({e.get('by', 'engineer')}); the room stays clinical")
+                continue                           # passable, not a corridor: kind and department unchanged
             if kind in DEPARTMENTS:
                 reg.kind, reg.department = "clinical", kind
             else:

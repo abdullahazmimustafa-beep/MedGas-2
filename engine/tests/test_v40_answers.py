@@ -132,3 +132,75 @@ def test_invalid_answers_file_stops_with_its_path(tmp_path):
     with pytest.raises(AnswersError) as ex:
         load_answers(a)
     assert "regions[0].kind" in str(ex.value)
+
+
+# ---- review round 1 ----
+def _write(tmp_path, answers, name="answers.json"):
+    a = tmp_path / name
+    a.write_text(json.dumps(dict({"format": "medgas-answers/1.0"}, **answers)))
+    return a
+
+
+def test_corridor_label_answer_becomes_circulation_not_a_department(tmp_path):
+    p, _ = _drawing(tmp_path, rename={"WC": "ROOM Q"})
+    a = _write(tmp_path, {"labels": {"ROOM Q": "corridor"}})
+    project = to_project(load_answers(a), {})
+    assert project["room_label_departments"] == {"ROOM Q": "circulation"}
+    _, S = _understand(p, tmp_path / "u", project)
+    fid, reg = _region_by_label(S, "ROOM Q")
+    assert reg.kind == "circulation" and reg.department is None
+    assert all(x.department != "corridor" for x in S["demands"])
+
+
+def test_pass_answer_on_a_labelled_clinical_room_keeps_its_demands(tmp_path):
+    p, _ = _drawing(tmp_path)
+    _, S0 = _understand(p, tmp_path / "u0")
+    fid, reg = _region_by_label(S0, "WARD 1")
+    before = [(x.id, x.status, x.department) for x in _room_with_bed(S0, reg.id)]
+    assert before and all(d == "ward" for _, _, d in before)
+    name = next(fl.name for fl in S0["floors"] if fl.id == fid)
+    a = _write(tmp_path, {"crossing": [_answer(S0, fid, reg, name, **{"pass": True, "by": "engineer"})]})
+    _, S1 = _understand(p, tmp_path / "u1", to_project(load_answers(a), {}))
+    r1 = S1["spaces"][fid].regions[reg.id]
+    assert r1.kind == "clinical" and r1.department == "ward"
+    assert [(x.id, x.status, x.department) for x in _room_with_bed(S1, reg.id)] == before
+
+
+@pytest.mark.parametrize("agent_first", [True, False])
+def test_engineer_answer_wins_over_agent_in_either_order(agent_first):
+    sig = {"floor_name": "F", "centroid_m": [1.0, 2.0], "label": "X"}
+    eng = {"floor": "F1", "region": "R3", "signature": sig, "kind": "prohibited", "by": "engineer"}
+    ag = {"floor": "F1", "region": "R3", "signature": sig, "kind": "ward", "by": "agent"}
+    regions = [ag, eng] if agent_first else [eng, ag]
+    ov = to_project({"format": "medgas-answers/1.0", "regions": regions})["region_overrides"]["F1"]["R3"]
+    assert ov["kind"] == "prohibited" and ov["by"] == "engineer"
+    # an engineer entry already in the project is not replaced by an agent entry of the file either
+    ov = to_project({"format": "medgas-answers/1.0", "regions": [ag]},
+                    {"region_overrides": {"F1": {"R3": {"kind": "prohibited", "signature": sig, "by": "engineer"}}}})
+    assert ov["region_overrides"]["F1"]["R3"]["kind"] == "prohibited"
+
+
+def test_exterior_named_room_without_answers_keeps_its_status(tmp_path):
+    p, _ = _drawing(tmp_path, rename={"WARD 1": "ROOF TERRACE"})
+    _, S = _understand(p, tmp_path / "u")
+    fid, reg = _region_by_label(S, "ROOF TERRACE")
+    assert reg.kind == "exterior"
+    beds = _room_with_bed(S, reg.id)
+    assert beds and all(x.status in ("ambiguous", "unresolved") for x in beds)
+
+
+def test_run_job_takes_an_answers_file_and_reports_an_invalid_one(tmp_path):
+    from medgas_architect.api import run_job
+    p, _ = _drawing(tmp_path)
+    _, S0 = _understand(p, tmp_path / "u0")
+    fid, reg = _region_by_label(S0, "WARD 1")
+    name = next(fl.name for fl in S0["floors"] if fl.id == fid)
+    a = _write(tmp_path, {"regions": [_answer(S0, fid, reg, name, kind="ward", by="engineer")]})
+    res = run_job(p, tmp_path / "job", unit="m", answers_file=a)
+    saved = json.loads((tmp_path / "job" / "understanding.json").read_text())
+    assert saved["answers"] == {"applied": 1, "orphans": []} and res["status"] in ("done", "stopped")
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"format": "medgas-answers/1.0", "labels": {"X": "spaceship"}}))
+    res = run_job(p, tmp_path / "job2", unit="m", answers_file=bad)
+    assert res["status"] == "error" and "labels.X" in res["message"]
+    assert json.loads((tmp_path / "job2" / "job-result.json").read_text())["status"] == "error"
