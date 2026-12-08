@@ -16,6 +16,62 @@ def count_questions(unknown: list[dict]) -> int:
     return named + unnamed
 
 
+UNSETTLED = ("ambiguous", "unresolved")
+FAMILY_SETTLED = ("confirmed", "rejected")
+CONFIDENT = 0.8
+
+
+def _confident(pic, key):
+    a = pic.get(key)
+    return bool(a) and a.get("kind") != "unknown" and a.get("confidence", 0) >= CONFIDENT
+
+
+def focused_questions(registry: list, classes: dict, pictures: dict, crossed: dict) -> dict:
+    """What the engineer must answer when only result-changing things are asked.
+
+    registry: demand positions (engine demand-registry.json); classes: family -> {"status"};
+    pictures: (floor, region) -> picture-task answer; crossed: floor -> region ids a draft pipe crosses
+    whose kind the code could not settle.
+    1. symbols: unconfirmed families that produce at least one unsettled position.
+    2. departments: one per distinct label of unsettled positions; unnamed rooms whose picture answer is not
+       confident, one card per floor.
+    3. crossed rooms not settled by a confident picture answer, one card per floor.
+    """
+    open_ = [d for d in registry if d.get("status") in UNSETTLED]
+    symbols = sorted({r.get("family") for d in open_ for r in d.get("representations") or []
+                      if (classes.get(r.get("family")) or {}).get("status") not in FAMILY_SETTLED})
+    labels = sorted({norm_label(d["room_label"]) for d in open_ if norm_label(d.get("room_label"))})
+    unnamed = sorted({(d["floor"], d["region"]) for d in open_ if not norm_label(d.get("room_label"))
+                      and d.get("region") and not _confident(pictures, (d["floor"], d["region"]))})
+    cross = sorted((f, r) for f, rs in crossed.items() for r in rs if not _confident(pictures, (f, r)))
+    cards = {"symbols": len(symbols), "department_labels": len(labels),
+             "department_unnamed": len({f for f, _ in unnamed}), "crossed": len({f for f, _ in cross})}
+    cards["total"] = sum(cards.values())
+    return {"symbols": symbols, "department_labels": labels, "department_unnamed_rooms": unnamed,
+            "crossed_rooms": cross, "cards": cards}
+
+
+def crossed_regions(network: dict, spaces: dict, kinds=("unlabelled",)) -> dict:
+    """floor -> ids of regions of the given kinds that a drafted pipe passes through, in first-crossing order.
+    Each edge is sampled every half grid cell."""
+    out = {}
+    for fid, fl in (network.get("floors") or {}).items():
+        sp = spaces.get(fid)
+        if sp is None:
+            continue
+        seen = []
+        for e in fl.get("edges") or []:
+            pts = e.get("pts") or []
+            for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+                n = max(1, int(max(abs(x1 - x0), abs(y1 - y0)) / (sp.cell / 2)))
+                for k in range(n + 1):
+                    r = sp.region_at(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n)
+                    if r is not None and r.kind in kinds and r.id not in seen:
+                        seen.append(r.id)
+        out[fid] = seen
+    return out
+
+
 def summarise(work, names):
     """One row per drawing from work/<name>/trial.json and the two understanding.json files (code only / with the
     engine's own agent tasks)."""

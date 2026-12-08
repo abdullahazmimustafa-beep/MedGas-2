@@ -1,5 +1,7 @@
 # Agent accuracy trial: results (2026-12-09)
 
+Updated the same day with a recount under the focused rule the owner approved (section "Recount").
+
 Engine: medgas-architect 3.3 reading stage (`understand`). Agent: `claude-opus-5-5` through the Claude API.
 Drawings: the three hospitals without pipes (Al-Warith, Karbala, Royal). All three took part in earlier rule
 development, so nothing here is evidence of behaviour on an unseen drawing.
@@ -68,3 +70,39 @@ Ask only what changes the result, in this order:
 - after a first draft route exists: rooms a pipe crosses whose kind is unknown ("may the pipe pass here?").
 Everything else takes a stated default and is listed in the report. This needs a re-count on the same three
 drawings before the questions page is built.
+
+## Recount under the focused rule (owner approved, 2026-12-09)
+
+Rule (`score.focused_questions`, tested in `tests/test_focused.py`): ask only what changes the result.
+1. **Symbols:** families not confirmed or rejected that produce at least one unsettled patient position.
+2. **Departments:** one card per distinct room label of unsettled positions; unnamed rooms holding unsettled
+   positions whose picture answer is not confident, one card per floor.
+3. **Rooms a pipe crosses:** unnamed rooms crossed by a draft route whose picture answer is not confident,
+   one card per floor.
+
+The draft route came from the engine's automatic planning (source, riser and valve groups proposed by the code,
+no engineer marks), so step 3 counts are indicative: in MedGas 2 the engineer places those first, and the route
+will differ. Labelled rooms whose label stayed undecided are not in step 3 (only regions the code left unnamed).
+
+| | Royal | Al-Warith | Karbala |
+|---|---|---|---|
+| Patient positions / still unsettled | 99 / 2 | 229 / 74 | 242 / 79 |
+| Cards: symbols | 0 | 3 | 8 |
+| Cards: department labels | 0 | 8 | 1 |
+| Cards: unnamed rooms with positions (one per floor) | 1 (1 room) | 7 (17 rooms) | 4 (11 rooms) |
+| Cards: rooms a pipe crosses (one per floor) | 2 (14 rooms) | 6 (65 rooms) | 5 (19 rooms) |
+| **Cards in total** | **3** | **24** | **18** |
+| Draft route time | 88 s | 237 s | 50 s |
+
+Not counted in these totals, as the spec says: the per-floor placement cards (source, riser, valve boxes, zones).
+
+Findings
+- **The card count is now near the 15–20 target** (3, 24, 18), against 106–136 before.
+- **A card can still hold many answers.** Al-Warith's six crossing cards ask about 65 rooms. The engineer's
+  effort is closer to the number of rooms than to the number of cards; the card design must let him answer a
+  whole floor quickly (for example "all allowed" with exceptions clicked).
+- **Some symbol questions are obvious from the name** (Karbala: surgeon's stool, Mayo stand, endoscopy cart
+  were left as possible patient positions by geometry). The symbol question should show the agent's suggestion
+  pre-selected, so the engineer confirms with one click.
+- **Some department labels hold positions that are probably not patient positions** (Al-Warith: "w.c", "doctor
+  office", "nurse station"). The question should offer "not a patient position here" as an answer.
