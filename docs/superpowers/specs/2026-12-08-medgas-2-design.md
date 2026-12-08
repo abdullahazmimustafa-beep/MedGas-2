@@ -1,7 +1,7 @@
 # MedGas 2 — design (2026-12-08)
 
 Status: short design approved by the owner on 2026-12-08 ("start writing the document and building MedGas 2").
-This is the full version of that design. Nothing in it is built yet. The repository starts as an unmodified copy
+Section 6.1 added after the agent trial, with the owner's approval (2026-12-09). This is the full version of that design. The repository starts as an unmodified copy
 of MedGas Desktop 0.3.8 with its bundles (first commit); the first application is frozen in its own repository and
 is never changed by this work.
 
@@ -129,6 +129,19 @@ the problems page as "assumed, not asked".
 
 Limit of the method, stated to the owner: the application cannot ask about something no kind covers. Such a case
 shows up as an error in the result and is fixed by adding a kind to the catalogue in a later release.
+
+### 6.1 Focused rule (owner approved 2026-12-09, after the agent trial)
+
+The trial (`experiments/agent-trial/RESULTS.md`) found 106–136 questions per hospital when everything unclear is
+asked, and 3, 24 and 18 cards when only what changes the result is asked. The catalogue therefore asks only:
+1. `symbol_role` for families not confirmed or rejected that produce at least one unsettled patient position;
+2. `room_kind` for the distinct labels of rooms holding unsettled positions, and one card per floor for the
+   unnamed rooms holding unsettled positions that the picture reading did not settle;
+3. after the first draft route: one card per floor for the unnamed rooms a pipe crosses that the picture reading
+   did not settle ("may the pipe pass here?").
+Everything else takes its stated default and is listed. A card may hold many rooms; it offers "all as suggested"
+and per-room exceptions. The agent's suggestion is pre-selected on every card. A department card offers
+"not a patient position here".
 
 ## 7. Reading the building from content
 
