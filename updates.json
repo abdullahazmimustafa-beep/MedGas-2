@@ -68,6 +68,16 @@
       "min_app": "0.3.0",
       "needs": "medgas-architect 3.1",
       "notes": "Stage 3: as 0.1; the edit file writes the current routes in cyan so that magenta means only what the engineer draws, and greys magenta in the architecture of the copy. Reading and calculation unchanged."
+    },
+    {
+      "name": "medgas-recalc",
+      "version": "0.3",
+      "file": "bundles/medgas-recalc-0.3.zip",
+      "sha256": "a1d6b9c3a36fd4ddcb05b7869e43f29c0108a1ff3d1cfd1454f8666d5da84af1",
+      "bytes": 44653,
+      "min_app": "0.3.0",
+      "needs": "medgas-architect 3.1 (marked drawings) or 4.0 (automatically planned runs)",
+      "notes": "Stage 3: as 0.2, and the edit file and the recalculation now also work for runs the engine planned automatically from an unmarked drawing; the mode and the sizing path are read from the run. Marked runs give the same results as 0.2. Earlier versions stay installed beside it."
     }
   ],
   "more_bundles_note": "Helper packages used by application 0.3.0 and later; application 0.2.0 reads only 'bundles' and ignores this list."
