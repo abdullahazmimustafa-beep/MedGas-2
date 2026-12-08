@@ -37,6 +37,8 @@ class Prefs:
     cost_bend: float = 6.0
     reuse_factor: float = 0.25
     bundle_half_width_m: float = 0.0     # set by the generator: half-width of the parallel gas bundle
+    envelope_clearance: bool = True      # B1: a node is passable only when every gas of the bundle drawn at it lies
+                                         # in the building (off for the engineer-style export, which fits offsets)
     corridor_band_m: tuple = (0.4, 1.3)  # RP-04: preferred distance of a corridor run from the nearest wall
     cost_corridor_off_band: float = 0.6  # extra cost per corridor cell outside that band
     cost_restricted: float = 6.0         # extra cost per cell in a space that needs permission (car park ...)
@@ -103,6 +105,12 @@ class RoutingGrid:
         building = ndimage.binary_fill_holes(space.barrier | (occ & ~np.isin(space.labels, out_ids)))
         occ = (occ | (building & space.barrier & ~space.structure)) & ~np.isin(space.labels, out_ids)
         self.inside = pool(occ, np.mean) > 0.5
+        # B1: where the gas bundle drawn at a cell would leave the building, the cell is closed to pipes, also for a
+        # route allowed into its own room (``passable(allow_regions=...)``)
+        self.bundle_fits = np.ones((ny, nx), bool)
+        if prefs.envelope_clearance and prefs.bundle_half_width_m > 0:
+            self.bundle_fits = ~self._bundle_leaves_building(occ, prefs.bundle_half_width_m / f)
+            self.inside &= self.bundle_fits
         self.wall = pool(space.barrier & ~space.structure, np.any)
         lab = space.labels[:ny * k, :nx * k].reshape(ny, k, nx, k)[:, k // 2, :, k // 2]
         self.labels = lab
@@ -174,6 +182,28 @@ class RoutingGrid:
         self.axis = np.zeros((ny, nx), np.int8)
 
     # coordinates
+    def _bundle_leaves_building(self, occ, h):
+        """B1: True at the cells where the parallel gas bundle drawn at the cell centre would leave the building.
+        The generator offsets gas i by (k_i * s, -k_i * s), so the bundle at a node is the diagonal piece from
+        (x - h, y + h) to (x + h, y - h), ``h`` its half-width per axis (drawing units). It is sampled every half
+        fine cell against ``occ`` (the building: rooms, walls and other inside space; not outside or exterior). A
+        centre line that keeps clear of the envelope does not keep the offset pipes inside it: on a drawing turned
+        at an angle a cell centre can stand closer to an oblique outer wall than the bundle reaches."""
+        sp = self.space
+        ny, nx = self.shape
+        cy = sp.origin[1] + (np.arange(ny) + 0.5) * self.cell
+        cx = sp.origin[0] + (np.arange(nx) + 0.5) * self.cell
+        m = max(2, int(math.ceil(2 * h * math.sqrt(2) / (sp.cell / 2)))) + 1
+        out = np.zeros((ny, nx), bool)
+        for t in np.linspace(-1.0, 1.0, m):
+            fr = np.floor((cy - t * h - sp.origin[1]) / sp.cell).astype(int)
+            fc = np.floor((cx + t * h - sp.origin[0]) / sp.cell).astype(int)
+            okr = (fr >= 0) & (fr < occ.shape[0]); okc = (fc >= 0) & (fc < occ.shape[1])
+            hit = np.zeros((ny, nx), bool)
+            hit[np.ix_(okr, okc)] = occ[np.ix_(fr[okr], fc[okc])]
+            out |= ~hit
+        return out
+
     def rc(self, x, y):
         return (int((y - self.origin[1]) / self.cell), int((x - self.origin[0]) / self.cell))
 
@@ -183,7 +213,7 @@ class RoutingGrid:
     def passable(self, allow_regions=()):
         ok = self.inside & ~self.hard & ~self.blocked_kind
         for rid in allow_regions:
-            ok |= (self.labels == rid) & ~self.hard
+            ok |= (self.labels == rid) & ~self.hard & self.bundle_fits
         return ok & ~self.rule_blocked
 
     def closed_by_rule(self, x, y):

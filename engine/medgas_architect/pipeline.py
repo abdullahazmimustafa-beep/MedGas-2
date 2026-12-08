@@ -121,6 +121,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                                          "routable_zones": len(P["zones"]), "risers": eq.risers, "sources": eq.sources,
                                          "issues": eq.issues, "ignored": dict(eq.ignored)})
         prefs = book.apply_prefs(Prefs.from_style(EV.learned(), project=project.get("routing_preferences")))   # defaults < learned < project < rules
+        prefs.envelope_clearance = False      # B1: the engineer-style export fits each gas's offset to the space (v3.2)
         prefs.rule_forbidden_boxes = [b[:4] for b in book.fixture_boxes(state["drawing"], state["f"])]
         prefs.label_xy = {t.id: (t.x, t.y) for t in state["drawing"].texts}
         prefs.unit_xy = [tuple(x.xy) for x in state["demands"]]
