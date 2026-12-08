@@ -52,6 +52,26 @@
     rules) on a non-gas layer inside an MG-ZONE group is reported as issue `terminal_off_gas_layer` with its place and
     group (it gets no gas); the app's check shows it as a "fix" item. Such blocks outside every group stay counted in
     `ignored` only.
+- **Reading faults of blind test 1** (general rules, tested on synthetic floors turned through a sweep of angles in
+  `tests/test_v40_b1_reading.py`; marked drawings give the same network and calculation as before, pinned there):
+  - *Rotation* (`understand/rooms.py`): the corridor shape test measures a region's length as the long side of its
+    minimum-area rectangle (`oriented_extents`), not of its axis-aligned box, which on a turned drawing is longer than
+    the room (7.5 x 6 m bed rooms at 15-60 degrees were read as corridors and their questions lost). `line_of_sight`
+    no longer slips through the corner pair of a wall rasterised as a staircase. A region read as circulation from its
+    shape alone that holds a drawn patient position becomes `unlabelled` (`keep_bedded_rooms_open`, note
+    "holds a patient position"), so its positions stay open and the engineer is asked; equipment mode routes on the
+    kinds read before (`restore_shape_circulation`).
+  - *Lost outlet* (`plan/grid.py`, `api.py`): in the automatic planner a routing cell is passable only when every gas
+    of the parallel bundle drawn at it stays in the building (`Prefs.envelope_clearance`; off in equipment mode, whose
+    export fits the offsets); on a turned drawing an outer gas was drawn outside an oblique outer wall and the check
+    found the outlet invalid. `job-result.json` `outlets.not_routed` now lists every planned outlet the check does not
+    find connected (router failure, the floor's failure such as no riser, or the check's finding), never an empty list
+    when fewer outlets are routed than planned.
+  - *Unknown room names* (`understand/rooms.py`, `understand/demand.py`): a named room whose names no vocabulary reads
+    and that neither the engineer nor the agent decided keeps its kind for routing but carries the note
+    "room name not recognised"; its patient positions are `ambiguous` (or `unresolved`) with that reason instead of
+    `excluded`, so a `room_kind_label` card is built. A label answer settles them. Recognised non-clinical names and
+    rooms named only by codes or numbers are unchanged.
 
 ## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own
