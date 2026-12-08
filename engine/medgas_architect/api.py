@@ -53,8 +53,9 @@ def _provider(agent):
         return None, f"agent not started: {ex}; the job ran without it"
 
 
-def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, rules_file=None, answers_file=None):
-    """Run one marked drawing end to end. Never raises: every outcome is a result with a status and a message."""
+def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, rules_file=None, answers_file=None, mode="auto"):
+    """Run one drawing end to end: ``mode="auto"`` routes the engineer's marks when the drawing has them (a terminal unit on a
+    gas layer) and otherwise plans automatically; "equipment" and "auto-planned" force one of the two. Never raises: every outcome is a result with a status and a message."""
     from .pipeline import run, VERSION
     out = Path(out)
     res = {"status": "error", "package": VERSION, "message": "", "input": str(drawing), "agent": {"used": False, "calls": 0, "pending_requests": 0}}
@@ -68,6 +69,8 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
             res["message"] += f" (job-result.json not written: {ex})"
         return res
 
+    if mode not in ("auto", "equipment", "auto-planned"):
+        raise ValueError(f"mode must be auto, equipment or auto-planned, not {mode!r}")
     if unit not in UNITS:
         return done(message=f"unit must be one of {', '.join(UNITS)} (the drawing unit; it is never guessed)")
     if not Path(drawing).is_file() or Path(drawing).suffix.lower() != ".dxf":
@@ -88,10 +91,12 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
     if note:
         res["agent"]["note"] = note
     try:
-        r = run(str(drawing), out, unit=unit, project=project, provider=provider, cache_dir=cache_dir, maps=False, equipment=True)
+        r = run(str(drawing), out, unit=unit, project=project, provider=provider, cache_dir=cache_dir, maps=False,
+                equipment={"auto": "auto", "equipment": True, "auto-planned": False}[mode])
     except Exception as ex:                      # the app shows the reason; the trace goes to a file, never the key
         (out / "job-error.txt").write_text(traceback.format_exc(), encoding="utf-8") if out.exists() else None
         return done(message=f"the run failed: {type(ex).__name__}: {ex}")
+    res["mode"] = r.get("mode")
     req = out / "agent-requests"
     res["agent"]["pending_requests"] = len(list(req.glob("*.json"))) if req.exists() else 0
     if r.get("stopped") or (out / "STOPPED.md").exists() and "validation" not in r:

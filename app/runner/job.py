@@ -2,9 +2,10 @@
 
     python job.py <spec.json>
 
-spec = {"kind": "check" | "draw" | "repair" | "edit" | "recalc", "bundle_dir", "drawing", "out", "unit", "beds" (or null),
+spec = {"kind": "check" | "draw" | "questions" | "repair" | "edit" | "recalc", "bundle_dir", "drawing", "out", "unit", "beds" (or null),
         "agent" ("none" | "anthropic"), "cache_dir", "app_version", "run_id",
         and for the helper stages: "helper_dir", "from_out" (the run folder the stage starts from),
+        "stage" and "from_run" (questions: "reading" | "crossing", and the draw run the crossing starts from), "answers" (the answers file, draw and questions),
         "edited" (recalc: the drawing the engineer edited), "edit_name" (edit: file name to write), "max_calls" (repair)}
 
 Stages hand a run folder to each other; nothing is saved or uploaded by hand between them.
@@ -25,13 +26,19 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-STAGE_NAME = {"check": "0 check the drawing", "draw": "1 draw", "repair": "2 complete connections", "edit": "3 edit file", "recalc": "3 recalculate"}
+STAGE_NAME = {"check": "0 check the drawing", "draw": "1 draw", "repair": "2 complete connections", "edit": "3 edit file", "recalc": "3 recalculate", "questions": "0b questions"}
 
 
 def _draw(spec, out):
     from medgas_architect.api import run_job
     return run_job(spec["drawing"], out, unit=spec["unit"], hospital_beds=spec.get("beds") or None,
-                   agent=spec.get("agent") or "none", cache_dir=spec.get("cache_dir") or None)
+                   agent=spec.get("agent") or "none", cache_dir=spec.get("cache_dir") or None,
+                   answers_file=spec.get("answers") or None, mode="auto")
+
+
+def _questions(spec, out):
+    import questions_job
+    return questions_job.run_questions(spec, out)
 
 
 def application_name(spec):
@@ -138,11 +145,14 @@ def main(argv):
         sys.path.insert(0, str(spec["helper_dir"]))
     sys.path.insert(0, str(bundle_dir))
     try:
-        res = {"check": _check, "draw": _draw, "repair": _repair, "edit": _edit, "recalc": _recalc}[kind](spec, out)
+        res = {"check": _check, "draw": _draw, "questions": _questions, "repair": _repair, "edit": _edit, "recalc": _recalc}[kind](spec, out)
     except Exception as ex:                       # the stage itself could not be loaded or called
         (out / "job-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
         res = {"status": "error", "message": f"the stage could not be completed: {type(ex).__name__}: {ex}"}
-    res["stage"] = kind
+    if kind == "questions":                       # a questions result names its own stage ("reading" | "crossing")
+        res["kind"] = kind
+    else:
+        res["stage"] = kind
     if kind in ("draw", "repair", "recalc") and spec.get("geom_dir"):
         _preview_ready(spec, out, kind)
     import bundle as B

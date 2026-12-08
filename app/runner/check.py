@@ -87,11 +87,23 @@ def _load(p):
         return None
 
 
+def _checked_unmarked(spec, out, r):
+    model = r.get("understanding") or {}
+    summ = model.get("registry_summary") or {}
+    n = int(summ.get("total") or 0)
+    rep = {"ready": True, "mode": "auto-planned", "items": [],
+           "counts": {"units": n, "units_in_groups": 0, "avsus": 0, "groups": 0, "groups_usable": 0, "floors_with_riser": 0, "source_found": False}}
+    return _finish(spec, out, rep, f"Nothing is marked on this drawing, so the program reads it and plans by itself. {n} position(s) read. Nothing was routed.")
+
+
 def run_check(spec, out):
     from medgas_architect.pipeline import run
     out = Path(out)
     project = {"hospital_beds": int(spec["beds"])} if spec.get("beds") else {}
-    r = run(str(spec["drawing"]), out, unit=spec["unit"], project=project, provider=None, stop_after="plan", maps=False, equipment=True)
+    r = run(str(spec["drawing"]), out, unit=spec["unit"], project=project, provider=None, stop_after="plan", maps=False, equipment="auto")
+    mode = r.get("mode") or "equipment"
+    if mode == "auto-planned":                    # nothing is marked: the check is the reading only, and the equipment items do not apply
+        return _checked_unmarked(spec, out, r)
     eq = _load(out / "equipment.json") or {}
     if r.get("stopped"):
         rep = build_report(eq, {}, [])
@@ -103,6 +115,11 @@ def run_check(spec, out):
         fix = sum(1 for i in rep["items"] if i["level"] == "fix")
         msg = (f"Read {rep['counts']['units']} units in {rep['counts']['groups']} groups; "
                f"{fix} kind(s) of problem to fix, {len(rep['items']) - fix} to confirm. Nothing was routed.")
+    rep["mode"] = mode
+    return _finish(spec, out, rep, msg)
+
+
+def _finish(spec, out, rep, msg):
     if spec.get("geom_dir"):                      # keep what a preview needs of the drawing, before the state goes
         try:
             import geomindex

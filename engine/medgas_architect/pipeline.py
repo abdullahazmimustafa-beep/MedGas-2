@@ -47,6 +47,13 @@ def _default(o):
     return str(o)
 
 
+def _read_marks(arch, state, book):
+    """What the engineer marked on the drawing (the engine's equipment reader, with the rule book's gas overrides)."""
+    from .equipment.read import read_equipment
+    return read_equipment(arch, state["drawing"], state["floors"], state["f"],
+                          gas_overrides=[(rx, g, r.id) for r in book.of("terminal.gases") for rx, g in [(r.params["block_name_regex"], r.params["gases"])]])
+
+
 def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, stop_after=None, cache_dir=None, maps=True, resume_from=None, equipment=False):
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
     project = project or {}
@@ -70,16 +77,24 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     state = load_state(out)
     prefs = Prefs.from_dict(project.get("routing_preferences"))
     t = time.time()
+    eq = None
+    if equipment == "auto":
+        # 4.0: a drawing is marked when the engine's own equipment reader finds a terminal unit on a gas layer
+        eq = _read_marks(arch, state, book)
+        equipment = bool(eq.terminals)
+        if not equipment:
+            eq = None
+            if stop_after == "plan":              # the check of an unmarked drawing is the reading only
+                _json(out / "checkpoints.json", cp); return {"understanding": model, "mode": "auto-planned"}
+    mode = "equipment" if equipment else "auto-planned"
     if equipment:
         # v3.0: the engineer marked source, risers, AVSUs, terminal units and AVSU groups; nothing is guessed
         import pickle
         from .equipment import vocab as EV
-        from .equipment.read import read_equipment
         from .plan.from_equipment import plan_from_equipment
         from .understand import demand as DM
         style = book.apply_style(EV.learned())
-        eq = read_equipment(arch, state["drawing"], state["floors"], state["f"],
-                            gas_overrides=[(rx, g, r.id) for r in book.of("terminal.gases") for rx, g in [(r.params["block_name_regex"], r.params["gases"])]])
+        eq = eq or _read_marks(arch, state, book)
         pr = book.of("terminal.theatre_pendants")
         P, dems = plan_from_equipment(state, eq, project, drop_m=style.get("rule_drop_m", 0.6),
                                       pendant_rule=(pr[0].id, pr[0].params) if pr else None)
@@ -90,7 +105,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
             cp.append({"stage": "plan (equipment)", "stopped": True, "reason": why}); _json(out / "checkpoints.json", cp)
             _json(out / "equipment.json", {"terminals": len(eq.terminals), "avsus": len(eq.avsus), "zones": len(eq.zones),
                                              "issues": eq.issues, "ignored": dict(eq.ignored)})
-            return {"stopped": {"stage": "plan", "reason": why}}
+            return {"stopped": {"stage": "plan", "reason": why}, "mode": mode}
         P["drafting"] = {k: v for k, v in style.items() if k.startswith("rule_") and k != "rule_terminal_gases"}
         P["rule_book"] = {"path": book.path, "active": [r.id for r in book.active], "draft": [r.id for r in book.rules if r.status == "draft"]}
         state["demands"] = dems
@@ -111,7 +126,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         cp.append({"stage": "plan (equipment)", "s": round(time.time() - t, 1), "zones": len(P["zones"]), "terminals": len(dems),
                    "issues": len(eq.issues), "unresolved": len(P["unresolved"])})
         if stop_after == "plan":
-            _json(out / "plan.json", P); _json(out / "checkpoints.json", cp); return {"plan": P}
+            _json(out / "plan.json", P); _json(out / "checkpoints.json", cp); return {"plan": P, "mode": mode}
     elif not any(x.status in ("confirmed_required", "proposed") for x in state["demands"]):
         # v2.0: explicit stop instead of a planner crash when nothing can be planned (found on the held-out drawing)
         reason = {"stage": "plan", "stopped": True, "reason": "no demand is confirmed or proposed: every position is unresolved, ambiguous or excluded. "
@@ -119,12 +134,12 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                   "registry": model["registry_summary"]}
         cp.append(reason); _json(out / "checkpoints.json", cp)
         (out / "STOPPED.md").write_text("# Run stopped before planning\n\n" + reason["reason"] + "\n")
-        return {"understanding": model, "stopped": reason}
+        return {"understanding": model, "stopped": reason, "mode": mode}
     if not equipment:
         P = make_plan(state, project, zone_link_m=project.get("zone_link_m", 30.0), max_zone_positions=project.get("max_zone_positions", 16))
         cp.append({"stage": "plan", "s": round(time.time() - t, 1), "zones": len(P["zones"]), "unresolved": len(P["unresolved"])})
         if stop_after == "plan":
-            _json(out / "plan.json", P); _json(out / "checkpoints.json", cp); return {"plan": P}
+            _json(out / "plan.json", P); _json(out / "checkpoints.json", cp); return {"plan": P, "mode": mode}
     t = time.time()
     N = generate(state, P, prefs, gas_spacing_m=project.get("gas_spacing_m", 0.10))
     _json(out / "plan.json", P)
@@ -191,7 +206,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                          out / "maps" / f"plan-{_slug(fl.name)}.png")
     cp.append({"stage": "total", "s": round(time.time() - t0, 1)})
     _json(out / "checkpoints.json", cp)
-    return {"understanding": model, "plan": P, "network": N, "calculation": C, "validation": V, "independent": IV, "dxf": dxf_out, "xlsx": xlsx_out}
+    return {"understanding": model, "plan": P, "network": N, "calculation": C, "validation": V, "independent": IV, "dxf": dxf_out, "xlsx": xlsx_out, "mode": mode}
 
 
 def resume_after_export(arch, out, *, project=None, maps=True):

@@ -193,6 +193,32 @@ def _picture_task(ex, state, demands, out, project):
                if r.kind == "unlabelled" and r.area_m2 >= cfg["min_region_area_m2"] and (fl.id, rid) in unsettled]
         if ids:
             ask[fl.id] = sorted(ids)
+    return _ask_pictures(ex, state, ask, out, project)
+
+
+def ask_pictures(state, region_ids_by_floor, out_dir, provider=None, decisions_file=None, project=None):
+    """The picture task for chosen regions outside ``understand`` (the crossing stage asks it for the rooms a drafted pipe
+    crosses). Same questions, same answer cache (``decisions_file`` or ``<out_dir>/agent-decisions.json``), same rules as
+    inside ``understand``; confident answers are applied to ``state["spaces"]`` in memory. Regions below the minimum area
+    and unknown floors or regions are not asked. Returns {"entries", "applied", "calls", "log"}."""
+    from . import region_pictures as RP
+    out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
+    ex = Exchange(out, provider=provider, decisions_file=decisions_file)
+    ask = {}
+    for fid, ids in region_ids_by_floor.items():
+        sp = state["spaces"].get(fid)
+        keep = sorted({r for r in ids if sp is not None and r in sp.regions and sp.regions[r].area_m2 >= RP.CONFIG["min_region_area_m2"]})
+        if keep:
+            ask[fid] = keep
+    res = _ask_pictures(ex, state, ask, out, project or {})
+    return dict(res, calls=ex.calls, log=ex.log)
+
+
+def _ask_pictures(ex, state, ask, out, project):
+    from . import region_pictures as RP
+    from .. import answers as AN
+    cfg = RP.CONFIG
+    names = {fl.id: fl.name for fl in state["floors"]}
     asked = sorted((fid, rid) for fid, ids in ask.items() for rid in ids)
     answers = {}
     recalled = ex.recall("region_kind", RP.PROMPT)
