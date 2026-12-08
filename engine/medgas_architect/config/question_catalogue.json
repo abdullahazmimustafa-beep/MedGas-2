@@ -1,0 +1,51 @@
+{
+  "format": "medgas-questions/1.0",
+  "stages": {"reading": ["symbol_role", "room_kind_label", "room_kind_unnamed"], "crossing": ["crossing"]},
+  "kind_order": ["symbol_role", "room_kind_label", "room_kind_unnamed", "crossing"],
+  "kinds": {
+    "symbol_role": {
+      "writes": "symbols",
+      "title": "What is this symbol?",
+      "answers": [
+        ["patient_bed", "patient bed"], ["operating_table", "operating table"],
+        ["infant_cot_or_incubator", "infant cot or incubator"], ["delivery_bed", "delivery bed"],
+        ["examination_couch", "examination couch"], ["headwall_unit", "bed-head unit"],
+        ["ceiling_pendant", "ceiling pendant"], ["terminal_outlet", "wall outlet"], ["avsu", "valve box (AVSU)"],
+        ["source_plant", "gas plant"], ["furniture", "furniture"],
+        ["not_a_medical_gas_element", "not a medical gas element"]
+      ],
+      "default": {"answer": "keep", "note": "the engine keeps its own reading and lists the positions"}
+    },
+    "room_kind_label": {
+      "writes": "labels",
+      "title": "What kind of room does this name stand for?",
+      "answers": [
+        ["ward", "ward"], ["treatment", "treatment"], ["radiology", "radiology"], ["critical", "critical care"],
+        ["recovery", "recovery"], ["newborn", "newborn"], ["nicu", "NICU"], ["ldr", "labour and delivery"],
+        ["emergency", "emergency"], ["theatre", "theatre"], ["corridor", "corridor"], ["prohibited", "pipes must not enter"],
+        ["non_clinical", "not a patient position here"]
+      ],
+      "default": {"answer": "unknown", "note": "left unresolved and listed"}
+    },
+    "room_kind_unnamed": {
+      "writes": "regions",
+      "title": "What kind of room is each numbered room?",
+      "answers": [
+        ["ward", "ward"], ["treatment", "treatment"], ["radiology", "radiology"], ["critical", "critical care"],
+        ["recovery", "recovery"], ["newborn", "newborn"], ["nicu", "NICU"], ["ldr", "labour and delivery"],
+        ["emergency", "emergency"], ["theatre", "theatre"], ["corridor", "corridor"], ["prohibited", "pipes must not enter"],
+        ["non_clinical", "not a patient position here"], ["exterior", "outside the building"]
+      ],
+      "all_as_suggested": true,
+      "default": {"answer": "unknown", "note": "left unresolved and listed"}
+    },
+    "crossing": {
+      "writes": "crossing",
+      "title": "May the pipe pass through these rooms?",
+      "answers": [["pass", "pass"], ["no pass", "no pass"]],
+      "all_as_suggested": true,
+      "suggestion_from_picture": {"corridor": "pass", "prohibited": "no pass"},
+      "default": {"answer": "pass", "note": "the route stays and the room is listed"}
+    }
+  }
+}

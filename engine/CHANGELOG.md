@@ -15,6 +15,15 @@
   overrides `by: "agent"`; the engineer's answers are applied again afterwards and win. Demands are recomputed once. Every
   answer, weak ones too, is kept in `understanding.json` `pictures`. The contract takes a number 0..1 as confidence for this
   task only. With no provider and no cached reply nothing changes and the request is recorded in `agent-requests/`.
+- **Question builder** (`questions.py`, `config/question_catalogue.json`): `build_cards("reading" | "crossing", state, model,
+  network)` turns the reading into picture cards under the focused rule (spec 6.1): a `symbol_role` card for each family not
+  confirmed or rejected that makes an unsettled position, a `room_kind_label` card for each distinct room label holding
+  unsettled positions, one `room_kind_unnamed` card per floor for unnamed rooms the picture task did not settle, and, after the
+  first drafted route, one `crossing` card per floor for the unnamed rooms a pipe crosses (`pass` / `no pass`). Every card
+  carries its default ("assumed, not asked"), the agent's not-confident reply as a pre-selected suggestion (none without one),
+  and, for rooms, the signature an answers file needs. Card ids are a hash of kind, floor and subjects, so they are stable.
+  `write_questions` writes `questions.json` (`medgas-questions/1.0`) and `questions/<id>.png` (enlarged area, floor thumbnail
+  top left). Sizes live in `config/questions.json`.
 
 ## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own
