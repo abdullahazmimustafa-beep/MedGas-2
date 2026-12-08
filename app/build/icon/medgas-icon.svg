@@ -1,8 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs>
-<linearGradient id="bgQ2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e3152"/><stop offset="1" stop-color="#030d1c"/></linearGradient>
-<radialGradient id="glQ2" cx=".5" cy=".4" r=".65"><stop offset="0" stop-color="#75fff2" stop-opacity=".16"/><stop offset="1" stop-color="#75fff2" stop-opacity="0"/></radialGradient>
-<filter id="glowQ2" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><feGaussianBlur stdDeviation="12" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<clipPath id="cQ2"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath></defs>
-<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bgQ2)"/><g clip-path="url(#cQ2)">
-<g stroke="#75fff2" stroke-opacity=".07" stroke-width="2"><path d="M152 100V924M100 152H924"/><path d="M204 100V924M100 204H924"/><path d="M256 100V924M100 256H924"/><path d="M308 100V924M100 308H924"/><path d="M360 100V924M100 360H924"/><path d="M412 100V924M100 412H924"/><path d="M464 100V924M100 464H924"/><path d="M516 100V924M100 516H924"/><path d="M568 100V924M100 568H924"/><path d="M620 100V924M100 620H924"/><path d="M672 100V924M100 672H924"/><path d="M724 100V924M100 724H924"/><path d="M776 100V924M100 776H924"/><path d="M828 100V924M100 828H924"/><path d="M880 100V924M100 880H924"/></g><rect x="100" y="100" width="824" height="824" fill="url(#glQ2)"/><path d="M512 924V720" fill="none" stroke="#f4fbff" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" filter="url(#glowQ2)"/><path d="M512 924V720" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M512 720H330a40 40 0 0 1-40-40V470" fill="none" stroke="#35e0c2" stroke-width="48" stroke-linecap="round" stroke-linejoin="round" filter="url(#glowQ2)"/><path d="M512 720H330a40 40 0 0 1-40-40V470" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M512 720V250" fill="none" stroke="#3aa0ff" stroke-width="48" stroke-linecap="round" stroke-linejoin="round" filter="url(#glowQ2)"/><path d="M512 720V250" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M512 720H694a40 40 0 0 0 40-40V360" fill="none" stroke="#ffb23e" stroke-width="48" stroke-linecap="round" stroke-linejoin="round" filter="url(#glowQ2)"/><path d="M512 720H694a40 40 0 0 0 40-40V360" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="290" cy="440" r="62" fill="#061222" stroke="#35e0c2" stroke-width="26"/><circle cx="290" cy="440" r="19" fill="#35e0c2"/><circle cx="512" cy="230" r="62" fill="#061222" stroke="#3aa0ff" stroke-width="26"/><circle cx="512" cy="230" r="19" fill="#3aa0ff"/><circle cx="734" cy="335" r="62" fill="#061222" stroke="#ffb23e" stroke-width="26"/><circle cx="734" cy="335" r="19" fill="#ffb23e"/><rect x="383.0" y="680.0" width="34" height="80" rx="9" fill="#061222" stroke="#35e0c2" stroke-width="9" transform="rotate(0 400 720)"/><rect x="607.0" y="680.0" width="34" height="80" rx="9" fill="#061222" stroke="#ffb23e" stroke-width="9" transform="rotate(0 624 720)"/><rect x="472.0" y="545.0" width="80" height="30" rx="9" fill="#061222" stroke="#3aa0ff" stroke-width="9" transform="rotate(0 512 560)"/><rect x="463.0" y="811.0" width="98" height="38" rx="9" fill="#061222" stroke="#f4fbff" stroke-width="9" transform="rotate(0 512 830)"/><rect x="464" y="672" width="96" height="96" rx="22" fill="#061222" stroke="#f4fbff" stroke-width="18"/></g>
-<rect x="101.5" y="101.5" width="821" height="821" rx="185" fill="none" stroke="#7fe9d6" stroke-opacity=".35" stroke-width="3"/></svg>
+<svg aria-label="MedGas 2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs>
+<title>MedGas 2</title>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a1d6e"/><stop offset="1" stop-color="#12082a"/></linearGradient>
+<clipPath id="c"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath></defs>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+<g clip-path="url(#c)">
+<g fill="none" stroke="#e9ddff" stroke-opacity=".55" stroke-width="10" stroke-linejoin="round">
+<rect x="170" y="250" width="684" height="560" rx="6"/>
+<path d="M170 470H420M600 470H854M420 250V390M420 430V470M600 250V470M170 640H330M380 640H520V810M700 640V810M520 640H640"/>
+</g>
+<path d="M240 870V560H760V330" fill="none" stroke="#c158ff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M500 560V720H620" fill="none" stroke="#c158ff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M240 560V360" fill="none" stroke="#3fd9c4" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="240" cy="350" r="46" fill="#12082a" stroke="#3fd9c4" stroke-width="22"/>
+<circle cx="760" cy="320" r="46" fill="#12082a" stroke="#c158ff" stroke-width="22"/>
+<circle cx="630" cy="720" r="46" fill="#12082a" stroke="#c158ff" stroke-width="22"/>
+<rect x="465" y="525" width="70" height="70" rx="12" fill="#ffffff"/>
+</g>
+<circle cx="790" cy="234" r="128" fill="#ffb23e" stroke="#12082a" stroke-width="16"/>
+<text x="790" y="294" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="bold" font-size="172" fill="#12082a">2</text>
+</svg>

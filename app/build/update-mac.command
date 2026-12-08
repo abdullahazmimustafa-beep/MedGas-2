@@ -5,7 +5,11 @@
 cd "$(dirname "$0")" || exit 1
 STAGE_TGZ="MedGas2-mac-arm64-stage.tar.gz"; PACK="medgas-app-pack.tar.gz"
 stop() { echo "$1"; read -r -p "Press Return to close."; exit 1; }
-[ -f "$STAGE_TGZ" ] || stop "Missing $STAGE_TGZ beside this script."
+# First build: no MedGas 2 stage yet, so start from the first application's stage (same Electron, Python and libraries)
+# and give it MedGas 2's name and identifier below. The first application's files are only read, never changed.
+FIRST_STAGE="../MedGas-Desktop/MedGas-mac-arm64-stage.tar.gz"
+[ -f "$STAGE_TGZ" ] || { [ -f "$FIRST_STAGE" ] && STAGE_TGZ="$FIRST_STAGE"; }
+[ -f "$STAGE_TGZ" ] || stop "Missing MedGas2-mac-arm64-stage.tar.gz beside this script (or $FIRST_STAGE)."
 [ -f "$PACK" ] || stop "Missing $PACK beside this script."
 WORK="$HOME/Library/Caches/MedGas2Build"
 rm -rf "$WORK"; mkdir -p "$WORK/dmg" "$WORK/pack" || stop "Cannot create the work folder."
@@ -13,12 +17,19 @@ echo "1/5 Unpacking…"
 tar xzf "$STAGE_TGZ" -C "$WORK/dmg" || stop "Unpack failed."
 tar xzf "$PACK" -C "$WORK/pack" || stop "Update pack could not be unpacked."
 APP="$WORK/dmg/MedGas 2.app"; R="$APP/Contents/Resources"
+PB=/usr/libexec/PlistBuddy; PL="$APP/Contents/Info.plist"
+if [ ! -d "$APP" ] && [ -d "$WORK/dmg/MedGas.app" ]; then     # the first application's stage: rename to MedGas 2
+  mv "$WORK/dmg/MedGas.app" "$APP" || stop "Rename failed."
+  mv "$APP/Contents/MacOS/MedGas" "$APP/Contents/MacOS/MedGas 2" || stop "Rename of the executable failed."
+  for k in CFBundleName CFBundleDisplayName CFBundleExecutable; do plutil -replace "$k" -string "MedGas 2" "$PL" || stop "Info.plist edit failed."; done
+  plutil -replace CFBundleIdentifier -string "iq.medgas.two" "$PL" || stop "Info.plist edit failed."
+fi
+[ "$($PB -c "Print :CFBundleIdentifier" "$PL")" = "iq.medgas.two" ] || stop "The application identifier is not MedGas 2's: stopping so the first application is never replaced."
 echo "2/5 Updating the application code, icon and packages…"
 rm -rf "$R/app"; cp -R "$WORK/pack/app" "$R/app" || stop "Copy failed."
 mkdir -p "$R/bundles"; cp "$WORK/pack/bundles/"*.zip "$R/bundles/" || stop "Package copy failed."
 cp "$WORK/pack/medgas.icns" "$R/medgas.icns"
 VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$R/app/package.json")
-PB=/usr/libexec/PlistBuddy; PL="$APP/Contents/Info.plist"
 $PB -c "Set :CFBundleShortVersionString $VERSION" "$PL"; $PB -c "Set :CFBundleVersion $VERSION" "$PL"
 $PB -c "Set :CFBundleIconFile medgas.icns" "$PL" 2>/dev/null || $PB -c "Add :CFBundleIconFile string medgas.icns" "$PL"
 xattr -cr "$APP" 2>/dev/null; touch "$APP"
@@ -35,4 +46,5 @@ if hdiutil create -volname "MedGas 2" -srcfolder "$WORK/dmg" -ov -format UDZO "$
   echo; echo "DONE: $(pwd)/$DMG"; echo "Quit MedGas 2 if it is open, open the DMG, drag MedGas 2 to Applications and choose Replace."; open "$DMG"
 else echo "DMG creation failed."; fi
 rm -rf "$WORK/pack"
+rm -f "$WORK/dmg/Applications"; (cd "$WORK/dmg" && tar czf "$OLDPWD/MedGas2-mac-arm64-stage.tar.gz" "MedGas 2.app") && echo "Saved MedGas2-mac-arm64-stage.tar.gz for the next build."
 read -r -p "Press Return to close."
