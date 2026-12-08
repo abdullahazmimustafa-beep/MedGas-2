@@ -422,6 +422,7 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
     circ = _rx(cfg["circulation_vocabulary"]); proh = _rx(cfg["prohibited_vocabulary"])
     extv = _rx(cfg.get("exterior_vocabulary", ["(?!x)x"])); resv = _rx(cfg.get("restricted_vocabulary", ["(?!x)x"]))
     shaft = _rx(cfg["shaft_vocabulary"]); src = _rx(cfg["source_room_vocabulary"])
+    shaft_max = float(cfg.get("shaft_max_area_m2", 30.0))     # engine 4.0: a shaft label names a small region only
     edt_free = ndimage.distance_transform_edt(grown > 0)
     for i in range(1, n + 1):
         if objs[i - 1] is None:
@@ -464,18 +465,27 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
             notes.append("rectangle drawn with both diagonals (shaft/void convention)")
         elif texts and not dept and (proh.search(joined) or _override_kind(texts) == "prohibited"):
             kind = "prohibited"
-        elif texts and shaft.search(joined):
+        elif texts and shaft.search(joined) and area <= shaft_max:
             kind = "shaft"
-        elif (texts and (circ.search(joined) or _override_kind(texts) == "circulation")) or (not dept and not texts and (elongated or area >= 100)):
-            kind = "circulation"
-        elif texts and src.search(joined) and not dept:
-            kind = "source_room"
-        elif dept:
-            kind = "clinical"
-        elif texts:
-            kind = "non_clinical"
         else:
-            kind = "unlabelled"
+            # engine 4.0: a region larger than a shaft keeps the kind it has without its shaft labels (a riser or duct
+            # tag standing in a corridor or a plant area must not close it); the label is noted below
+            ctexts = [t for t in texts if not shaft.search(t.text)] if texts and shaft.search(joined) else texts
+            cjoined = " | ".join(t.text.replace("\n", " ") for t in ctexts)
+            if (ctexts and (circ.search(cjoined) or _override_kind(ctexts) == "circulation")) or (not dept and not ctexts and (elongated or area >= 100)):
+                kind = "circulation"
+            elif ctexts and src.search(cjoined) and not dept:
+                kind = "source_room"
+            elif dept:
+                kind = "clinical"
+            elif ctexts:
+                kind = "non_clinical"
+            else:
+                kind = "unlabelled"
+            if ctexts is not texts:
+                tags = sorted({t.text.replace("\n", " ") for t in texts if shaft.search(t.text)})
+                notes.append(f"shaft label {', '.join(repr(x) for x in tags)} in a region of {area:.0f} m2, larger than a shaft "
+                             f"(shaft_max_area_m2 = {shaft_max:g}): kept as {kind}; the engineer confirms")
         if len({department_of_text(t.text, cfg)[0] for t in texts} - {None}) > 1:
             notes.append("region carries labels of more than one department: openings may have been closed too little")
         if kind == "circulation" and not (texts and circ.search(joined)):

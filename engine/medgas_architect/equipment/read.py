@@ -6,7 +6,8 @@ terminal belongs to the polygon containing it; the label text inside names the g
 
 Nothing here guesses a position. What cannot be read is reported in ``issues`` with its location:
 ``no_zone`` (terminal outside every group), ``zone_avsu_count`` (group with zero or several AVSUs),
-``unknown_equipment`` (block on a gas layer with an unknown name and no group), ``floor`` (outside every floor).
+``unknown_equipment`` (block on a gas layer with an unknown name and no group), ``floor`` (outside every floor),
+``terminal_off_gas_layer`` (engine 4.0: a terminal-unit block on a non-gas layer inside a group: it gets no gas).
 """
 from __future__ import annotations
 
@@ -217,6 +218,7 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
     eq = Equipment()
     floors = [fl for fl in floors if not getattr(fl, "auxiliary", False)]
     unknown = []
+    off_layer = []                                  # terminal-unit blocks on a non-gas layer (checked against the groups below)
     plant = defaultdict(list)
     from . import definition as DEF
     definitions = DEF.read_definitions(path)        # v3.3: what each block definition itself says about its gases
@@ -231,6 +233,8 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
                 plant[floor_of(centre(b.bbox), floors)].append((centre(b.bbox), b.name))
             elif role in ("terminal", "avsu"):
                 eq.ignored[f"{role} symbol on a non-gas layer"] += 1
+                if role == "terminal":
+                    off_layer.append(b)
             continue
         key = b.handle or b.id
         xy = centre(b.bbox)
@@ -267,6 +271,17 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
         else:
             eq.issues.append({"kind": "unknown_equipment", "id": b.handle or b.id, "name": b.name, "xy": xy, "floor": floor_of(xy, floors),
                               "detail": "block on a gas layer with an unknown name and no AVSU group: not used"})
+    # engine 4.0: a terminal-unit block (same name/definition rules as above) on a non-gas layer inside an AVSU group
+    # gets no gas; it is reported with its place so the engineer moves it to a gas layer (outside every group it stays
+    # only counted in ``ignored``: an architect's own blocks can match the same words)
+    for b in off_layer:
+        xy = centre(b.bbox)
+        hit = sorted(lab for lab, g in zones.items() if g.contains(Point(xy)))
+        if hit:
+            eq.issues.append({"kind": "terminal_off_gas_layer", "id": b.handle or b.id, "name": b.name, "xy": xy,
+                              "floor": floor_of(xy, floors), "zone": hit[0],
+                              "detail": f"terminal block on layer {b.layer} (not a gas layer) inside AVSU group {hit[0]}: "
+                                        "not read, so it gets no gas; move it to a gas layer"})
     for t in eq.terminals:
         for rx, gases, rid in gas_overrides:
             if re.search(rx, t.name or "", re.I):

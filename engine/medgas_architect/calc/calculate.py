@@ -12,7 +12,8 @@ Method (sources in brackets; the formulas/tables themselves live unchanged in le
 * Design length [Q15, Q16, Q17]: drawn length x 1.10 + 5 m per floor crossed + unit drop at a terminal, rounded up.
 * Pressure loss [HTM 02-01 App. G tables A2/A3/A5 via pressure.py]: per section, summed along each terminal path.
 * Sizing [Q18]: start at the minimum diameter; while any terminal path exceeds its limit, enlarge the section with
-  the largest loss on the worst path; diameters never decrease toward the source. AGSS: flow only (Q12).
+  the largest loss per metre on the worst path among the sections that can still grow (engine 4.0); diameters never
+  decrease toward the source. AGSS: flow only (Q12).
 """
 from __future__ import annotations
 
@@ -292,17 +293,30 @@ def _size(gas, T, rows, sec_of_node, term_nodes, project, g_out, root, sizing=No
         totals = {d_: sum(r["drop"] for r in p) for d_, p in paths.items()}
         worst = max(totals.items(), key=lambda kv: (kv[1], kv[0])) if totals else None
         bad = [r for r in rows if not r["table_ok"]]
-        target = None
+        # engine 4.0: the section to enlarge is chosen among those that can still grow (a section already at the
+        # largest table diameter cannot help); the order among them is unchanged. Stop only when none can grow.
+        can_grow = lambda r: r["diameter_mm"] < sizes[-1]
+        target, stuck = None, None
         if bad:
-            target = max(bad, key=lambda r: (r["flow_lpm"], r["id"]))
+            cand = [r for r in bad if can_grow(r)]
+            if cand:
+                target = max(cand, key=lambda r: (r["flow_lpm"], r["id"]))
+            else:
+                stuck = max(bad, key=lambda r: (r["flow_lpm"], r["id"]))
         elif worst and lim.get("value") is not None and worst[1] > lim["value"]:
-            target = max(paths[worst[0]], key=lambda r: (r["drop"] / max(r["design_m"], 1e-9), r["id"]))
+            steep = lambda r: (r["drop"] / max(r["design_m"], 1e-9), r["id"])
+            cand = [r for r in paths[worst[0]] if can_grow(r)]
+            if cand:
+                target = max(cand, key=steep)
+            else:
+                stuck = max(paths[worst[0]], key=steep)
+        if stuck is not None:
+            g_out.setdefault("sizing_failures", []).append(f"{stuck['id']}: largest table diameter still insufficient "
+                                                           f"(every section that could help is at {sizes[-1]} mm)")
+            break
         if target is None:
             break
         bigger = [s for s in sizes if s > target["diameter_mm"]]
-        if not bigger:
-            g_out.setdefault("sizing_failures", []).append(f"{target['id']}: largest table diameter still insufficient")
-            break
         target["diameter_mm"] = bigger[0]
         # never narrower toward the source: propagate up the chain
         node = target["_start"]

@@ -11,7 +11,8 @@ result = {
   "status": "done" | "stopped" | "error",
   "package": "MedGas-Architect 4.0",
   "message": one sentence for the user,
-  "files": {"dxf": path, "xlsx": path}                      (status done)
+  "files": {"dxf": path, "xlsx": path}                      (status done; also kept when a run routed 0 outlets and
+                                                             is "stopped" for that reason, engine 4.0)
   "outlets": {"routed": n, "marked": n, "not_routed": [{"id", "floor", "reason"}]},
   "rules": {"PASS": n, "FAIL": n, "REVIEW": n, "UNVERIFIED": n, "NOT CHECKED": n, "NOT CHECKABLE": n,
             "attention": [{"id", "status", "statement", "measured"}]},
@@ -116,6 +117,12 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
                for_engineer=[{"id": u["id"], "question": u.get("decision"), "note": u.get("proposal")} for u in P.get("unresolved", [])],
                pressure_within_limit=V["summary"].get("pressure_within_limit"))
     n_fail = count.get("FAIL", 0)
+    if int(routed) == 0 and int(marked or 0) > 0:
+        # engine 4.0: a run that connects none of its outlets has produced no design: never report it as done
+        why = Counter(str(x.get("reason") or "no reason given") for x in not_routed).most_common(3)
+        reasons = "; ".join(f"{n} x {w}" for w, n in why) or "no reason was recorded"
+        return done(status="stopped", message=f"No outlet could be routed (0 of {marked} planned outlets). Most frequent reasons: "
+                                              f"{reasons}. Check the room kinds and walls read on the drawing (understanding.json).")
     return done(status="done", message=f"{routed} of {marked} marked outlets routed; {n_fail} engineer rules failed, "
                                        f"{count.get('REVIEW', 0) + count.get('UNVERIFIED', 0)} need review; {len(res['for_engineer'])} open items for the engineer.")
 
