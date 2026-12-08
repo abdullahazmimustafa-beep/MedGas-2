@@ -1,3 +1,18 @@
+# MedGas 2
+
+The second, independent MedGas application. It started as an unmodified copy of MedGas Desktop 0.3.8 (first commit)
+and is installed beside it under its own name, identifiers, data folder and update feed. The first application
+lives in its own repository and is not changed from here.
+
+- Design: `docs/superpowers/specs/2026-12-08-medgas-2-design.md`
+- Plans: `docs/superpowers/plans/`
+- Agent accuracy trial and its results: `experiments/agent-trial/`
+- No Windows build for now (owner, 2026-12-08): `.github/workflows/windows.yml` runs by hand only.
+
+The text below is inherited from the first application and still describes the layout.
+
+---
+
 # MedGas
 
 Private repository for the MedGas desktop application and its engine bundles.

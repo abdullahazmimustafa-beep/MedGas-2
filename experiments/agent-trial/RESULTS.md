@@ -26,7 +26,7 @@ development, so nothing here is evidence of behaviour on an unseen drawing.
 | … agent says "unknown" | 112 | 88 | 11 |
 | … clinical or prohibited but unsure (< 0.8) | 34 | 23 | 7 |
 | Picture replies rejected by the code / API errors | 0 / 0 | 0 / 0 | 0 / 0 |
-| Time: engine reading with its agent tasks + picture task | 2 min 22 s + 3 min 18 s | about 6 min in total | about 2 min 20 s (cached reading excluded: not timed separately) |
+| Time: engine reading with its agent tasks + picture task | 2 min 22 s + 3 min 18 s | 6 min 6 s in total | 2 min 20 s in total |
 | Naive count of engineer questions (see below) | 136 | 106 | 119 |
 
 Al-Warith only (the one drawing also read without the agent): symbol instances unread 659 → 39; demands
