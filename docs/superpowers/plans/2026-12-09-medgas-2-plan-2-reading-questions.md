@@ -160,6 +160,29 @@ def test_bundle_is_reproducible(tmp_path):
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** `node --test app/test` → all pass; render the page headless with the stand-in bridge and look at the screenshot.
 - [ ] **Step 5: Commit** `app: questions page and chain stops`.
 
+### Task 6b: Edit file and recalculation for auto-planned runs (medgas-recalc 0.3)
+
+Added during execution (controller ruling, 2026-12-09): with an unmarked drawing the chain stops "failed" at the edit
+file, because medgas-recalc 0.2 refuses any run whose plan is not in equipment mode (`project.load_run`). MedGas 2's
+whole flow ends in that step (the engineer corrects routes on MG-ROUTE), so it is load-bearing. The auto planner's
+plan has the same structure the edit file needs (zones with `demands`, `avsu_xy`, `avsu_cell_xy`; risers; source
+`cell_xy`).
+
+**Files:**
+- Create: `recalc/` = the source of `bundles/medgas-recalc-0.2.zip` (with its tests), version 0.3
+- Modify: `recalc/medgas_recalc/project.py` (accept auto-planned runs), and any calculation call that assumed equipment mode (use the same sizing path the engine used for the run's mode, read from the run, never guessed)
+- Create: `recalc/tests/test_v03_auto_planned.py`; `bundles/medgas-recalc-0.3.zip` (reproducible build, same layout as 0.2), `updates.json` entry
+- Modify: app runner/chain only if the recalc bundle version is pinned somewhere (check `more_bundles`, first_install, main.js)
+
+**Interfaces:**
+- Consumes: a finished draw run from engine 4.0 in either mode; the run records its mode (`job-result.json["mode"]`, plan).
+- Produces: the edit file and recalculation work for `mode` `equipment` (unchanged results) and `auto-planned`.
+
+- [ ] **Step 1: Copy the 0.2 source and run its suite** → all pass (with engine 4.0 installed or importable).
+- [ ] **Step 2: Write the failing tests:** `test_edit_file_from_an_auto_planned_run` (synthetic unmarked floor → engine draw → edit file written with locked outlets, boxes, riser, source), `test_recalculate_an_auto_planned_run_unchanged_routes` (recalc on the untouched edit file gives the draw's own flows and diameters), `test_equipment_runs_unchanged` (an equipment-mode run gives byte-identical recalc results to 0.2).
+- [ ] **Step 3: Run** → FAIL. **Step 4: Implement.** **Step 5: Run** recalc, runner, engine suites → all pass.
+- [ ] **Step 6: Commit** `recalc 0.3: edit file and recalculation for auto-planned runs`.
+
 ### Task 7: Real drawings, determinism, regression
 
 **Files:**
