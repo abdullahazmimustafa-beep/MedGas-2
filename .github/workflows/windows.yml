@@ -10,10 +10,9 @@
 #      "Update all". Package updates need no new installer: the app takes them from updates.json as on macOS.
 name: Windows build
 
+# MedGas 2: started by hand only, until the application has its own name and identifiers (plan task 2).
+# The copied workflow would otherwise publish an installer that installs over the first application.
 on:
-  push:
-    branches: [main]
-    paths: ['app/**', 'bundles/**', '.github/workflows/windows.yml']
   workflow_dispatch:
 
 permissions:
