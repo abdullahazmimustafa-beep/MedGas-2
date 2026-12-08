@@ -138,9 +138,10 @@ def _safe(s):
     return re.sub(r"[^A-Za-z0-9_.-]+", "-", str(s)).strip("-") or "floor"
 
 
-def picture_requests(state, region_ids_by_floor, out_dir):
+def picture_requests(state, region_ids_by_floor, out_dir, failures=None):
     """One request per picture: [(request, {ref: (floor, region)})]. Pictures are written to
-    ``<out_dir>/<floor>-<nn>.png``. A floor with no regions to ask gives none."""
+    ``<out_dir>/<floor>-<nn>.png``. A floor with no regions to ask gives none. With ``failures`` (a list) a picture that
+    cannot be drawn is recorded there as {"floor", "tile", "regions", "error"} and skipped; without it the error is raised."""
     d, f = state["drawing"], state["f"]
     out = []
     for floor_id in sorted(region_ids_by_floor):
@@ -155,24 +156,37 @@ def picture_requests(state, region_ids_by_floor, out_dir):
         for n, tile in enumerate(tiles):
             tid = f"{_safe(floor_id)}-{n:02d}"
             png = Path(out_dir) / f"{tid}.png"
-            render(tile, d, space, f, png)
+            try:
+                render(tile, d, space, f, png)
+                payload = _png_payload(png)
+            except Exception as exc:
+                if failures is None:
+                    raise
+                failures.append({"floor": floor_id, "tile": tid, "regions": sorted(tile["regions"]),
+                                 "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
+                continue
             items = [{"id": i, "area_m2": round(space.regions[i].area_m2, 1), "symbols_inside": dict(sorted(syms.get(i, {}).items()))}
                      for i in sorted(tile["regions"])]
-            req = {"task": TASK, "id": tid, "allowed": list(KINDS), "items": items, "image": _png_payload(png)}
+            req = {"task": TASK, "id": tid, "allowed": list(KINDS), "items": items, "image": payload}
             out.append((req, {i: (floor_id, i) for i in tile["regions"]}))
     return out
 
 
 # ---- answers ---------------------------------------------------------------------------------------------------------
 
+def valid_answer(kind, confidence):
+    """The checks every picture answer passes before use: an allowed kind and a number from 0 to 1 (not a bool)."""
+    return kind in KINDS and isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and 0 <= confidence <= 1
+
+
 def is_confident(answer, threshold):
     return answer["kind"] != "unknown" and answer["confidence"] >= threshold
 
 
-def apply_picture_answers(spaces, accepted, threshold, f=1.0, floor_names=None):
+def apply_picture_answers(spaces, accepted, threshold, f, floor_names=None):
     """Apply the confident answers in ``accepted`` ({(floor, region): {"kind", "confidence", ...}}) to ``spaces`` as
     region overrides by the agent; return the answers applied. Weak answers and ``unknown`` change nothing.
-    ``f`` is metres per drawing unit (the signature of each override is taken from the region itself)."""
+    ``f`` is metres per drawing unit and has no default (a wrong one orphans the answers silently; the signature of each override is taken from the region itself)."""
     ov, applied = {}, {}
     for (floor, rid), a in sorted(accepted.items()):
         sp = spaces.get(floor)

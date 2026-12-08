@@ -16,6 +16,7 @@
   answer, weak ones too, is kept in `understanding.json` `pictures`. The contract takes a number 0..1 as confidence for this
   task only. With no provider and no cached reply nothing changes and the request is recorded in `agent-requests/`.
 
+## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own
 block library and quantities workbook, the name misreads 8 of his blocks (a bed-head unit named "6 gases" has six
 outlets of three services; the engine drew five services). v3.1 and v3.2 are kept unchanged beside this version.

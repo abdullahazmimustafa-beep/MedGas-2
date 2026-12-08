@@ -193,27 +193,41 @@ def _picture_task(ex, state, demands, out, project):
                if r.kind == "unlabelled" and r.area_m2 >= cfg["min_region_area_m2"] and (fl.id, rid) in unsettled]
         if ids:
             ask[fl.id] = sorted(ids)
+    asked = sorted((fid, rid) for fid, ids in ask.items() for rid in ids)
     answers = {}
+    recalled = ex.recall("region_kind", RP.PROMPT)
     for fid, ids in list(ask.items()):                      # earlier answers are reused region by region
         sp = state["spaces"][fid]
         for rid in list(ids):
-            it = ex.recall("region_kind", RP.PROMPT).get(_region_key(fid, sp.regions[rid], names[fid], state["f"]))
-            if it:
-                answers[(fid, rid)] = it; ids.remove(rid)
+            key = _region_key(fid, sp.regions[rid], names[fid], state["f"])
+            it = recalled.get(key)
+            if not it:
+                continue
+            if not RP.valid_answer(it.get("decision"), it.get("confidence")):
+                ex.log.append({"task": RP.TASK, "status": "recalled_item_rejected", "floor": fid, "region": rid,
+                               "reason": "kind or confidence not valid"})
+                continue                                    # never applied; the region is asked again
+            answers[(fid, rid)] = it; ids.remove(rid)
+    failures = []
     ask = {k: v for k, v in ask.items() if v}
-    for req, index in RP.picture_requests(state, ask, out / "vision" / "regions"):
+    for req, index in RP.picture_requests(state, ask, out / "vision" / "regions", failures):
         for ref, it in ex.ask(RP.TASK, RP.PROMPT, req, set(index)).items():
             fid, rid = index[ref]
             ex.remember("region_kind", _region_key(fid, state["spaces"][fid].regions[rid], names[fid], state["f"]), it, RP.PROMPT)
             answers[(fid, rid)] = it
+    for fl in failures:
+        ex.log.append({"task": RP.TASK, "status": "render_failed", **fl})
     accepted = {k: {"kind": it["decision"], "confidence": it["confidence"], "reason": it["why"]} for k, it in answers.items()}
     applied = RP.apply_picture_answers(state["spaces"], accepted, cfg["picture_confidence"], f=state["f"], floor_names=names)
     if applied:                                             # the engineer's answers outrank the agent's: apply them again
         eng = {fl: {r: e for r, e in regs.items() if e.get("by", "engineer") == "engineer"}
                for fl, regs in (project.get("region_overrides") or {}).items()}
         AN.apply_region_overrides(state["spaces"], eng, state["f"], names)
-    entries = [{"floor": fid, "region": rid, "kind": a["kind"], "confidence": a["confidence"], "reason": a["reason"],
-                "applied": (fid, rid) in applied} for (fid, rid), a in sorted(accepted.items())]
+    entries = []                                            # one entry per asked region; no answer = null, never zero
+    for fid, rid in asked:
+        a = accepted.get((fid, rid)) or {"kind": None, "confidence": None, "reason": None}
+        entries.append({"floor": fid, "region": rid, "kind": a["kind"], "confidence": a["confidence"], "reason": a["reason"],
+                        "applied": (fid, rid) in applied})
     return {"entries": entries, "applied": len(applied)}
 
 
