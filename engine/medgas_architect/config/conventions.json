@@ -1,0 +1,541 @@
+{
+ "version": "architect-1.0",
+ "kind": "configurable drawing conventions",
+ "note": "Patterns here are evidence, not proof. They are general CAD/BIM vocabulary (English, Arabic, Turkish words seen across many exporters), never names copied from one hospital. A project may extend them in its own project.json; it must not edit this file to make one drawing pass.",
+ "block_name_normalisers": [
+  "[-_ ](V\\d+|\\d{4,})([-_ ](basement|ground floor|first floor|second floor|third floor|fourth floor|fifth floor|\\d+(st|nd|rd|th) floor|level ?-?\\d+|floor ?\\d+))?$",
+  "[-_ ](basement|ground floor|first floor|second floor|third floor|level ?-?\\d+|floor ?\\d+)$",
+  "^\\*U\\d+$"
+ ],
+ "symbol_vocabulary": {
+  "patient_bed": [
+   "\\bBED\\b(?!\\s*(SIDE|SCREEN|PAN|HEAD|ROOM))",
+   "HOSPITAL[_ ]?BED",
+   "STRETCHER",
+   "\\bTROLLEY\\b",
+   "\\bSEDYE\\b",
+   "سرير",
+   "YATAK"
+  ],
+  "operating_table": [
+   "OPERATING\\s*TABLE",
+   "TABLE[_\\s-]*OPERATING",
+   "SURGICAL\\s*TABLE",
+   "\\bOT[_ ]TABLE\\b",
+   "AMELIYAT"
+  ],
+  "infant_cot_or_incubator": [
+   "INCUBATOR",
+   "\\bCOT\\b",
+   "BASSINET",
+   "\\bCRIB\\b",
+   "KUVOZ",
+   "INFANT\\s*WARMER",
+   "RADIANT\\s*WARMER"
+  ],
+  "delivery_bed": [
+   "DELIVERY\\s*BED",
+   "BIRTHING\\s*BED",
+   "LDR\\s*BED"
+  ],
+  "examination_couch": [
+   "EXAM(INATION)?\\s*(UNIT|COUCH|TABLE|BED)",
+   "\\bCOUCH\\b",
+   "TREATMENT\\s*CHAIR",
+   "DENTAL\\s*CHAIR",
+   "DIALYSIS\\s*CHAIR",
+   "RECLINER"
+  ],
+  "headwall_unit": [
+   "\\bBHU\\b",
+   "BED\\s*HEAD\\s*(UNIT|PANEL|TRUNKING|SERVICE)",
+   "BEDHEAD",
+   "HEADWALL",
+   "HEAD\\s*WALL",
+   "SUPPLY\\s*UNIT",
+   "SERVICE\\s*(BRIDGE|UNIT|PANEL)",
+   "TRAUMA\\s*BRIDGE"
+  ],
+  "ceiling_pendant": [
+   "PENDANT",
+   "COLUMN\\s*\\d+\\s*GAS",
+   "CEILING\\s*(SERVICE|COLUMN|UNIT)",
+   "EQUIPMENT\\s*ARM",
+   "SUPPLY\\s*COLUMN",
+   "SURGICAL\\s*COLUMN",
+   "MEDICAL\\s*(SUPPLY\\s*)?COLUMN"
+  ],
+  "terminal_outlet": [
+   "OUTLET",
+   "TERMINAL\\s*UNIT",
+   "\\bTU\\b",
+   "GAS\\s*POINT"
+  ],
+  "avsu": [
+   "\\bAVSU\\b",
+   "VALVE\\s*BOX",
+   "ZONE\\s*VALVE",
+   "\\bZVB\\b",
+   "AREA\\s*VALVE",
+   "\\bVALVE\\b"
+  ],
+  "alarm_panel": [
+   "ALARM"
+  ],
+  "source_plant": [
+   "MANI[FD]+OLD",
+   "COMPRESSOR",
+   "VACUUM\\s*PUMP",
+   "\\bPLANT\\b",
+   "\\bVIE\\b",
+   "AIR\\s*TANK",
+   "\\bTANK\\b",
+   "CYLINDER",
+   "OXYGEN\\s*GENERATOR",
+   "\\bPSA\\b",
+   "\\bAGSS\\s*PLANT"
+  ],
+  "door": [
+   "\\bDOOR\\b",
+   "\\bKAPI\\b",
+   "باب"
+  ],
+  "window": [
+   "WINDOW",
+   "PENCERE"
+  ],
+  "column": [
+   "COLUMN(?!\\s*\\d+\\s*GAS)(?![^A-Z]*EQUIPMENT)",
+   "\\bCOL\\b",
+   "\\bKOLON\\b",
+   "PILLAR"
+  ],
+  "lift": [
+   "\\bLIFT\\b",
+   "ELEVATOR",
+   "ASCENSEUR",
+   "ASANSÖR"
+  ],
+  "stair": [
+   "\\bSTAIR",
+   "MERDIVEN"
+  ],
+  "furniture": [
+   "CHAIR",
+   "DESK",
+   "SOFA",
+   "CABINET",
+   "LOCKER",
+   "COUNTER",
+   "SHELF",
+   "FOOTSTOOL",
+   "\\bSTEP\\b",
+   "BASIN",
+   "SINK",
+   "\\bWC\\b",
+   "TOILET",
+   "SHOWER",
+   "WASHER",
+   "DISPENSER",
+   "TELEPHONE",
+   "RAIL",
+   "RAILING",
+   "PUMP",
+   "MONITOR"
+  ]
+ },
+ "gas_count_in_name": "(\\d+)\\s*GAS",
+ "gas_names_in_text": {
+  "O2": [
+   "\\bO2\\b",
+   "OXYGEN"
+  ],
+  "N2O": [
+   "\\bN2O\\b",
+   "NITROUS"
+  ],
+  "MA4": [
+   "\\bMA4\\b",
+   "MEDICAL\\s*AIR",
+   "\\bAIR\\b(?!\\s*7)"
+  ],
+  "SA7": [
+   "\\bMA7\\b",
+   "\\bSA7\\b",
+   "SURGICAL\\s*AIR",
+   "\\bAIR\\s*7\\b"
+  ],
+  "VAC": [
+   "\\bVAC\\b",
+   "VACUUM",
+   "SUCTION"
+  ],
+  "AGSS": [
+   "\\bAGSS\\b",
+   "\\bAGS\\b",
+   "SCAVENG"
+  ],
+  "CO2": [
+   "\\bCO2\\b"
+  ]
+ },
+ "layer_role_patterns": {
+  "wall": [
+   "WALL",
+   "DUVAR",
+   "جدار",
+   "PARTITION"
+  ],
+  "structure": [
+   "^S[-_]",
+   "COLUMN",
+   "\\bCOL",
+   "STRUCT",
+   "CONC",
+   "BETON",
+   "خرسان",
+   "SHEAR"
+  ],
+  "door": [
+   "DOOR",
+   "KAPI"
+  ],
+  "window": [
+   "WIND",
+   "GLAZ"
+  ],
+  "annotation": [
+   "TEXT",
+   "ANNO",
+   "IDEN",
+   "DIM",
+   "TITLE",
+   "BORDER",
+   "GRID",
+   "TAG"
+  ],
+  "gas_network": [
+   "\\bO2\\b",
+   "\\bVAC\\b",
+   "\\bMA4\\b",
+   "\\bMA7\\b",
+   "\\bN2O\\b",
+   "\\bAGSS\\b",
+   "\\bCO2\\b",
+   "MED[-_ ]?GA",
+   "MEDICAL\\s*GAS",
+   "MGPS",
+   "^MG[-_]"
+  ],
+  "site": [
+   "SITE",
+   "^L[-_]",
+   "LANDSCAPE"
+  ],
+  "hidden": [
+   "^HID",
+   "HIDDEN"
+  ]
+ },
+ "floor_title_pattern": "(BASEM[AE]NT|GROUND|FIRST|SECOND|THIRD|FOURTH|FIFTH|SIXTH|ROOF|MEZZANINE|\\b\\d{1,2}\\s*(ST|ND|RD|TH)\\b|LEVEL\\s*-?\\d+)\\s*(FLOOR|LEVEL|PLAN)?",
+ "room_vocabulary": {
+  "critical": [
+   "\\bICU\\b",
+   "\\bCCU\\b",
+   "\\bPICU\\b",
+   "\\bHDU\\b",
+   "INTENSIVE",
+   "CRITICAL\\s*CARE",
+   "العناية"
+  ],
+  "nicu": [
+   "\\bNICU\\b",
+   "NEONATAL\\s*(ICU|INTENSIVE)",
+   "PREMATURE"
+  ],
+  "newborn": [
+   "NURSERY",
+   "NEW\\s*BORN",
+   "NEWBORN",
+   "NEONAT",
+   "حديثي"
+  ],
+  "theatre": [
+   "^\\s*O\\.?R\\b",
+   "\\bO\\.?R\\.?\\s*[-#.]?\\s*\\d",
+   "\\bO\\.?R\\.?\\s*$",
+   "OPERATING",
+   "OPERATION",
+   "THEAT",
+   "SURGERY\\s*ROOM",
+   "\\bSURGICAL\\s*SUITE",
+   "العمليات",
+   "ELIZ",
+   "AMELIYAT"
+  ],
+  "recovery": [
+   "RECOVERY",
+   "\\bPACU\\b",
+   "POST\\s*OP",
+   "\\bPOST[-\\s]*ANAESTH",
+   "الافاقة",
+   "الإفاقة"
+  ],
+  "ldr": [
+   "\\bLDR",
+   "DELIVERY",
+   "LABOU?R",
+   "BIRTH",
+   "الولادة",
+   "DOĞUM"
+  ],
+  "emergency": [
+   "EMERGENCY",
+   "TRAUMA",
+   "RESUSC",
+   "\\bER\\b",
+   "A\\s*&\\s*E",
+   "الطوارئ",
+   "الانعاش"
+  ],
+  "radiology": [
+   "X\\s*-?\\s*RAY",
+   "RADIOLOG",
+   "\\bCT\\b",
+   "\\bMRI\\b",
+   "ANGIO",
+   "FLUORO",
+   "الاشعة"
+  ],
+  "treatment": [
+   "TREATMENT",
+   "PROCEDURE",
+   "EXAM",
+   "ENDOSCOP",
+   "DIALYSIS",
+   "DENTAL",
+   "CLINIC",
+   "CONSULT",
+   "OBSERVATION",
+   "INJECTION",
+   "PLASTER",
+   "العلاج",
+   "الفحص"
+  ],
+  "ward": [
+   "WARD",
+   "PATIENT\\s*ROOM",
+   "SINGLE\\s*ROOM",
+   "DOUBLE\\s*ROOM",
+   "\\bBEDS?\\b",
+   "ISOLATION",
+   "SUITE",
+   "VIP",
+   "الردهة",
+   "رقود"
+  ]
+ },
+ "non_clinical_room_vocabulary": [
+  "CORRIDOR",
+  "LOBBY",
+  "HALL",
+  "STORE",
+  "STORAGE",
+  "OFFICE",
+  "KITCHEN",
+  "LAUNDRY",
+  "\\bW\\.?\\s?C\\b",
+  "TOILET",
+  "BATH",
+  "SHOWER",
+  "STAIR",
+  "LIFT",
+  "ELEV",
+  "SHAFT",
+  "PARK",
+  "WASTE",
+  "PLANT",
+  "PUMP",
+  "ELECT",
+  "MECH",
+  "JANITOR",
+  "CLEAN",
+  "DIRTY",
+  "SLUICE",
+  "LOCKER",
+  "CHANGING",
+  "WAITING",
+  "RECEPTION",
+  "PANTRY",
+  "DUCT",
+  "CORR",
+  "PASSAGE",
+  "STAFF",
+  "ADMIN",
+  "MEETING",
+  "PRAYER",
+  "MORTUARY",
+  "PHARMACY",
+  "LAB",
+  "STERIL",
+  "CSSD",
+  "MEDICAL\\s*GAS",
+  "GENERATOR",
+  "TRANSFORM",
+  "UPS",
+  "SERVER",
+  "ARCHIVE",
+  "RECORD",
+  "SECURITY",
+  "DRESSING",
+  "NURSE\\s*STATION",
+  "STATION",
+  "DOCTOR",
+  "ON\\s*CALL",
+  "REST"
+ ],
+ "circulation_vocabulary": [
+  "CORRIDOR",
+  "\\bCORR\\b",
+  "PASSAGE",
+  "LOBBY",
+  "HALL",
+  "WAITING",
+  "CIRCULATION",
+  "ممر",
+  "KORİDOR"
+ ],
+ "prohibited_vocabulary": [
+  "\\bW\\.?\\s?C\\b",
+  "TOILET",
+  "BATH",
+  "SHOWER",
+  "ELECT",
+  "\\bLV\\b",
+  "SWITCH",
+  "TRANSFORM",
+  "GENERATOR",
+  "KITCHEN",
+  "SERVER",
+  "UPS\\b",
+  "حمام",
+  "مرافق"
+ ],
+ "shaft_vocabulary": [
+  "SHAFT",
+  "RISER",
+  "DUCT",
+  "شفت"
+ ],
+ "source_room_vocabulary": [
+  "MEDICAL\\s*GAS",
+  "GAS\\s*PLANT",
+  "MANIFOLD",
+  "PLANT\\s*ROOM",
+  "OXYGEN",
+  "VACUUM\\s*PLANT",
+  "MGPS"
+ ],
+ "note_on_vocabulary": "Product names and drawer-specific abbreviations seen in one training hospital are deliberately NOT listed. Symbols such vocabulary cannot read are resolved by geometry (block-definition signature, bed-sized outline, wall placement) and then by the agent task classify_symbol_families.",
+ "exterior_vocabulary": [
+  "\\bROOF\\b",
+  "TERRACE",
+  "BALCONY",
+  "COURT",
+  "PATIO",
+  "GARDEN",
+  "OPEN\\s*TO\\s*(BELOW|SKY)",
+  "\\bVOID\\b",
+  "LIGHT\\s*WELL",
+  "SKY\\s*LIGHT",
+  "\\bOUTDOOR",
+  "\\bEXTERNAL\\b",
+  "فناء",
+  "سطح",
+  "حديقة",
+  "ساحة"
+ ],
+ "restricted_vocabulary": [
+  "PARKING",
+  "CARS?\\s*PARK",
+  "GARAGE",
+  "موقف"
+ ],
+ "note_on_exterior": "v2.0: a region whose labels match exterior_vocabulary (roof, terrace, court...) and no clinical department is 'exterior' (impassable, never inside the envelope). restricted_vocabulary (car park...) is a costly preference and an UNVERIFIED item for the engineer, not a hard block: an under-segmented region holding such a label must not block a whole floor.",
+ "not_patient_vocabulary": [
+  "CHAIR",
+  "DESK",
+  "SOFA",
+  "CABINET",
+  "LOCKER",
+  "COUNTER",
+  "SHELF",
+  "FOOTSTOOL",
+  "\\bSTEP\\b",
+  "BASIN",
+  "SINK",
+  "\\bWC\\b",
+  "TOILET",
+  "SHOWER",
+  "WASHER",
+  "DISPENSER",
+  "TELEPHONE",
+  "RAIL",
+  "RAILING",
+  "PUMP",
+  "MONITOR",
+  "^(?!.*(OPERAT|EXAM|DELIVER|SURG)).*TABLE",
+  "OVER\\s*BED",
+  "BED\\s*SIDE",
+  "LAVABO",
+  "KLOZET",
+  "SANDALYE",
+  "DOLAP",
+  "\\bMASA",
+  "BUZDOLAB",
+  "REFRIGERAT",
+  "FRIDGE",
+  "FREEZER",
+  "ISLAK\\s*HACIM",
+  "\\bDU[ŞS]",
+  "\\bCART\\b",
+  "CRASH",
+  "INSTRUMENT",
+  "BENCH",
+  "SCRUB",
+  "OVEN",
+  "ICE\\s*MAKER",
+  "FUME\\s*HOOD",
+  "ANALY[SZ]ER",
+  "CENTRIFUG",
+  "CHART",
+  "\\bRACK\\b",
+  "PANEL",
+  "URINAL",
+  "BIDET",
+  "MIRROR",
+  "PRINTER",
+  "COMPUTER"
+ ],
+ "note_on_not_patient": "v2.1: a family name matching not_patient_vocabulary can never be a patient position, neither by name (e.g. 'over bed table') nor by footprint (e.g. a 1.2 x 0.6 m sink). General multilingual furniture/sanitary/equipment words; no project names.",
+ "grid_axis_layer_vocabulary": [
+  "GRID",
+  "AXIS",
+  "AXES",
+  "\\bAKS",
+  "\\bAKSLAR",
+  "ACHSE",
+  "محور",
+  "محاور"
+ ],
+ "zone_layer_patterns": {
+  "note": "v3.2: layer names (whole name, case-insensitive) that carry the AVSU group rings and their labels. Offices write the same layer in more than one way; add a spelling here, not in the code.",
+  "rings": [
+   "MG[-_ ]?ZONES?"
+  ],
+  "labels": [
+   "MG[-_ ]?ZONES?",
+   "MG[-_ ]?ZONES?[-_ ](ID|NAME|LABEL|TEXT|TAG)"
+  ]
+ }
+}

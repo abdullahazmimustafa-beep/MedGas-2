@@ -1,0 +1,13 @@
+# MedGas Architect 2.0 — essential production dependencies (verified with Python 3.13.18)
+ezdxf==1.4.5
+shapely==2.2.0
+networkx==3.7
+numpy==2.5.3
+scipy==1.18.1
+matplotlib==3.11.2
+openpyxl==3.1.5
+jsonschema==4.26.0
+pillow==12.3.0
+# tests
+hypothesis==6.170.24
+pytest==9.1.1

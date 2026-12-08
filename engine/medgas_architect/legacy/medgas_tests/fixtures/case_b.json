@@ -1,0 +1,1094 @@
+{
+ "schema": 1,
+ "status": "reviewed",
+ "project": "حالة تدريب B",
+ "scale_m_per_unit": 0.001,
+ "floors": [
+  "S1",
+  "PIT MEDICAL GAS PLAN",
+  "GROUND FLOOR MEDICAL",
+  "1ST FLOOR MEDICAL GAS PLAN",
+  "2ND FLOOR MEDICAL GAS PLAN",
+  "3RD FLOOR MEDICAL GAS PLAN"
+ ],
+ "groups": [
+  {
+   "id": "S2_G1",
+   "floor": "GROUND FLOOR MEDICAL",
+   "name": "X-ray",
+   "department": "radiology",
+   "box": "ABSU 2 GASES 2026",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 1,
+    "VAC": 1
+   },
+   "evidence": {
+    "department_from": "X-RAY",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S2_G2",
+   "floor": "GROUND FLOOR MEDICAL",
+   "name": "Treatment + isolation",
+   "department": "treatment",
+   "box": "AVSU 1-3 GASES 2026",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 3,
+    "MA4": 3,
+    "VAC": 3
+   },
+   "evidence": {
+    "department_from": "INJECTION",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S2_G3",
+   "floor": "GROUND FLOOR MEDICAL",
+   "name": "Examination rooms",
+   "department": "treatment",
+   "box": "ABSU 2 GASES 2026",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 4,
+    "VAC": 4
+   },
+   "evidence": {
+    "department_from": "EXAM",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S3_G4",
+   "floor": "1ST FLOOR MEDICAL GAS PLAN",
+   "name": "Operating theatres",
+   "department": "theatre",
+   "box": "2 صناديق غرف عمليات",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 2,
+    "N2O": 2,
+    "MA4": 2,
+    "SA7": 2,
+    "VAC": 2,
+    "AGSS": 2
+   },
+   "evidence": {
+    "department_from": "OPERAT",
+    "notes": [
+     "n = عدد صناديق غرف العمليات التي يصلها الغاز؛ يُؤكَّد عدد الغرف"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S3_G6",
+   "floor": "1ST FLOOR MEDICAL GAS PLAN",
+   "name": "Doctor's office (1 outlet)",
+   "department": "ward",
+   "box": "ABSU 2 GASES 2026",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 1,
+    "VAC": 1
+   },
+   "evidence": {
+    "department_from": null,
+    "notes": [
+     "القسم لم يُقرأ من نص الغرفة ولا من اسم الوحدة؛ وُضع «ward» مؤقتًا"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S3_G7",
+   "floor": "1ST FLOOR MEDICAL GAS PLAN",
+   "name": "PICU isolation",
+   "department": "critical",
+   "box": "AVSU 1-3 GASES 2026",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 3,
+    "MA4": 3,
+    "VAC": 3
+   },
+   "evidence": {
+    "department_from": "PICU",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S3_G8",
+   "floor": "1ST FLOOR MEDICAL GAS PLAN",
+   "name": "PICU",
+   "department": "critical",
+   "box": "AVSU 1-3 GASES 2026",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 9,
+    "MA4": 9,
+    "VAC": 9
+   },
+   "evidence": {
+    "department_from": "PICU",
+    "notes": [
+     "MA4: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S3_G9",
+   "floor": "1ST FLOOR MEDICAL GAS PLAN",
+   "name": "Recovery",
+   "department": "recovery",
+   "box": "AVSU 1-3 GASES 2026",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 3,
+    "MA4": 3,
+    "VAC": 3
+   },
+   "evidence": {
+    "department_from": "RECOVERY",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S4_G10",
+   "floor": "2ND FLOOR MEDICAL GAS PLAN",
+   "name": "Ward (WARD-7/8 side)",
+   "department": "ward",
+   "box": "AVSU 1-3 GASES 2026",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 23,
+    "MA4": 23,
+    "VAC": 23
+   },
+   "evidence": {
+    "department_from": "WARD",
+    "notes": [
+     "القسم «ward» من كلمة عامة؛ يُؤكَّد"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S4_G11",
+   "floor": "2ND FLOOR MEDICAL GAS PLAN",
+   "name": "Ward (WARD-16 side)",
+   "department": "ward",
+   "box": "AVSU 1-3 GASES 2026",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 23,
+    "MA4": 23,
+    "VAC": 23
+   },
+   "evidence": {
+    "department_from": "WARD",
+    "notes": [
+     "القسم «ward» من كلمة عامة؛ يُؤكَّد"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S5_G12",
+   "floor": "3RD FLOOR MEDICAL GAS PLAN",
+   "name": "VIP ward",
+   "department": "ward",
+   "box": "AVSU 1-3 GASES 2026",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 9,
+    "MA4": 9,
+    "VAC": 9
+   },
+   "evidence": {
+    "department_from": "VIP",
+    "notes": [
+     "القسم «ward» من كلمة عامة؛ يُؤكَّد"
+    ],
+    "decisions": []
+   }
+  }
+ ],
+ "unassigned_units": [],
+ "networks": {
+  "O2": {
+   "source": "SOURCE",
+   "source_name": "MANIFOLD 25 · S1",
+   "index_group": "S4_G11",
+   "reach_m": 176.44,
+   "path": [
+    {
+     "to": "",
+     "drawn_m": 2.2,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 1
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 8.17,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 2
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 6.6,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 6
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 6.6,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 10
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 3.96,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 14
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 7.48,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 22
+     },
+     "diameter_mm": 22
+    },
+    {
+     "to": "Valve box",
+     "drawn_m": 30.51,
+     "floors": 0,
+     "whole": [
+      "S4_G11"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "",
+     "drawn_m": 5.04,
+     "floors": 0,
+     "whole": [
+      "S4_G10",
+      "S4_G11"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 28
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S2_G1",
+      "S2_G2",
+      "S2_G3",
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 28,
+     "size_assumed": true
+    },
+    {
+     "to": "",
+     "drawn_m": 51.88,
+     "floors": 0,
+     "whole": [
+      "S2_G1",
+      "S2_G2",
+      "S2_G3",
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 28,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S2_G1",
+      "S2_G2",
+      "S2_G3",
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "assumed": true,
+     "note": "وصلة صاعد تقديرية بين «S1» و«PIT MEDICAL GAS PLAN»: لا صاعد مرسوم لهذا الغاز؛ رُبط عند موضع صاعد الغازات الأخرى. يؤكّدها المهندس",
+     "diameter_mm": 28,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 34.0,
+     "floors": 0,
+     "whole": [
+      "S2_G1",
+      "S2_G2",
+      "S2_G3",
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 28,
+     "size_assumed": true
+    }
+   ],
+   "farthest_by_group": [
+    [
+     176.4,
+     "S4_G11"
+    ],
+    [
+     159.7,
+     "S5_G12"
+    ],
+    [
+     158.8,
+     "S4_G10"
+    ],
+    [
+     152.8,
+     "S3_G7"
+    ],
+    [
+     146.9,
+     "S3_G8"
+    ],
+    [
+     136.5,
+     "S2_G1"
+    ]
+   ]
+  },
+  "N2O": {
+   "source": "SOURCE",
+   "source_name": "MANIFOLD 25 · S1",
+   "index_group": "S3_G4",
+   "reach_m": 123.27,
+   "path": [
+    {
+     "to": "Valve box",
+     "drawn_m": 20.31,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G4",
+      "n": 1
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 2.53,
+     "floors": 0,
+     "whole": [
+      "S3_G4"
+     ],
+     "diameter_mm": 12
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 2,
+     "whole": [
+      "S3_G4"
+     ],
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 51.08,
+     "floors": 0,
+     "whole": [
+      "S3_G4"
+     ],
+     "diameter_mm": 12,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S3_G4"
+     ],
+     "assumed": true,
+     "note": "وصلة صاعد تقديرية بين «S1» و«PIT MEDICAL GAS PLAN»: لا صاعد مرسوم لهذا الغاز؛ رُبط عند موضع صاعد الغازات الأخرى. يؤكّدها المهندس",
+     "diameter_mm": 12,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 34.35,
+     "floors": 0,
+     "whole": [
+      "S3_G4"
+     ],
+     "diameter_mm": 12,
+     "size_assumed": true
+    }
+   ],
+   "farthest_by_group": [
+    [
+     123.3,
+     "S3_G4"
+    ]
+   ]
+  },
+  "MA4": {
+   "source": "SOURCE",
+   "source_name": "Pressure Reducer set · S1",
+   "index_group": "S4_G11",
+   "reach_m": 167.36,
+   "path": [
+    {
+     "to": "",
+     "drawn_m": 2.1,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 1
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 7.04,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 2
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 6.6,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 6
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 6.6,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 10
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 5.09,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 14
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 7.52,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 22
+     },
+     "diameter_mm": 22
+    },
+    {
+     "to": "Valve box",
+     "drawn_m": 29.57,
+     "floors": 0,
+     "whole": [
+      "S4_G11"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "",
+     "drawn_m": 5.14,
+     "floors": 0,
+     "whole": [
+      "S4_G10",
+      "S4_G11"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S3_G4",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 35
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S2_G2",
+      "S3_G4",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 35,
+     "size_assumed": true
+    },
+    {
+     "to": "",
+     "drawn_m": 50.28,
+     "floors": 0,
+     "whole": [
+      "S2_G2",
+      "S3_G4",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 35,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S2_G2",
+      "S3_G4",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "assumed": true,
+     "note": "وصلة صاعد تقديرية بين «S1» و«PIT MEDICAL GAS PLAN»: نهاية خط مفتوحة بلا دائرة، وموضعها في اللوحتين يختلف 9.0 م. قد يكون الخط ناقص الرسم. يؤكّدها المهندس",
+     "diameter_mm": 35,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 27.42,
+     "floors": 0,
+     "whole": [
+      "S2_G2",
+      "S3_G4",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 35,
+     "size_assumed": true
+    }
+   ],
+   "farthest_by_group": [
+    [
+     167.4,
+     "S4_G11"
+    ],
+    [
+     152.2,
+     "S5_G12"
+    ],
+    [
+     151.5,
+     "S4_G10"
+    ],
+    [
+     144.7,
+     "S3_G7"
+    ],
+    [
+     138.1,
+     "S3_G8"
+    ],
+    [
+     116.0,
+     "S3_G4"
+    ]
+   ]
+  },
+  "SA7": {
+   "source": "SOURCE",
+   "source_name": "AIR DRYER · S1",
+   "index_group": "S3_G4",
+   "reach_m": 118.98,
+   "path": [
+    {
+     "to": "Valve box",
+     "drawn_m": 20.5,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G4",
+      "n": 1
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 3.28,
+     "floors": 0,
+     "whole": [
+      "S3_G4"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 2,
+     "whole": [
+      "S3_G4"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "",
+     "drawn_m": 49.48,
+     "floors": 0,
+     "whole": [
+      "S3_G4"
+     ],
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S3_G4"
+     ],
+     "assumed": true,
+     "note": "وصلة صاعد تقديرية بين «S1» و«PIT MEDICAL GAS PLAN»: لا صاعد مرسوم لهذا الغاز؛ رُبط عند موضع صاعد الغازات الأخرى. يؤكّدها المهندس",
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 30.71,
+     "floors": 0,
+     "whole": [
+      "S3_G4"
+     ],
+     "assumed": true,
+     "note": "طول تقديري: خط MA7 في «S1» غير مرسوم موصولًا بين نقطتَي الربط؛ أُخذ وسيط أطوال الغازات الموصولة في الرسم (MA4, N2O, O2, VAC). يُراجَع عند توفر مسار MA7 كاملًا",
+     "diameter_mm": 22,
+     "size_assumed": true
+    }
+   ],
+   "farthest_by_group": [
+    [
+     119.0,
+     "S3_G4"
+    ]
+   ]
+  },
+  "VAC": {
+   "source": "SOURCE",
+   "source_name": "UUM PUMP 2250 · S1",
+   "index_group": "S4_G11",
+   "reach_m": 161.5,
+   "path": [
+    {
+     "to": "",
+     "drawn_m": 2.0,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 1
+     },
+     "diameter_mm": 22
+    },
+    {
+     "to": "",
+     "drawn_m": 7.04,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 2
+     },
+     "diameter_mm": 22
+    },
+    {
+     "to": "",
+     "drawn_m": 6.6,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 6
+     },
+     "diameter_mm": 28
+    },
+    {
+     "to": "",
+     "drawn_m": 6.6,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 10
+     },
+     "diameter_mm": 28
+    },
+    {
+     "to": "",
+     "drawn_m": 5.09,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 14
+     },
+     "diameter_mm": 35
+    },
+    {
+     "to": "",
+     "drawn_m": 7.55,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S4_G11",
+      "n": 22
+     },
+     "diameter_mm": 42
+    },
+    {
+     "to": "Valve box",
+     "drawn_m": 28.94,
+     "floors": 0,
+     "whole": [
+      "S4_G11"
+     ],
+     "diameter_mm": 42
+    },
+    {
+     "to": "",
+     "drawn_m": 5.24,
+     "floors": 0,
+     "whole": [
+      "S4_G10",
+      "S4_G11"
+     ],
+     "diameter_mm": 54
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 54,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 54
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S2_G1",
+      "S2_G2",
+      "S2_G3",
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 54,
+     "size_assumed": true
+    },
+    {
+     "to": "",
+     "drawn_m": 48.68,
+     "floors": 0,
+     "whole": [
+      "S2_G1",
+      "S2_G2",
+      "S2_G3",
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 54,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S2_G1",
+      "S2_G2",
+      "S2_G3",
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "assumed": true,
+     "note": "وصلة صاعد تقديرية بين «S1» و«PIT MEDICAL GAS PLAN»: لا صاعد مرسوم لهذا الغاز؛ رُبط عند موضع صاعد الغازات الأخرى. يؤكّدها المهندس",
+     "diameter_mm": 54,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 23.76,
+     "floors": 0,
+     "whole": [
+      "S2_G1",
+      "S2_G2",
+      "S2_G3",
+      "S3_G4",
+      "S3_G6",
+      "S3_G7",
+      "S3_G8",
+      "S3_G9",
+      "S4_G10",
+      "S4_G11",
+      "S5_G12"
+     ],
+     "diameter_mm": 54,
+     "size_assumed": true
+    }
+   ],
+   "farthest_by_group": [
+    [
+     161.5,
+     "S4_G11"
+    ],
+    [
+     147.4,
+     "S5_G12"
+    ],
+    [
+     147.1,
+     "S4_G10"
+    ],
+    [
+     139.5,
+     "S3_G7"
+    ],
+    [
+     132.2,
+     "S3_G8"
+    ],
+    [
+     122.7,
+     "S2_G1"
+    ]
+   ]
+  }
+ },
+ "review": [
+  "S3_G6: القسم لم يُقرأ من نص الغرفة ولا من اسم الوحدة؛ وُضع «ward» مؤقتًا",
+  "S3_G8: MA4: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+  "S4_G10: القسم «ward» من كلمة عامة؛ يُؤكَّد",
+  "S4_G11: القسم «ward» من كلمة عامة؛ يُؤكَّد",
+  "S5_G12: القسم «ward» من كلمة عامة؛ يُؤكَّد",
+  "S3_G4: n = عدد صناديق غرف العمليات التي يصلها الغاز؛ يُؤكَّد عدد الغرف",
+  "O2: اللوحة «S1» بلا اسم طابق وفيها مصدر هذا الغاز؛ اعتُبرت غرفة المحطات تحت أدنى طابق.",
+  "O2: لا صاعد مقروء بين «S1» و«PIT MEDICAL GAS PLAN» (لا دائرة ولا نهاية مفتوحة على الخط الرئيسي)؛ ما فوقه غير موصول بالمصدر.",
+  "O2: الصاعد بين «PIT MEDICAL GAS PLAN» و«GROUND FLOOR MEDICAL» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.1 م).",
+  "O2: الصاعد بين «GROUND FLOOR MEDICAL» و«1ST FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "O2: الصاعد بين «1ST FLOOR MEDICAL GAS PLAN» و«2ND FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "O2: الصاعد بين «2ND FLOOR MEDICAL GAS PLAN» و«3RD FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "N2O: اللوحة «S1» بلا اسم طابق وفيها مصدر هذا الغاز؛ اعتُبرت غرفة المحطات تحت أدنى طابق.",
+  "N2O: لا صاعد مقروء بين «S1» و«PIT MEDICAL GAS PLAN» (لا دائرة ولا نهاية مفتوحة على الخط الرئيسي)؛ ما فوقه غير موصول بالمصدر.",
+  "N2O: الصاعد بين «PIT MEDICAL GAS PLAN» و«1ST FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.1 م).",
+  "MA4: اللوحة «S1» بلا اسم طابق وفيها مصدر هذا الغاز؛ اعتُبرت غرفة المحطات تحت أدنى طابق.",
+  "MA4: الصاعد بين «S1» و«PIT MEDICAL GAS PLAN» نهاية مفتوحة لا يطابقها موضع في اللوحة الأخرى؛ الوصلة تقديرية ومعلَّمة بالأصفر.",
+  "MA4: الصاعد بين «S1» و«PIT MEDICAL GAS PLAN» رُبط بنقطتين لا تتطابقان (9.0 م فرقًا)؛ يُراجَع.",
+  "MA4: الصاعد بين «PIT MEDICAL GAS PLAN» و«GROUND FLOOR MEDICAL» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.1 م).",
+  "MA4: الصاعد بين «GROUND FLOOR MEDICAL» و«1ST FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "MA4: الصاعد بين «1ST FLOOR MEDICAL GAS PLAN» و«2ND FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "MA4: الصاعد بين «2ND FLOOR MEDICAL GAS PLAN» و«3RD FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "SA7: اللوحة «S1» بلا اسم طابق وفيها مصدر هذا الغاز؛ اعتُبرت غرفة المحطات تحت أدنى طابق.",
+  "SA7: لا صاعد مقروء بين «S1» و«PIT MEDICAL GAS PLAN» (لا دائرة ولا نهاية مفتوحة على الخط الرئيسي)؛ ما فوقه غير موصول بالمصدر.",
+  "SA7: الصاعد بين «PIT MEDICAL GAS PLAN» و«1ST FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.1 م).",
+  "VAC: اللوحة «S1» بلا اسم طابق وفيها مصدر هذا الغاز؛ اعتُبرت غرفة المحطات تحت أدنى طابق.",
+  "VAC: لا صاعد مقروء بين «S1» و«PIT MEDICAL GAS PLAN» (لا دائرة ولا نهاية مفتوحة على الخط الرئيسي)؛ ما فوقه غير موصول بالمصدر.",
+  "VAC: الصاعد بين «PIT MEDICAL GAS PLAN» و«GROUND FLOOR MEDICAL» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.1 م).",
+  "VAC: الصاعد بين «GROUND FLOOR MEDICAL» و«1ST FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "VAC: الصاعد بين «1ST FLOOR MEDICAL GAS PLAN» و«2ND FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "VAC: الصاعد بين «2ND FLOOR MEDICAL GAS PLAN» و«3RD FLOOR MEDICAL GAS PLAN» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "O2: لا صاعد مقروء بين «S1» و«PIT MEDICAL GAS PLAN» على طبقة هذا الغاز؛ رُبط عند موضع صاعد غازات الحزمة ويُراجَع.",
+  "N2O: لا صاعد مقروء بين «S1» و«PIT MEDICAL GAS PLAN» على طبقة هذا الغاز؛ رُبط عند موضع صاعد غازات الحزمة ويُراجَع.",
+  "SA7: لا صاعد مقروء بين «S1» و«PIT MEDICAL GAS PLAN» على طبقة هذا الغاز؛ رُبط عند موضع صاعد غازات الحزمة ويُراجَع.",
+  "VAC: لا صاعد مقروء بين «S1» و«PIT MEDICAL GAS PLAN» على طبقة هذا الغاز؛ رُبط عند موضع صاعد غازات الحزمة ويُراجَع.",
+  "SA7: خط «S1» بين نقطتَي الربط غير موصول على طبقة هذا الغاز؛ افتُرض طوله 30.7 م من غازات الحزمة (MA4, N2O, O2, VAC)."
+ ],
+ "review_done": []
+}

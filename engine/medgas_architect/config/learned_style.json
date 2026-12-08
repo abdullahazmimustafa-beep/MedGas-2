@@ -1,0 +1,2299 @@
+{
+ "version": "3.0-learned",
+ "source": "experiments/v3/learn_patterns.py",
+ "learning_drawings": [
+  "karbala",
+  "royal",
+  "warith"
+ ],
+ "units": "metres, degrees",
+ "recognition_vocabulary": {
+  "gas_layer_aliases": {
+   "O2": [
+    "O2",
+    "OXYGEN"
+   ],
+   "N2O": [
+    "N2O",
+    "NITROUSOXIDE"
+   ],
+   "MA4": [
+    "MA4",
+    "MEDAIR",
+    "MEDICALAIR"
+   ],
+   "MA7": [
+    "MA7",
+    "SA7",
+    "SURGICALAIR"
+   ],
+   "VAC": [
+    "VAC",
+    "VACUUM"
+   ],
+   "AGSS": [
+    "AGSS",
+    "AGS"
+   ],
+   "CO2": [
+    "CO2"
+   ]
+  },
+  "block_roles": {
+   "avsu": "A[VB]SU|ZONE\\s*VALVE|VALVE\\s*BOX",
+   "line_valve": "\\bLVA|VANA|LINE\\s*VALVE|ISOL",
+   "plant": "MANI[A-Z]*D|MANIFOLD|TANK|PUMP|CYLINDER|COMPRESS|DRYER|FILTER|PLANT|REFRIG|\\bVIE\\b|\\bGA\\s*\\d",
+   "annotation": "LOGO|ARROW|NORTH|TITLE|LEGEND",
+   "terminal": "OUTLET|BHU|BED\\s*HEAD|PENDANT|BRIDGE|COLUMN|MODULE|GASES|\\bGAS\\b|\\d\\s*GAS|TERMINAL"
+  },
+  "label_line_regex": "^\\s*(O2|N2O|MA4|MA7|SA7|VAC|AGSS|AGS|CO2)(\\s*)[:=\\-]?(\\s*)(\\d+(?:\\.\\d+)?)(\\s*)(mm|MM|Ø)?\\s*$"
+ },
+ "wall_offset_m": {
+  "p25": 0.55,
+  "p50": 0.85,
+  "p75": 1.15,
+  "n": 7865,
+  "circulation": {
+   "p25": 0.65,
+   "p50": 0.95,
+   "p75": 1.15,
+   "n": 1810
+  },
+  "rooms": {
+   "p25": 0.45,
+   "p50": 0.75,
+   "p75": 1.15,
+   "n": 6037
+  },
+  "all_gases": {
+   "p25": 0.55,
+   "p50": 0.85,
+   "p75": 1.25,
+   "n": 30362
+  },
+  "histogram_O2": {
+   "bin_m": 0.1,
+   "counts": [
+    155,
+    210,
+    239,
+    526,
+    810,
+    626,
+    585,
+    628,
+    629,
+    579,
+    469,
+    487,
+    191,
+    253,
+    135,
+    262,
+    116,
+    121,
+    146,
+    80,
+    59,
+    49,
+    69,
+    64,
+    89,
+    88,
+    68,
+    52,
+    41,
+    39,
+    0
+   ],
+   "last_bin": ">=3.0"
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 7865,
+   "spread": {
+    "O2_p50": {
+     "per_drawing": {
+      "karbala": 0.95,
+      "royal": 0.85,
+      "warith": 0.75
+     },
+     "min": 0.75,
+     "max": 0.95
+    },
+    "O2_circulation_p50": {
+     "per_drawing": {
+      "karbala": 0.95,
+      "royal": 0.95,
+      "warith": 0.75
+     },
+     "min": 0.75,
+     "max": 0.95
+    },
+    "O2_rooms_p50": {
+     "per_drawing": {
+      "karbala": 0.95,
+      "royal": 0.85,
+      "warith": 0.75
+     },
+     "min": 0.75,
+     "max": 0.95
+    }
+   },
+   "confidence": "strong",
+   "note": "perpendicular distance from O2 samples (0.25 m) to the first wall cell, only where the wall stays alongside (+-1 cell over +-0.5 m)"
+  }
+ },
+ "run_share": {
+  "circulation": 0.243,
+  "served_room": 0.424,
+  "pass_through": 0.327,
+  "other": 0.006,
+  "pass_through_by_region_kind": {
+   "karbala": {
+    "clinical": 623,
+    "non_clinical": 282,
+    "none": 3,
+    "shaft": 4,
+    "source_room": 341,
+    "unlabelled": 271
+   },
+   "royal": {
+    "clinical": 3118,
+    "non_clinical": 2808,
+    "none": 14,
+    "prohibited": 30,
+    "source_room": 231,
+    "unlabelled": 1566
+   },
+   "warith": {
+    "clinical": 1230,
+    "non_clinical": 3569,
+    "none": 37,
+    "prohibited": 659,
+    "unlabelled": 3760
+   }
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 56747,
+   "spread": {
+    "per_drawing": {
+     "karbala": {
+      "circulation": 0.4126,
+      "other": 0.0071,
+      "pass_through": 0.0997,
+      "served_room": 0.4806
+     },
+     "royal": {
+      "circulation": 0.2527,
+      "other": 0.0068,
+      "pass_through": 0.459,
+      "served_room": 0.2816
+     },
+     "warith": {
+      "circulation": 0.1301,
+      "other": 0.0058,
+      "pass_through": 0.3771,
+      "served_room": 0.4871
+     }
+    }
+   },
+   "confidence": "weak",
+   "note": "share of sampled pipe length (all gases); region kinds from the architecture understanding; 'pass_through' = rooms without a terminal block, which includes corridors the understanding left 'unlabelled'"
+  }
+ },
+ "crossings_per_100m": {
+  "wall_entries": 11.03,
+  "through_crossings": 10.55,
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 14727,
+   "spread": {
+    "wall_entries": {
+     "per_drawing": {
+      "karbala": 10.7,
+      "royal": 6.53,
+      "warith": 14.34
+     },
+     "min": 6.53,
+     "max": 14.34
+    },
+    "through_crossings": {
+     "per_drawing": {
+      "karbala": 9.93,
+      "royal": 6.41,
+      "warith": 13.78
+     },
+     "min": 6.41,
+     "max": 13.78
+    }
+   },
+   "confidence": "weak",
+   "note": "entries into wall cells along every pipe segment (0.05 m steps); through = wall run <= 0.6 m with free cells on both sides"
+  }
+ },
+ "bends_per_100m": {
+  "value": 17.13,
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 14727,
+   "spread": {
+    "per_drawing": {
+     "karbala": 19.9,
+     "royal": 15.89,
+     "warith": 16.26
+    },
+    "min": 15.89,
+    "max": 19.9
+   },
+   "confidence": "strong",
+   "note": "direction change > 10 deg at a node joining exactly two segments of one gas"
+  }
+ },
+ "tees_per_100m": {
+  "value": 10.98,
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 14727,
+   "spread": {
+    "per_drawing": {
+     "karbala": 11.91,
+     "royal": 10.55,
+     "warith": 10.7
+    },
+    "min": 10.55,
+    "max": 11.91
+   },
+   "confidence": "strong"
+  }
+ },
+ "orthogonal_share": {
+  "value": 0.9991,
+  "axis_parallel_share": {
+   "karbala": 0.9984,
+   "royal": 0.9983,
+   "warith": 1.0
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 14727,
+   "spread": {
+    "per_drawing": {
+     "karbala": 0.9984,
+     "royal": 0.9983,
+     "warith": 1.0
+    },
+    "min": 0.998,
+    "max": 1.0
+   },
+   "confidence": "strong",
+   "note": "length share within 2 deg of the floor's dominant grid"
+  }
+ },
+ "segment_length_m": {
+  "p25": 0.612,
+  "p50": 1.424,
+  "p75": 3.477,
+  "n": 4761,
+  "runs": {
+   "p25": 0.63,
+   "p50": 1.484,
+   "p75": 3.505,
+   "n": 4602
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 4761,
+   "spread": {
+    "seg_p50": {
+     "per_drawing": {
+      "karbala": 1.739,
+      "royal": 1.247,
+      "warith": 1.329
+     },
+     "min": 1.247,
+     "max": 1.739
+    },
+    "run_p50": {
+     "per_drawing": {
+      "karbala": 1.791,
+      "royal": 1.371,
+      "warith": 1.324
+     },
+     "min": 1.324,
+     "max": 1.791
+    }
+   },
+   "confidence": "strong"
+  }
+ },
+ "terminal_approach": {
+  "perpendicular_to_wall_share": 0.81,
+  "parallel_to_wall_share": 0.19,
+  "from_room_side_share_of_perpendicular": 0.95,
+  "perpendicular_to_block_long_axis_share": 0.9,
+  "end_to_block_centre_m": {
+   "p25": 0.277,
+   "p50": 0.518,
+   "p75": 0.641,
+   "n": 1125
+  },
+  "end_towards_wall_from_centre_m": {
+   "p25": -0.006,
+   "p50": 0.0,
+   "p75": -0.0,
+   "n": 1102
+  },
+  "end_to_long_edge_m": {
+   "p25": -0.126,
+   "p50": -0.126,
+   "p75": -0.087,
+   "n": 1125
+  },
+  "last_segment_length_m": {
+   "p25": 0.399,
+   "p50": 0.567,
+   "p75": 0.933,
+   "n": 1125
+  },
+  "block_gap_to_wall_m": {
+   "p25": 0.0,
+   "p50": 0.0,
+   "p75": 0.1,
+   "n": 1102
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 1125,
+   "spread": {
+    "perpendicular_to_wall": {
+     "per_drawing": {
+      "karbala": 0.81,
+      "royal": 0.791,
+      "warith": 0.819
+     },
+     "min": 0.791,
+     "max": 0.819
+    },
+    "from_room_side": {
+     "per_drawing": {
+      "karbala": 0.945,
+      "royal": 1.0,
+      "warith": 0.93
+     },
+     "min": 0.93,
+     "max": 1.0
+    },
+    "end_to_centre_p50": {
+     "per_drawing": {
+      "karbala": 0.441,
+      "royal": 0.459,
+      "warith": 0.559
+     },
+     "min": 0.441,
+     "max": 0.559
+    }
+   },
+   "confidence": "strong",
+   "note": "one row per (terminal block, gas) using the pipe end nearest the block centre"
+  }
+ },
+ "header": {
+  "share_rooms_with_header": 0.684,
+  "share_all_multi_terminal_rooms": 0.368,
+  "offset_m": {
+   "p25": 0.437,
+   "p50": 0.61,
+   "p75": 0.945,
+   "n": 14
+  },
+  "header_to_wall_m": {
+   "p25": 0.5,
+   "p50": 0.75,
+   "p75": 1.45,
+   "n": 14
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 19,
+   "spread": {
+    "per_drawing_share_aligned_rooms": {
+     "karbala": 0.25,
+     "royal": 1.0,
+     "warith": 1.0
+    },
+    "rooms": {
+     "karbala": [
+      14,
+      8
+     ],
+     "royal": [
+      9,
+      7
+     ],
+     "warith": [
+      15,
+      4
+     ]
+    }
+   },
+   "confidence": "weak",
+   "note": "rooms with >=2 terminals in a row (centre spread <=0.5 m across the row); header = one straight run of the terminals' gas parallel to the row covering >=80% of its span within 2 m of it"
+  }
+ },
+ "zone": {
+  "terminals_per_avsu": {
+   "p50": 3.0,
+   "p25": 2.0,
+   "p75": 7.0,
+   "max": 18
+  },
+  "avsu_to_terminal_centroid_m": {
+   "p25": 3.49,
+   "p50": 5.43,
+   "p75": 7.515,
+   "n": 66
+  },
+  "avsu_to_farthest_terminal_m": {
+   "p25": 5.895,
+   "p50": 8.465,
+   "p75": 15.51,
+   "n": 66
+  },
+  "terminal_path_to_avsu_m": {
+   "p25": 8.25,
+   "p50": 13.27,
+   "p75": 21.645,
+   "n": 344
+  },
+  "avsu_within_1m_of_circulation_share": 0.344,
+  "avsu_region_kind": {
+   "karbala": {
+    "circulation": 6,
+    "unlabelled": 6,
+    "non_clinical": 2,
+    "clinical": 9
+   },
+   "royal": {
+    "circulation": 8,
+    "clinical": 13,
+    "unlabelled": 2,
+    "non_clinical": 3,
+    "prohibited": 2
+   },
+   "warith": {
+    "unlabelled": 11,
+    "non_clinical": 15,
+    "circulation": 1,
+    "clinical": 11,
+    "shaft": 1
+   }
+  },
+  "avsus_feeding_no_terminal": {
+   "karbala": 8,
+   "royal": 14,
+   "warith": 2
+  },
+  "terminals_traced": {
+   "karbala": [
+    83,
+    91
+   ],
+   "royal": [
+    86,
+    86
+   ],
+   "warith": [
+    175,
+    175
+   ]
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 66,
+   "spread": {
+    "terminals_per_avsu_p50": {
+     "per_drawing": {
+      "karbala": 2.0,
+      "royal": 6.0,
+      "warith": 3.0
+     },
+     "min": 2.0,
+     "max": 6.0
+    }
+   },
+   "confidence": "weak",
+   "note": "each terminal traced through the drawn network of its gas (T-junction aware, crossings not joined) to the first AVSU box reached"
+  }
+ },
+ "terminal_gas_defaults": {
+  "by_count": {
+   "10": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "2": [
+    "O2",
+    "VAC"
+   ],
+   "3": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "4": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "5": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "6": [
+    "MA4",
+    "MA7",
+    "VAC"
+   ]
+  },
+  "by_token": {
+   "(no token)": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "bhu": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "bridge": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "column": [
+    "MA4",
+    "MA7",
+    "VAC"
+   ],
+   "icu": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "ldrp": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "module": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "nicu": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "outlet": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "pendant": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS",
+    "CO2"
+   ],
+   "trauma": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "vertical": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "wall outlet": [
+    "O2",
+    "VAC"
+   ]
+  },
+  "detail_by_count": {
+   "10": {
+    "gases": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS"
+    ],
+    "share": 1.0,
+    "n": 2,
+    "alternatives": []
+   },
+   "2": {
+    "gases": [
+     "O2",
+     "VAC"
+    ],
+    "share": 0.938,
+    "n": 16,
+    "alternatives": [
+     [
+      [
+       "O2",
+       "MA7",
+       "VAC"
+      ],
+      1
+     ]
+    ]
+   },
+   "3": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 75,
+    "alternatives": []
+   },
+   "4": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 6,
+    "alternatives": []
+   },
+   "5": {
+    "gases": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS"
+    ],
+    "share": 1.0,
+    "n": 7,
+    "alternatives": []
+   },
+   "6": {
+    "gases": [
+     "MA4",
+     "MA7",
+     "VAC"
+    ],
+    "share": 0.462,
+    "n": 26,
+    "alternatives": [
+     [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      7
+     ],
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS",
+       "CO2"
+      ],
+      5
+     ],
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "MA7",
+       "VAC",
+       "AGSS"
+      ],
+      2
+     ]
+    ]
+   }
+  },
+  "detail_by_token": {
+   "(no token)": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 0.897,
+    "n": 203,
+    "alternatives": [
+     [
+      [
+       "O2",
+       "VAC"
+      ],
+      8
+     ],
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS"
+      ],
+      6
+     ],
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "MA7",
+       "VAC",
+       "AGSS",
+       "CO2"
+      ],
+      4
+     ]
+    ]
+   },
+   "bhu": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 83,
+    "alternatives": []
+   },
+   "bridge": {
+    "gases": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS"
+    ],
+    "share": 1.0,
+    "n": 2,
+    "alternatives": []
+   },
+   "column": {
+    "gases": [
+     "MA4",
+     "MA7",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 12,
+    "alternatives": []
+   },
+   "icu": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 2,
+    "alternatives": []
+   },
+   "ldrp": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 6,
+    "alternatives": []
+   },
+   "module": {
+    "gases": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS"
+    ],
+    "share": 0.429,
+    "n": 7,
+    "alternatives": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS",
+       "CO2"
+      ],
+      3
+     ],
+     [
+      [
+       "O2",
+       "VAC"
+      ],
+      1
+     ]
+    ]
+   },
+   "nicu": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 6,
+    "alternatives": []
+   },
+   "outlet": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 21,
+    "alternatives": []
+   },
+   "pendant": {
+    "gases": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS",
+     "CO2"
+    ],
+    "share": 0.6,
+    "n": 5,
+    "alternatives": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "MA7",
+       "VAC",
+       "AGSS"
+      ],
+      2
+     ]
+    ]
+   },
+   "trauma": {
+    "gases": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS"
+    ],
+    "share": 1.0,
+    "n": 2,
+    "alternatives": []
+   },
+   "vertical": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 9,
+    "alternatives": []
+   },
+   "wall outlet": {
+    "gases": [
+     "O2",
+     "VAC"
+    ],
+    "share": 0.316,
+    "n": 19,
+    "alternatives": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS"
+      ],
+      4
+     ],
+     [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      4
+     ],
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "MA7",
+       "VAC",
+       "AGSS"
+      ],
+      2
+     ]
+    ]
+   }
+  },
+  "terminals_without_any_gas_end": 0,
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 352,
+   "spread": {
+    "by_count_per_drawing": {
+     "karbala": {
+      "2": [
+       [
+        "O2",
+        "VAC"
+       ],
+       1.0,
+       1
+      ],
+      "3": [
+       [
+        "O2",
+        "MA4",
+        "VAC"
+       ],
+       1.0,
+       53
+      ],
+      "4": [
+       [
+        "O2",
+        "MA4",
+        "VAC"
+       ],
+       1.0,
+       3
+      ],
+      "5": [
+       [
+        "O2",
+        "N2O",
+        "MA4",
+        "VAC",
+        "AGSS"
+       ],
+       1.0,
+       3
+      ],
+      "6": [
+       [
+        "O2",
+        "N2O",
+        "MA4",
+        "VAC",
+        "AGSS",
+        "CO2"
+       ],
+       0.6,
+       5
+      ]
+     },
+     "royal": {
+      "10": [
+       [
+        "O2",
+        "N2O",
+        "MA4",
+        "VAC",
+        "AGSS"
+       ],
+       1.0,
+       2
+      ],
+      "2": [
+       [
+        "O2",
+        "VAC"
+       ],
+       0.667,
+       3
+      ],
+      "3": [
+       [
+        "O2",
+        "MA4",
+        "VAC"
+       ],
+       1.0,
+       18
+      ],
+      "6": [
+       [
+        "MA4",
+        "MA7",
+        "VAC"
+       ],
+       1.0,
+       12
+      ]
+     },
+     "warith": {
+      "2": [
+       [
+        "O2",
+        "VAC"
+       ],
+       1.0,
+       12
+      ],
+      "3": [
+       [
+        "O2",
+        "MA4",
+        "VAC"
+       ],
+       1.0,
+       4
+      ],
+      "4": [
+       [
+        "O2",
+        "MA4",
+        "VAC"
+       ],
+       1.0,
+       3
+      ],
+      "5": [
+       [
+        "O2",
+        "N2O",
+        "MA4",
+        "VAC",
+        "AGSS"
+       ],
+       1.0,
+       4
+      ],
+      "6": [
+       [
+        "O2",
+        "MA4",
+        "VAC"
+       ],
+       0.778,
+       9
+      ]
+     }
+    }
+   },
+   "confidence": "strong",
+   "note": "gases whose pipe ends lie inside the block bbox grown by 0.3 m"
+  }
+ },
+ "avsu_gas_defaults": {
+  "by_count": {
+   "2": [
+    "O2",
+    "VAC"
+   ],
+   "3": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "4": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC"
+   ],
+   "5": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS",
+    "CO2"
+   ],
+   "6": [
+    "O2",
+    "N2O",
+    "MA4",
+    "MA7",
+    "VAC",
+    "CO2"
+   ]
+  },
+  "detail_by_count": {
+   "2": {
+    "gases": [
+     "O2",
+     "VAC"
+    ],
+    "share": 1.0,
+    "n": 6,
+    "alternatives": []
+   },
+   "3": {
+    "gases": [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    "share": 0.931,
+    "n": 58,
+    "alternatives": [
+     [
+      [
+       "O2",
+       "MA4",
+       "MA7",
+       "VAC"
+      ],
+      3
+     ],
+     [
+      [
+       "O2",
+       "MA4",
+       "MA7",
+       "VAC",
+       "CO2"
+      ],
+      1
+     ]
+    ]
+   },
+   "4": {
+    "gases": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC"
+    ],
+    "share": 0.714,
+    "n": 7,
+    "alternatives": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS"
+      ],
+      2
+     ]
+    ]
+   },
+   "5": {
+    "gases": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS",
+     "CO2"
+    ],
+    "share": 0.455,
+    "n": 11,
+    "alternatives": [
+     [
+      [
+       "N2O",
+       "MA4",
+       "MA7",
+       "VAC",
+       "CO2"
+      ],
+      3
+     ],
+     [
+      [
+       "N2O",
+       "MA4",
+       "MA7",
+       "VAC"
+      ],
+      2
+     ],
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "MA7",
+       "VAC",
+       "CO2"
+      ],
+      1
+     ]
+    ]
+   },
+   "6": {
+    "gases": [
+     "O2",
+     "N2O",
+     "MA4",
+     "MA7",
+     "VAC",
+     "CO2"
+    ],
+    "share": 1.0,
+    "n": 6,
+    "alternatives": []
+   }
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 90,
+   "spread": {
+    "per_drawing_n": {
+     "karbala": 23,
+     "royal": 28,
+     "warith": 39
+    }
+   },
+   "confidence": "strong",
+   "note": "gases whose pipe ends lie inside the AVSU bbox grown by 0.3 m"
+  }
+ },
+ "bundle_spacing_m": {
+  "value": 0.1,
+  "quantiles": {
+   "p25": 0.1,
+   "p50": 0.1,
+   "p75": 0.1,
+   "n": 40951
+  },
+  "share_within_5mm_of_mode": 0.833,
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 40951,
+   "spread": {
+    "per_drawing": {
+     "karbala": 0.1,
+     "royal": 0.1,
+     "warith": 0.1
+    },
+    "min": 0.1,
+    "max": 0.1
+   },
+   "confidence": "strong",
+   "note": "gaps between neighbouring parallel pipes of a bundle probed at O2 samples"
+  }
+ },
+ "gas_order": {
+  "bundle_order": [
+   "O2",
+   "N2O",
+   "MA4",
+   "MA7",
+   "CO2",
+   "AGSS",
+   "VAC"
+  ],
+  "bundle_pairwise_agreement": 0.892,
+  "label_line_order": [
+   "O2",
+   "N2O",
+   "MA4",
+   "MA7",
+   "CO2",
+   "AGSS",
+   "VAC"
+  ],
+  "label_pairwise_agreement": 0.942,
+  "O2_on_wall_side_share": 0.565,
+  "most_common_bundles": [
+   [
+    [
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    8634
+   ],
+   [
+    [
+     "O2",
+     "MA4",
+     "VAC",
+     "O2",
+     "MA4",
+     "VAC"
+    ],
+    1255
+   ],
+   [
+    [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS"
+    ],
+    942
+   ],
+   [
+    [
+     "O2",
+     "O2",
+     "MA4",
+     "MA4",
+     "VAC",
+     "VAC"
+    ],
+    683
+   ],
+   [
+    [
+     "O2",
+     "MA4"
+    ],
+    540
+   ],
+   [
+    [
+     "O2",
+     "VAC"
+    ],
+    532
+   ]
+  ],
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 14478,
+   "spread": {
+    "most_common_per_drawing": {
+     "karbala": [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      0.548
+     ],
+     "royal": [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      0.634
+     ],
+     "warith": [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      0.608
+     ]
+    }
+   },
+   "confidence": "weak",
+   "note": "sequence across the bundle (direction-free: written with the earlier gas of the canonical list first)"
+  }
+ },
+ "riser": {
+  "radius_m": 0.039,
+  "radius_quantiles": {
+   "p25": 0.025,
+   "p50": 0.039,
+   "p75": 0.039,
+   "n": 160
+  },
+  "spacing_m": 0.1,
+  "spacing_quantiles": {
+   "p25": 0.1,
+   "p50": 0.1,
+   "p75": 0.1,
+   "n": 135
+  },
+  "arrangement": "single",
+  "arrangements": {
+   "row_v": 6,
+   "single": 25,
+   "cluster": 6,
+   "row_h": 8
+  },
+  "circles_per_riser": {
+   "p25": 1.0,
+   "p50": 1.0,
+   "p75": 7.0,
+   "n": 45
+  },
+  "row_orders": [
+   [
+    [
+     "AGSS",
+     "CO2",
+     "VAC",
+     "MA7",
+     "MA4",
+     "N2O",
+     "O2"
+    ],
+    6
+   ],
+   [
+    [
+     "CO2",
+     "VAC",
+     "MA7",
+     "MA4",
+     "N2O",
+     "O2"
+    ],
+    2
+   ],
+   [
+    [
+     "CO2",
+     "AGSS",
+     "VAC",
+     "MA7",
+     "MA4",
+     "N2O",
+     "O2"
+    ],
+    2
+   ],
+   [
+    [
+     "O2",
+     "O2"
+    ],
+    2
+   ],
+   [
+    [
+     "O2",
+     "N2O",
+     "MA4",
+     "MA7",
+     "VAC",
+     "AGSS"
+    ],
+    1
+   ]
+  ],
+  "region_kind": {
+   "circulation": 9,
+   "unlabelled": 7,
+   "clinical": 15,
+   "non_clinical": 4,
+   "none": 6,
+   "source_room": 4
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 45,
+   "spread": {
+    "radius_mode": {
+     "per_drawing": {
+      "karbala": 0.039,
+      "royal": 0.02,
+      "warith": 0.025
+     },
+     "min": 0.02,
+     "max": 0.039
+    },
+    "spacing_mode": {
+     "per_drawing": {
+      "karbala": 0.1,
+      "royal": 0.1,
+      "warith": 0.1
+     },
+     "min": 0.1,
+     "max": 0.1
+    },
+    "groups": {
+     "karbala": 13,
+     "royal": 26,
+     "warith": 6
+    }
+   },
+   "confidence": "strong",
+   "note": "circles of radius <= 0.30 m on gas layers inside floors, grouped when centres are within 0.6 m"
+  }
+ },
+ "layer_colors": {
+  "O2": 4,
+  "N2O": 5,
+  "MA4": 1,
+  "MA7": 3,
+  "VAC": 2,
+  "AGSS": 6,
+  "CO2": 31,
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 21,
+   "spread": {
+    "per_gas": {
+     "AGSS": {
+      "karbala": 6,
+      "royal": 6,
+      "warith": 6
+     },
+     "CO2": {
+      "karbala": 31,
+      "royal": 41,
+      "warith": 32
+     },
+     "MA4": {
+      "karbala": 1,
+      "royal": 1,
+      "warith": 1
+     },
+     "MA7": {
+      "karbala": 3,
+      "royal": 3,
+      "warith": 3
+     },
+     "N2O": {
+      "karbala": 5,
+      "royal": 5,
+      "warith": 5
+     },
+     "O2": {
+      "karbala": 4,
+      "royal": 4,
+      "warith": 4
+     },
+     "VAC": {
+      "karbala": 2,
+      "royal": 2,
+      "warith": 2
+     }
+    }
+   },
+   "confidence": "strong",
+   "note": "ACI colour of the gas layer in the layer table; CO2 varies 31-41 (orange family)"
+  }
+ },
+ "lineweights": {
+  "layer_lineweight_by_drawing": {
+   "AGSS": {
+    "karbala": 30,
+    "royal": 25,
+    "warith": -3
+   },
+   "CO2": {
+    "karbala": -3,
+    "royal": -3,
+    "warith": -3
+   },
+   "MA4": {
+    "karbala": 30,
+    "royal": 25,
+    "warith": -3
+   },
+   "MA7": {
+    "karbala": -3,
+    "royal": -3,
+    "warith": -3
+   },
+   "N2O": {
+    "karbala": 30,
+    "royal": 20,
+    "warith": -3
+   },
+   "O2": {
+    "karbala": 30,
+    "royal": 25,
+    "warith": -3
+   },
+   "VAC": {
+    "karbala": 30,
+    "royal": 25,
+    "warith": -3
+   }
+  },
+  "layer_linetype_by_drawing": {
+   "AGSS": {
+    "karbala": "Continuous",
+    "royal": "Continuous",
+    "warith": "Continuous"
+   },
+   "CO2": {
+    "karbala": "Continuous",
+    "royal": "Continuous",
+    "warith": "Continuous"
+   },
+   "MA4": {
+    "karbala": "Continuous",
+    "royal": "Continuous",
+    "warith": "Continuous"
+   },
+   "MA7": {
+    "karbala": "Continuous",
+    "royal": "Continuous",
+    "warith": "Continuous"
+   },
+   "N2O": {
+    "karbala": "Continuous",
+    "royal": "07-FORTH FLOOR$0$HIDDEN2",
+    "warith": "Continuous"
+   },
+   "O2": {
+    "karbala": "Continuous",
+    "royal": "Continuous",
+    "warith": "Continuous"
+   },
+   "VAC": {
+    "karbala": "Continuous",
+    "royal": "Continuous",
+    "warith": "Continuous"
+   }
+  },
+  "entity_overrides": {
+   "karbala": {
+    "AGSS": {
+     "color:6": 55,
+     "color:BYLAYER": 4,
+     "lt:BYLAYER": 59,
+     "lw:-1": 3,
+     "lw:-3": 52,
+     "lw:25": 4
+    },
+    "CO2": {
+     "color:BYLAYER": 38,
+     "lt:BYLAYER": 38,
+     "lw:-1": 38
+    },
+    "MA4": {
+     "color:1": 380,
+     "color:BYLAYER": 15,
+     "lt:BYLAYER": 395,
+     "lw:-1": 3,
+     "lw:-3": 377,
+     "lw:0": 3,
+     "lw:15": 12
+    },
+    "MA7": {
+     "color:3": 20,
+     "color:BYLAYER": 15,
+     "lt:BYLAYER": 35,
+     "lw:-3": 20,
+     "lw:0": 15
+    },
+    "N2O": {
+     "color:5": 59,
+     "color:BYLAYER": 8,
+     "lt:BYLAYER": 67,
+     "lw:-1": 3,
+     "lw:-3": 56,
+     "lw:15": 8
+    },
+    "O2": {
+     "color:4": 4,
+     "color:BYBLOCK": 30,
+     "color:BYLAYER": 424,
+     "lt:BYLAYER": 428,
+     "lt:Continuous": 30,
+     "lw:-1": 104,
+     "lw:-2": 59,
+     "lw:-3": 295
+    },
+    "VAC": {
+     "color:2": 400,
+     "color:BYLAYER": 13,
+     "lt:BYLAYER": 413,
+     "lw:-1": 3,
+     "lw:-2": 1,
+     "lw:-3": 397,
+     "lw:15": 12
+    }
+   },
+   "royal": {
+    "AGSS": {
+     "color:6": 36,
+     "lt:BYLAYER": 36,
+     "lw:-1": 36
+    },
+    "CO2": {
+     "color:BYLAYER": 36,
+     "lt:BYLAYER": 28,
+     "lt:ByBlock": 8,
+     "lw:-1": 36
+    },
+    "MA4": {
+     "color:1": 193,
+     "color:BYLAYER": 182,
+     "lt:BYLAYER": 375,
+     "lw:-3": 10,
+     "lw:15": 365
+    },
+    "MA7": {
+     "color:4": 93,
+     "color:BYLAYER": 44,
+     "lt:BYLAYER": 44,
+     "lt:ByBlock": 93,
+     "lw:-1": 93,
+     "lw:15": 44
+    },
+    "N2O": {
+     "color:5": 52,
+     "lt:ByBlock": 52,
+     "lw:-1": 52
+    },
+    "O2": {
+     "color:4": 225,
+     "color:BYLAYER": 79,
+     "lt:BYLAYER": 34,
+     "lt:ByBlock": 220,
+     "lt:Continuous": 45,
+     "lt:O2": 5,
+     "lw:-1": 226,
+     "lw:-2": 10,
+     "lw:-3": 68
+    },
+    "VAC": {
+     "color:2": 177,
+     "color:BYLAYER": 241,
+     "lt:BYLAYER": 418,
+     "lw:-3": 386,
+     "lw:25": 32
+    }
+   },
+   "warith": {
+    "AGSS": {
+     "color:BYLAYER": 47,
+     "lt:AGS_LINE": 47,
+     "lw:-1": 47
+    },
+    "CO2": {
+     "color:BYLAYER": 37,
+     "lt:CO2_LINE": 37,
+     "lw:-1": 37
+    },
+    "MA4": {
+     "color:BYLAYER": 548,
+     "lt:MA4_LINE": 548,
+     "lw:-1": 548
+    },
+    "MA7": {
+     "color:BYLAYER": 28,
+     "lt:SA7_LINE": 28,
+     "lw:-1": 28
+    },
+    "N2O": {
+     "color:BYLAYER": 61,
+     "lt:N2O_LINE": 61,
+     "lw:-1": 61
+    },
+    "O2": {
+     "color:4": 31,
+     "color:BYLAYER": 556,
+     "lt:O2_LINE": 587,
+     "lw:-1": 587
+    },
+    "VAC": {
+     "color:BYLAYER": 592,
+     "lt:VAC_LINE": 592,
+     "lw:-1": 592
+    }
+   }
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 21,
+   "spread": {
+    "distinct_layer_lineweights": [
+     -3,
+     20,
+     25,
+     30
+    ]
+   },
+   "confidence": "weak",
+   "note": "lineweight -3 = default, -1 = BYLAYER, -2 = BYBLOCK, otherwise 1/100 mm"
+  }
+ },
+ "label": {
+  "template": {
+   "entity": "MULTILEADER",
+   "line": "{GAS}{pad}{DN} mm",
+   "pad_spaces_by_gas_token": {
+    "AGS": 1,
+    "AGSS": 1,
+    "CO2": 1,
+    "MA4": 1,
+    "MA7": 1,
+    "N2O": 2,
+    "O2": 4,
+    "VAC": 2
+   },
+   "line_separator": "\\P",
+   "unit": "mm",
+   "unit_separator": "' '",
+   "font": "Arial Narrow",
+   "layer_names": {
+    "Copper pipe size text": 582,
+    "O2": 243
+   },
+   "lines_per_label": {
+    "3": 656,
+    "5": 59,
+    "4": 10,
+    "6": 35,
+    "7": 37,
+    "2": 27,
+    "1": 1
+   },
+   "gas_line_order": [
+    "O2",
+    "N2O",
+    "MA4",
+    "MA7",
+    "CO2",
+    "AGSS",
+    "VAC"
+   ],
+   "AGSS_token_in_label": "AGS"
+  },
+  "text_height_m": 0.09,
+  "text_height_quantiles": {
+   "p25": 0.09,
+   "p50": 0.09,
+   "p75": 0.09,
+   "n": 825
+  },
+  "offset_m": {
+   "arrow_to_pipe": {
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.004,
+    "n": 825
+   },
+   "text_insert_from_arrow": {
+    "p25": 0.763,
+    "p50": 0.816,
+    "p75": 0.947,
+    "n": 825
+   },
+   "text_direction_from_arrow": {
+    "left/above": 115,
+    "left/below": 623,
+    "right/below": 55,
+    "right/above": 32
+   },
+   "landing_direction": {
+    "(-1, 0)": 733,
+    "(1, 0)": 90,
+    "(0, -1)": 2
+   }
+  },
+  "placement_rule": {
+   "labels_per_100m_O2": {
+    "karbala": 19.14,
+    "royal": 29.29,
+    "warith": 19.51
+   },
+   "share_O2_runs_ge1m_labelled": {
+    "karbala": 0.26,
+    "royal": 0.323,
+    "warith": 0.303
+   },
+   "nearest_label_same_text_share": 0.532,
+   "arrow_to_nearest_tee_m": {
+    "p25": 0.808,
+    "p50": 1.664,
+    "p75": 3.001,
+    "n": 825
+   },
+   "arrow_to_nearest_dead_end_m": {
+    "p25": 1.005,
+    "p50": 2.153,
+    "p75": 4.25,
+    "n": 825
+   }
+  },
+  "evidence": {
+   "drawings": [
+    "karbala",
+    "royal",
+    "warith"
+   ],
+   "n": 825,
+   "spread": {
+    "text_height_mode": {
+     "per_drawing": {
+      "karbala": 0.07,
+      "royal": 0.09,
+      "warith": 0.09
+     },
+     "min": 0.07,
+     "max": 0.09
+    },
+    "labels_per_100m_O2": {
+     "per_drawing": {
+      "karbala": 19.14,
+      "royal": 29.29,
+      "warith": 19.51
+     },
+     "min": 19.14,
+     "max": 29.29
+    }
+   },
+   "confidence": "strong",
+   "note": "diameter labels recognised by content (every line '<gas> <number> mm'), on any layer"
+  }
+ },
+ "counts": {
+  "karbala": {
+   "pipes": {
+    "closed_polylines_skipped": 2,
+    "length_m_by_gas": {
+     "AGSS": 216.4,
+     "CO2": 95.9,
+     "MA4": 1086.4,
+     "MA7": 90.4,
+     "N2O": 212.4,
+     "O2": 1118.1,
+     "VAC": 1160.2
+    },
+    "length_m_in_floors": 3979.7,
+    "length_m_outside_floors": 0.0,
+    "segments": 1465
+   },
+   "blocks_by_role": {
+    "annotation": 4,
+    "avsu": 23,
+    "line_valve": 23,
+    "plant": 23,
+    "terminal": 90,
+    "terminal_inferred": 1,
+    "unknown": 10
+   }
+  },
+  "royal": {
+   "pipes": {
+    "closed_polylines_skipped": 170,
+    "length_m_by_gas": {
+     "AGSS": 170.8,
+     "CO2": 197.7,
+     "MA4": 1140.6,
+     "MA7": 568.4,
+     "N2O": 234.1,
+     "O2": 829.7,
+     "VAC": 1239.9
+    },
+    "length_m_in_floors": 4381.0,
+    "length_m_outside_floors": 0.0,
+    "segments": 1397
+   },
+   "blocks_by_role": {
+    "avsu": 28,
+    "line_valve": 15,
+    "plant": 4,
+    "terminal": 35,
+    "terminal_inferred": 51,
+    "unknown": 12
+   }
+  },
+  "warith": {
+   "pipes": {
+    "closed_polylines_skipped": 0,
+    "length_m_by_gas": {
+     "AGSS": 274.9,
+     "CO2": 116.0,
+     "MA4": 1813.5,
+     "MA7": 99.0,
+     "N2O": 287.3,
+     "O2": 1886.4,
+     "VAC": 1889.6
+    },
+    "length_m_in_floors": 6366.6,
+    "length_m_outside_floors": 0.0,
+    "segments": 1899
+   },
+   "blocks_by_role": {
+    "avsu": 39,
+    "terminal": 32,
+    "terminal_inferred": 143
+   }
+  }
+ },
+ "blocks_by_role_names": {
+  "karbala": {
+   "annotation": {
+    "ARROW": 4
+   },
+   "avsu": {
+    "AVSU 3 G": 16,
+    "AVSU 4 GASES": 2,
+    "AVSU 5 GASES with CO2": 3,
+    "AVSU 5 GASES2": 2
+   },
+   "line_valve": {
+    "LVAs": 23
+   },
+   "plant": {
+    "AGSS PLANT DUBLEX": 1,
+    "Air tank 3": 1,
+    "Air tank duble": 1,
+    "Air tank1": 1,
+    "CO2 Cylinder": 1,
+    "Duble filter": 1,
+    "Filter": 1,
+    "GA 75": 1,
+    "N2O Cylinder -J": 8,
+    "TANK 1500 L TOP": 2,
+    "VACUUM PUMPPUMPS": 1,
+    "WUXI MANIDOLD": 3,
+    "refrigartor dryer": 1
+   },
+   "terminal": {
+    "2GAS MODULE": 1,
+    "5 GAS MODULE": 3,
+    "6 GAS MODULE": 3,
+    "BHU 3 GASES 1500 mm": 53,
+    "ICU BHU 2 m": 2,
+    "LDRP BHU 4 GASES": 3,
+    "MA4 Outlet": 1,
+    "NICU BHU": 6,
+    "O2 OUTLET": 1,
+    "PENDANT": 5,
+    "VAC OUTLET": 1,
+    "VERTICAL BHU": 9,
+    "WALL OUTLET 6 GASES SA7": 2
+   },
+   "terminal_inferred": {
+    "COAL aa": 1
+   },
+   "unknown": {
+    "MANAIFOLD -J": 10
+   }
+  },
+  "royal": {
+   "avsu": {
+    "AVSU 2 GASES": 2,
+    "AVSU 3 GASES MEDICOP SIZE": 18,
+    "AVSU 4 GASES": 2,
+    "AVSU 5 GASES MA7": 2,
+    "AVSU 5 GASES with CO2": 4
+   },
+   "line_valve": {
+    "VANA": 15
+   },
+   "plant": {
+    "DRUER MEDICAL AIR PLANT": 1,
+    "WUXI MANIDOLD": 3
+   },
+   "terminal": {
+    "Column 6 gases": 12,
+    "MGPS OUTLET 3 GASES": 18,
+    "TRAUMA BRIDGE 10 GASES": 2,
+    "WALL OUTLET 2 GASES": 3
+   },
+   "terminal_inferred": {
+    "BR": 5,
+    "hb1-doğum": 46
+   },
+   "unknown": {
+    "pen1": 12
+   }
+  },
+  "warith": {
+   "avsu": {
+    "ABSU 2 GASES 2026": 4,
+    "AVSU 1-3 GASES 2026": 24,
+    "AVSU 4 GASES -2026": 3,
+    "AVSU 5 GASES CO2": 2,
+    "AVSU 5-6 GASES-2026": 6
+   },
+   "terminal": {
+    "2 GASES": 8,
+    "LDRP BHU 4 GASES": 3,
+    "WALL OUTLET 2 GASES-": 4,
+    "WALL OUTLET 3 GASES.": 4,
+    "WALL OUTLET 5 GASES.": 4,
+    "WALLOUTLET 6 GASES CO2": 2,
+    "bhu 6 gases": 7
+   },
+   "terminal_inferred": {
+    "BR": 19,
+    "hb1-doğum": 112,
+    "pen1": 12
+   }
+  }
+ },
+ "router_preferences": {
+  "cost_room": 1.3,
+  "cost_unlabelled": 1.3,
+  "cost_wall_cross": 40.0,
+  "evidence": {
+   "drawings": [
+    "royal",
+    "warith",
+    "karbala"
+   ],
+   "method": "chosen on the learning drawings only by agreement with the engineer's own O2 network (coverage both ways at 1.5 m, outlet ends, wall crossings per 100 m); frozen before the held-out drawing was run",
+   "candidates": {
+    "room 3.0 / crossing 8 (v2.1)": {
+     "royal": [
+      0.66,
+      0.59,
+      18.2
+     ]
+    },
+    "room 1.3 / crossing 24": {
+     "royal": [
+      0.79,
+      0.69,
+      13.9
+     ]
+    },
+    "room 1.3 / crossing 40 (chosen)": {
+     "royal": [
+      0.81,
+      0.69,
+      12.4
+     ],
+     "warith": [
+      0.82,
+      0.79,
+      17.0
+     ],
+     "karbala": [
+      0.65,
+      0.55,
+      12.4
+     ]
+    },
+    "room 1.3 / crossing 60": {
+     "royal": [
+      0.8,
+      0.67,
+      10.6
+     ]
+    },
+    "room 1.1 / crossing 40": {
+     "royal": [
+      0.83,
+      0.69,
+      11.7
+     ],
+     "karbala": [
+      0.64,
+      0.55,
+      12.5
+     ]
+    }
+   },
+   "columns": "[coverage of the engineer's pipe, share of package pipe near his, crossings per 100 m]",
+   "engineer": {
+    "crossings_per_100m": {
+     "royal": 6.6,
+     "warith": 15.6,
+     "karbala": 9.9
+    }
+   }
+  }
+ }
+}

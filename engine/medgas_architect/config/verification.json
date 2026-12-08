@@ -1,0 +1,53 @@
+{
+ "version": "2.0",
+ "note": "Independent validator settings. General drawing conventions and tolerances only; nothing here names a hospital. Project-specific permissions go in project.json under 'verification'.",
+ "exterior_vocabulary": [
+  "\\bROOF\\b",
+  "TERRACE",
+  "BALCONY",
+  "COURT",
+  "PATIO",
+  "GARDEN",
+  "OPEN\\s*TO\\s*(BELOW|SKY)",
+  "\\bVOID\\b",
+  "LIGHT\\s*WELL",
+  "SKY\\s*LIGHT",
+  "\\bOUTDOOR",
+  "\\bEXTERNAL\\b",
+  "فناء",
+  "سطح",
+  "حديقة",
+  "ساحة"
+ ],
+ "restricted_vocabulary": [
+  "PARKING",
+  "CARS?\\s*PARK",
+  "GARAGE",
+  "موقف"
+ ],
+ "opening_close_m": 0.6,
+ "min_cell_area_m2": 1.0,
+ "envelope_min_area_m2": 50.0,
+ "void_candidate": {
+  "min_area_m2": 80.0,
+  "min_windows_on_boundary": 3,
+  "boundary_band_m": 0.6
+ },
+ "wall_crossing_merge_m": 0.35,
+ "door_margin_m": 0.15,
+ "structure_tolerance_m": 0.02,
+ "snap_mm": 1.0,
+ "terminal_tolerance_m": 0.01,
+ "attach_radius_m": 0.6,
+ "avsu_search_m": 0.5,
+ "partition_policy_default": "conditional",
+ "opening_close_scales_m": [
+  0.6,
+  0.9,
+  1.25,
+  1.6,
+  2.0
+ ],
+ "unresolved_label_radius_m": 6.0,
+ "envelope_min_fraction": 0.3
+}

@@ -1,0 +1,613 @@
+{
+ "schema": 1,
+ "project": "مستشفى تجريبي (مثال مصطنع، ليس مشروعاً حقيقياً)",
+ "floors": [
+  "GROUND",
+  "FIRST",
+  "SECOND"
+ ],
+ "groups": [
+  {
+   "id": "G_EM",
+   "floor": "GROUND",
+   "name": "Emergency - trauma and beds",
+   "department": "emergency",
+   "box": "AVSU 5 gases",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 6,
+    "N2O": 2,
+    "MA4": 6,
+    "VAC": 6,
+    "AGSS": 2
+   },
+   "note": "وحدتا تروما بخمسة غازات + 4 أسرّة خلف الصندوق نفسه"
+  },
+  {
+   "id": "G_TR",
+   "floor": "GROUND",
+   "name": "Treatment room",
+   "department": "treatment",
+   "box": "AVSU 3 gases",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 4,
+    "MA4": 4,
+    "VAC": 4
+   }
+  },
+  {
+   "id": "G_XR",
+   "floor": "GROUND",
+   "name": "X-ray",
+   "department": "radiology",
+   "box": "AVSU 2 gases",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 1,
+    "VAC": 1
+   }
+  },
+  {
+   "id": "F_WA",
+   "floor": "FIRST",
+   "name": "Ward A",
+   "department": "ward",
+   "box": "AVSU 3 gases",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 16,
+    "MA4": 16,
+    "VAC": 16
+   },
+   "runs": {
+    "O2": [
+     {
+      "drawn_m": 3.2,
+      "n": 1,
+      "diameter_mm": 12
+     },
+     {
+      "drawn_m": 3.3,
+      "n": 2,
+      "diameter_mm": 12
+     },
+     {
+      "drawn_m": 6.6,
+      "n": 4,
+      "diameter_mm": 15
+     }
+    ],
+    "MA4": [
+     {
+      "drawn_m": 3.2,
+      "n": 1,
+      "diameter_mm": 12
+     },
+     {
+      "drawn_m": 3.3,
+      "n": 2,
+      "diameter_mm": 12
+     },
+     {
+      "drawn_m": 6.6,
+      "n": 4,
+      "diameter_mm": 15
+     }
+    ],
+    "VAC": [
+     {
+      "drawn_m": 3.2,
+      "n": 1,
+      "diameter_mm": 22
+     },
+     {
+      "drawn_m": 3.3,
+      "n": 2,
+      "diameter_mm": 22
+     },
+     {
+      "drawn_m": 6.6,
+      "n": 4,
+      "diameter_mm": 28
+     }
+    ]
+   }
+  },
+  {
+   "id": "F_WB",
+   "floor": "FIRST",
+   "name": "Ward B",
+   "department": "ward",
+   "box": "AVSU 3 gases",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 10,
+    "MA4": 10,
+    "VAC": 10
+   }
+  },
+  {
+   "id": "S_OR",
+   "floor": "SECOND",
+   "name": "Operating theatres",
+   "department": "theatre",
+   "box": "AVSU 5 gases x4",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 4,
+    "N2O": 4,
+    "MA4": 4,
+    "MA7": 2,
+    "VAC": 4,
+    "AGSS": 4,
+    "CO2": 2
+   }
+  },
+  {
+   "id": "S_RE",
+   "floor": "SECOND",
+   "name": "Recovery",
+   "department": "recovery",
+   "box": "AVSU 3 gases",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 3,
+    "MA4": 3,
+    "VAC": 3
+   }
+  },
+  {
+   "id": "S_IC",
+   "floor": "SECOND",
+   "name": "ICU",
+   "department": "critical",
+   "box": "AVSU 3 gases x2",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 5,
+    "MA4": 5,
+    "VAC": 5
+   }
+  }
+ ],
+ "networks": {
+  "O2": {
+   "source": "PLANT",
+   "source_name": "المحطة في السرداب",
+   "edges": [
+    {
+     "from": "S_IC",
+     "to": "J2",
+     "drawn_m": 33.5,
+     "floors": 0,
+     "diameter_mm": 22
+    },
+    {
+     "from": "S_OR",
+     "to": "J2",
+     "drawn_m": 27.6,
+     "floors": 0,
+     "diameter_mm": 28
+    },
+    {
+     "from": "S_RE",
+     "to": "J2",
+     "drawn_m": 9.0,
+     "floors": 0,
+     "diameter_mm": 15
+    },
+    {
+     "from": "J2",
+     "to": "R2",
+     "drawn_m": 18.2,
+     "floors": 0,
+     "diameter_mm": 35
+    },
+    {
+     "from": "R2",
+     "to": "R1",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 35
+    },
+    {
+     "from": "F_WA",
+     "to": "J1",
+     "drawn_m": 55.4,
+     "floors": 0,
+     "diameter_mm": 22
+    },
+    {
+     "from": "F_WB",
+     "to": "J1",
+     "drawn_m": 21.0,
+     "floors": 0,
+     "diameter_mm": 22
+    },
+    {
+     "from": "J1",
+     "to": "R1",
+     "drawn_m": 32.8,
+     "floors": 0,
+     "diameter_mm": 28
+    },
+    {
+     "from": "R1",
+     "to": "R0",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 35
+    },
+    {
+     "from": "G_EM",
+     "to": "J0",
+     "drawn_m": 24.0,
+     "floors": 0,
+     "diameter_mm": 28
+    },
+    {
+     "from": "G_TR",
+     "to": "J0",
+     "drawn_m": 12.5,
+     "floors": 0,
+     "diameter_mm": 15
+    },
+    {
+     "from": "G_XR",
+     "to": "J0",
+     "drawn_m": 30.0,
+     "floors": 0,
+     "diameter_mm": 12
+    },
+    {
+     "from": "J0",
+     "to": "R0",
+     "drawn_m": 15.0,
+     "floors": 0,
+     "diameter_mm": 28
+    },
+    {
+     "from": "R0",
+     "to": "PLANT",
+     "drawn_m": 63.0,
+     "floors": 1,
+     "diameter_mm": 42
+    }
+   ]
+  },
+  "MA4": {
+   "source": "PLANT",
+   "source_name": "المحطة في السرداب",
+   "edges": [
+    {
+     "from": "S_IC",
+     "to": "J2",
+     "drawn_m": 33.5,
+     "floors": 0,
+     "diameter_mm": 28
+    },
+    {
+     "from": "S_OR",
+     "to": "J2",
+     "drawn_m": 27.6,
+     "floors": 0,
+     "diameter_mm": 22
+    },
+    {
+     "from": "S_RE",
+     "to": "J2",
+     "drawn_m": 9.0,
+     "floors": 0,
+     "diameter_mm": 15
+    },
+    {
+     "from": "J2",
+     "to": "R2",
+     "drawn_m": 18.2,
+     "floors": 0,
+     "diameter_mm": 35
+    },
+    {
+     "from": "R2",
+     "to": "R1",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 35
+    },
+    {
+     "from": "F_WA",
+     "to": "J1",
+     "drawn_m": 55.4,
+     "floors": 0,
+     "diameter_mm": 22
+    },
+    {
+     "from": "F_WB",
+     "to": "J1",
+     "drawn_m": 21.0,
+     "floors": 0,
+     "diameter_mm": 22
+    },
+    {
+     "from": "J1",
+     "to": "R1",
+     "drawn_m": 32.8,
+     "floors": 0,
+     "diameter_mm": 28
+    },
+    {
+     "from": "R1",
+     "to": "R0",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 42
+    },
+    {
+     "from": "G_EM",
+     "to": "J0",
+     "drawn_m": 24.0,
+     "floors": 0,
+     "diameter_mm": 22
+    },
+    {
+     "from": "G_TR",
+     "to": "J0",
+     "drawn_m": 12.5,
+     "floors": 0,
+     "diameter_mm": 15
+    },
+    {
+     "from": "J0",
+     "to": "R0",
+     "drawn_m": 15.0,
+     "floors": 0,
+     "diameter_mm": 22
+    },
+    {
+     "from": "R0",
+     "to": "PLANT",
+     "drawn_m": 63.0,
+     "floors": 1,
+     "diameter_mm": 42
+    }
+   ]
+  },
+  "VAC": {
+   "source": "PLANT",
+   "source_name": "المحطة في السرداب",
+   "edges": [
+    {
+     "from": "S_IC",
+     "to": "J2",
+     "drawn_m": 33.5,
+     "floors": 0,
+     "diameter_mm": 35
+    },
+    {
+     "from": "S_OR",
+     "to": "J2",
+     "drawn_m": 27.6,
+     "floors": 0,
+     "diameter_mm": 42
+    },
+    {
+     "from": "S_RE",
+     "to": "J2",
+     "drawn_m": 9.0,
+     "floors": 0,
+     "diameter_mm": 28
+    },
+    {
+     "from": "J2",
+     "to": "R2",
+     "drawn_m": 18.2,
+     "floors": 0,
+     "diameter_mm": 54
+    },
+    {
+     "from": "R2",
+     "to": "R1",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 54
+    },
+    {
+     "from": "F_WA",
+     "to": "J1",
+     "drawn_m": 55.4,
+     "floors": 0,
+     "diameter_mm": 42
+    },
+    {
+     "from": "F_WB",
+     "to": "J1",
+     "drawn_m": 21.0,
+     "floors": 0,
+     "diameter_mm": 35
+    },
+    {
+     "from": "J1",
+     "to": "R1",
+     "drawn_m": 32.8,
+     "floors": 0,
+     "diameter_mm": 54
+    },
+    {
+     "from": "R1",
+     "to": "R0",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 76
+    },
+    {
+     "from": "G_EM",
+     "to": "J0",
+     "drawn_m": 24.0,
+     "floors": 0,
+     "diameter_mm": 42
+    },
+    {
+     "from": "G_TR",
+     "to": "J0",
+     "drawn_m": 12.5,
+     "floors": 0,
+     "diameter_mm": 28
+    },
+    {
+     "from": "G_XR",
+     "to": "J0",
+     "drawn_m": 30.0,
+     "floors": 0,
+     "diameter_mm": 22
+    },
+    {
+     "from": "J0",
+     "to": "R0",
+     "drawn_m": 15.0,
+     "floors": 0,
+     "diameter_mm": 42
+    },
+    {
+     "from": "R0",
+     "to": "PLANT",
+     "drawn_m": 63.0,
+     "floors": 1,
+     "diameter_mm": 76
+    }
+   ]
+  },
+  "N2O": {
+   "source": "PLANT",
+   "source_name": "المحطة في السرداب",
+   "edges": [
+    {
+     "from": "S_OR",
+     "to": "J2",
+     "drawn_m": 27.6,
+     "floors": 0,
+     "diameter_mm": 15
+    },
+    {
+     "from": "J2",
+     "to": "R2",
+     "drawn_m": 18.2,
+     "floors": 0,
+     "diameter_mm": 15
+    },
+    {
+     "from": "R2",
+     "to": "R1",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 15
+    },
+    {
+     "from": "R1",
+     "to": "R0",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 15
+    },
+    {
+     "from": "G_EM",
+     "to": "J0",
+     "drawn_m": 24.0,
+     "floors": 0,
+     "diameter_mm": 12
+    },
+    {
+     "from": "J0",
+     "to": "R0",
+     "drawn_m": 15.0,
+     "floors": 0,
+     "diameter_mm": 12
+    },
+    {
+     "from": "R0",
+     "to": "PLANT",
+     "drawn_m": 63.0,
+     "floors": 1,
+     "diameter_mm": 15
+    }
+   ]
+  },
+  "MA7": {
+   "source": "PLANT",
+   "source_name": "المحطة في السرداب",
+   "edges": [
+    {
+     "from": "S_OR",
+     "to": "J2",
+     "drawn_m": 27.6,
+     "floors": 0
+    },
+    {
+     "from": "J2",
+     "to": "R2",
+     "drawn_m": 18.2,
+     "floors": 0
+    },
+    {
+     "from": "R2",
+     "to": "R1",
+     "drawn_m": 0,
+     "floors": 1
+    },
+    {
+     "from": "R1",
+     "to": "R0",
+     "drawn_m": 0,
+     "floors": 1
+    },
+    {
+     "from": "R0",
+     "to": "PLANT",
+     "drawn_m": 63.0,
+     "floors": 1
+    }
+   ]
+  },
+  "CO2": {
+   "source": "PLANT",
+   "source_name": "المحطة في السرداب",
+   "edges": [
+    {
+     "from": "S_OR",
+     "to": "J2",
+     "drawn_m": 27.6,
+     "floors": 0,
+     "diameter_mm": 15
+    },
+    {
+     "from": "J2",
+     "to": "R2",
+     "drawn_m": 18.2,
+     "floors": 0,
+     "diameter_mm": 15
+    },
+    {
+     "from": "R2",
+     "to": "R1",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 15
+    },
+    {
+     "from": "R1",
+     "to": "R0",
+     "drawn_m": 0,
+     "floors": 1,
+     "diameter_mm": 15
+    },
+    {
+     "from": "R0",
+     "to": "PLANT",
+     "drawn_m": 63.0,
+     "floors": 1,
+     "diameter_mm": 15
+    }
+   ]
+  }
+ }
+}

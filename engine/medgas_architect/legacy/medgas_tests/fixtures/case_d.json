@@ -1,0 +1,1614 @@
+{
+ "schema": 1,
+ "status": "reviewed",
+ "project": "حالة تدريب D",
+ "scale_m_per_unit": 0.01,
+ "floors": [
+  "5floor",
+  "6TH.FLOOR",
+  "2st floor",
+  "3-4st floor",
+  "GR.FLOOR",
+  "1st floor",
+  "BAESMENT.FLOOR"
+ ],
+ "groups": [
+  {
+   "id": "S0_G1",
+   "floor": "5floor",
+   "name": "LDR rooms",
+   "department": "ldr",
+   "box": "MAIN-0",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 3,
+    "MA4": 3,
+    "VAC": 3
+   },
+   "evidence": {
+    "department_from": "LDR",
+    "notes": [
+     "وحدات على الخط الرئيسي بلا صندوق صمامات مقروء؛ جُمعت مجموعةً واحدة ويُراجَع صندوقها"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S0_G2",
+   "floor": "5floor",
+   "name": "Cath lab",
+   "department": "theatre",
+   "box": "1 صناديق غرف عمليات",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 1,
+    "N2O": 1,
+    "MA4": 1,
+    "VAC": 1,
+    "AGSS": 1
+   },
+   "evidence": {
+    "department_from": "CATH LAB",
+    "notes": [
+     "n = عدد صناديق غرف العمليات التي يصلها الغاز؛ يُؤكَّد عدد الغرف"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S0_G3",
+   "floor": "5floor",
+   "name": "Recovery",
+   "department": "recovery",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 3,
+    "MA4": 3,
+    "VAC": 3
+   },
+   "evidence": {
+    "department_from": "RECOVERY",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S0_G4",
+   "floor": "5floor",
+   "name": "New born",
+   "department": "newborn",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 6,
+    "MA4": 6,
+    "VAC": 6
+   },
+   "evidence": {
+    "department_from": "NEW BORN",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S0_G5",
+   "floor": "5floor",
+   "name": "NICU",
+   "department": "nicu",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 9,
+    "MA4": 9,
+    "VAC": 9
+   },
+   "evidence": {
+    "department_from": null,
+    "notes": [
+     "القسم لم يُقرأ من نص الغرفة ولا من اسم الوحدة؛ وُضع «ward» مؤقتًا",
+     "وحدة مرسومة (VERTICAL BHU) غير موصولة بأي خط عُدّت مع هذه المجموعة (س١١)؛ خطها ناقص في الرسم",
+     "وحدة مرسومة (VERTICAL BHU) غير موصولة بأي خط عُدّت مع هذه المجموعة (س١١)؛ خطها ناقص في الرسم",
+     "وحدة مرسومة (VERTICAL BHU) غير موصولة بأي خط عُدّت مع هذه المجموعة (س١١)؛ خطها ناقص في الرسم",
+     "وحدة مرسومة (VERTICAL BHU) غير موصولة بأي خط عُدّت مع هذه المجموعة (س١١)؛ خطها ناقص في الرسم"
+    ],
+    "decisions": [
+     "لا نص غرفة قرب الوحدات (VERTICAL BHU). مصنّف المهندس يسمّي مجموعة التسع أسرّة في الخامس NICU"
+    ]
+   }
+  },
+  {
+   "id": "S0_G6",
+   "floor": "5floor",
+   "name": "ICU",
+   "department": "critical",
+   "box": "AVSU 3 G + AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 6,
+    "MA4": 6,
+    "VAC": 6
+   },
+   "evidence": {
+    "department_from": "ICU",
+    "notes": [
+     "2 صناديق دُمجت لأن وحدة واحدة تتغذّى منها (دائرة مزدوجة؟)"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S0_G7",
+   "floor": "5floor",
+   "name": "CCU",
+   "department": "critical",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 4,
+    "MA4": 4,
+    "VAC": 4
+   },
+   "evidence": {
+    "department_from": "CCU",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S1_G8",
+   "floor": "6TH.FLOOR",
+   "name": "Operating rooms (5)",
+   "department": "theatre",
+   "box": "5 صناديق غرف عمليات",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 5,
+    "N2O": 5,
+    "MA4": 5,
+    "VAC": 5,
+    "AGSS": 5,
+    "CO2": 3,
+    "SA7": 2
+   },
+   "evidence": {
+    "department_from": "OPERAT",
+    "notes": [
+     "n = عدد صناديق غرف العمليات التي يصلها الغاز؛ يُؤكَّد عدد الغرف"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S1_G11",
+   "floor": "6TH.FLOOR",
+   "name": "Recovery",
+   "department": "recovery",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 7,
+    "MA4": 7,
+    "VAC": 7
+   },
+   "evidence": {
+    "department_from": "RECOVERY",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S2_G14",
+   "floor": "2st floor",
+   "name": "Patient rooms (6)",
+   "department": "ward",
+   "box": "MAIN-2",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 6,
+    "MA4": 6,
+    "VAC": 6
+   },
+   "evidence": {
+    "department_from": "PATIENT",
+    "notes": [
+     "القسم «ward» من كلمة عامة؛ يُؤكَّد",
+     "وحدات على الخط الرئيسي بلا صندوق صمامات مقروء؛ جُمعت مجموعةً واحدة ويُراجَع صندوقها"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S2_G15",
+   "floor": "2st floor",
+   "name": "Patient rooms (10)",
+   "department": "ward",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 10,
+    "MA4": 10,
+    "VAC": 10
+   },
+   "evidence": {
+    "department_from": "PATIENT",
+    "notes": [
+     "القسم «ward» من كلمة عامة؛ يُؤكَّد",
+     "VAC: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+     "MA4: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+     "O2: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S3_G16",
+   "floor": "3-4st floor (level 3)",
+   "name": "Patient rooms (6)",
+   "department": "ward",
+   "box": "MAIN-3",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 6,
+    "MA4": 6,
+    "VAC": 6
+   },
+   "evidence": {
+    "department_from": "PATIENT",
+    "notes": [
+     "القسم «ward» من كلمة عامة؛ يُؤكَّد",
+     "وحدات على الخط الرئيسي بلا صندوق صمامات مقروء؛ جُمعت مجموعةً واحدة ويُراجَع صندوقها"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S3_G17",
+   "floor": "3-4st floor (level 3)",
+   "name": "Patient rooms (10)",
+   "department": "ward",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 10,
+    "MA4": 10,
+    "VAC": 10
+   },
+   "evidence": {
+    "department_from": "PATIENT",
+    "notes": [
+     "القسم «ward» من كلمة عامة؛ يُؤكَّد",
+     "VAC: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+     "MA4: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+     "O2: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S4_G18",
+   "floor": "GR.FLOOR",
+   "name": "Emergency - resuscitation",
+   "department": "emergency",
+   "box": "AVSU 4 GASES",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 3,
+    "N2O": 3,
+    "MA4": 3,
+    "VAC": 3,
+    "AGSS": 3
+   },
+   "evidence": {
+    "department_from": "ER.",
+    "notes": [
+     "VAC: 1 وحدة مرسومة من النوع نفسه لا يصلها خط هذا الغاز؛ عُدّت معه (س١١)، وخطها ناقص في الرسم",
+     "AGSS: 1 وحدة مرسومة من النوع نفسه لا يصلها خط هذا الغاز؛ عُدّت معه (س١١)، وخطها ناقص في الرسم",
+     "القسم «emergency» بدل «radiology» لأن النايتروز يصل المجموعة ونص «ER.» قريب منها",
+     "الغاز MA4, O2, VAC يصل هذه الوحدات دون صندوق خاص به؛ أُلحق بالمجموعة"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S4_G19",
+   "floor": "GR.FLOOR",
+   "name": "Emergency hall",
+   "department": "emergency",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 5,
+    "MA4": 5,
+    "VAC": 5
+   },
+   "evidence": {
+    "department_from": "ER.",
+    "notes": [],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S5_G20",
+   "floor": "1st floor",
+   "name": "Day case + patient rooms",
+   "department": "ward",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 16,
+    "MA4": 15,
+    "VAC": 16
+   },
+   "evidence": {
+    "department_from": "PATIENT",
+    "notes": [
+     "القسم «ward» من كلمة عامة؛ يُؤكَّد",
+     "أعداد الغازات الأساسية غير متساوية {'O2': 16, 'MA4': 15, 'VAC': 16}: وحدة غير موصولة لأحد الغازات أو طبقة خاطئة"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S0_G21",
+   "floor": "5floor",
+   "name": "LDR (pipe end)",
+   "department": "ldr",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 1,
+    "MA4": 1,
+    "VAC": 1
+   },
+   "evidence": {
+    "department_from": "LDR",
+    "notes": [
+     "نوع الوحدة لم يُعرف من اسم البلوك؛ وُضع bedhead",
+     "وحدات هذه المجموعة نهايات أنابيب بلا رمز؛ عُدّت كل نهاية تجمع غازات المجموعة وحدةً"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S3_G16_L4",
+   "floor": "3-4st floor (level 4)",
+   "name": "Patient rooms (6)",
+   "department": "ward",
+   "box": "MAIN-3",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 6,
+    "MA4": 6,
+    "VAC": 6
+   },
+   "evidence": {
+    "department_from": "PATIENT",
+    "notes": [
+     "تكرار للمجموعة S3_G16 لأن اللوحة «3-4st floor» تمثّل أكثر من طابق؛ يُؤكَّد"
+    ],
+    "decisions": []
+   }
+  },
+  {
+   "id": "S3_G17_L4",
+   "floor": "3-4st floor (level 4)",
+   "name": "Patient rooms (10)",
+   "department": "ward",
+   "box": "AVSU 3 G",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 10,
+    "MA4": 10,
+    "VAC": 10
+   },
+   "evidence": {
+    "department_from": "PATIENT",
+    "notes": [
+     "تكرار للمجموعة S3_G17 لأن اللوحة «3-4st floor» تمثّل أكثر من طابق؛ يُؤكَّد"
+    ],
+    "decisions": []
+   }
+  }
+ ],
+ "unassigned_units": [
+  {
+   "unit": "41923",
+   "name": "BED - INPATIENT_ MANUAL - BED - ICU_ ELECTRIC _ PATIENT MATTRESS-477389-FOURTH FLOOR PLAN",
+   "sheet": 0,
+   "state": "loose",
+   "at": [
+    -13484.69,
+    35320.89
+   ]
+  },
+  {
+   "unit": "41961",
+   "name": "BED - INPATIENT_ MANUAL - BED - ICU_ ELECTRIC _ PATIENT MATTRESS-477389-FOURTH FLOOR PLAN",
+   "sheet": 0,
+   "state": "loose",
+   "at": [
+    -12554.64,
+    34978.56
+   ]
+  }
+ ],
+ "networks": {
+  "O2": {
+   "source": "SOURCE",
+   "source_name": "Duble filter · BAESMENT.FLOOR",
+   "index_group": "S3_G17",
+   "reach_m": 105.25,
+   "path": [
+    {
+     "to": "",
+     "drawn_m": 11.69,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 1
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 5.89,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 2
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 2.55,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 3
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 4.06,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 5
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 3.12,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 6
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 3.44,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 7
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 0.64,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 8
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 3.3,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 9
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "Valve box",
+     "drawn_m": 4.34,
+     "floors": 0,
+     "whole": [
+      "S3_G17"
+     ],
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 20.46,
+     "floors": 0,
+     "whole": [
+      "S3_G16",
+      "S3_G17"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S5_G20"
+     ],
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "",
+     "drawn_m": 3.08,
+     "floors": 0,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S4_G18",
+      "S4_G19",
+      "S5_G20"
+     ],
+     "assumed": true,
+     "note": "الصاعد في «GR.FLOOR» مرسوم منفصلًا عن الخط الرئيسي؛ وُصل بفجوة 3.1 م",
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S4_G18",
+      "S4_G19",
+      "S5_G20"
+     ],
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 22.69,
+     "floors": 0,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S4_G18",
+      "S4_G19",
+      "S5_G20"
+     ],
+     "assumed": true,
+     "note": "طول تقديري: خط O2 في «BAESMENT.FLOOR» غير مرسوم موصولًا بين نقطتَي الربط؛ أُخذ وسيط أطوال الغازات الموصولة في الرسم (CO2, MA4, N2O, VAC). يُراجَع عند توفر مسار O2 كاملًا",
+     "diameter_mm": 35
+    }
+   ],
+   "farthest_by_group": [
+    [
+     105.3,
+     "S3_G17"
+    ],
+    [
+     104.4,
+     "S1_G8"
+    ],
+    [
+     100.2,
+     "S2_G15"
+    ],
+    [
+     99.5,
+     "S0_G6"
+    ],
+    [
+     98.6,
+     "S0_G5"
+    ],
+    [
+     97.0,
+     "S0_G7"
+    ]
+   ]
+  },
+  "N2O": {
+   "source": "SOURCE",
+   "source_name": "WUXI MANIDOLD · BAESMENT.FLOOR",
+   "index_group": "S1_G8",
+   "reach_m": 95.91,
+   "path": [
+    {
+     "to": "Valve box",
+     "drawn_m": 16.11,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S1_G8",
+      "n": 1
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 6.76,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S1_G8",
+      "n": 2
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 20.2,
+     "floors": 0,
+     "whole": [
+      "S1_G8"
+     ],
+     "diameter_mm": 15
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S1_G8"
+     ],
+     "diameter_mm": 15
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 5,
+     "whole": [
+      "S0_G2",
+      "S1_G8"
+     ],
+     "diameter_mm": 15,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G2",
+      "S1_G8",
+      "S4_G18"
+     ],
+     "diameter_mm": 15,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 17.84,
+     "floors": 0,
+     "whole": [
+      "S0_G2",
+      "S1_G8",
+      "S4_G18"
+     ],
+     "diameter_mm": 15
+    }
+   ],
+   "farthest_by_group": [
+    [
+     95.9,
+     "S1_G8"
+    ],
+    [
+     78.6,
+     "S4_G18"
+    ],
+    [
+     74.8,
+     "S0_G2"
+    ]
+   ]
+  },
+  "MA4": {
+   "source": "SOURCE",
+   "source_name": "DRUER MEDICAL AIR PLANT · BAESMENT.FLOOR",
+   "index_group": "S3_G17",
+   "reach_m": 108.69,
+   "path": [
+    {
+     "to": "",
+     "drawn_m": 11.59,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 1
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 5.89,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 2
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 2.55,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 3
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 3.86,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 5
+     },
+     "diameter_mm": 12
+    },
+    {
+     "to": "",
+     "drawn_m": 3.32,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 6
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 3.44,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 7
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 0.44,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 8
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 3.5,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 9
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "Valve box",
+     "drawn_m": 4.35,
+     "floors": 0,
+     "whole": [
+      "S3_G17"
+     ],
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 21.25,
+     "floors": 0,
+     "whole": [
+      "S3_G16",
+      "S3_G17"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S5_G20"
+     ],
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "",
+     "drawn_m": 3.3,
+     "floors": 0,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S4_G18",
+      "S4_G19",
+      "S5_G20"
+     ],
+     "assumed": true,
+     "note": "الصاعد في «GR.FLOOR» مرسوم منفصلًا عن الخط الرئيسي؛ وُصل بفجوة 3.3 م",
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S4_G18",
+      "S4_G19",
+      "S5_G20"
+     ],
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 25.2,
+     "floors": 0,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S4_G18",
+      "S4_G19",
+      "S5_G20"
+     ],
+     "diameter_mm": 42
+    }
+   ],
+   "farthest_by_group": [
+    [
+     108.7,
+     "S3_G17"
+    ],
+    [
+     106.0,
+     "S1_G8"
+    ],
+    [
+     103.7,
+     "S2_G15"
+    ],
+    [
+     101.8,
+     "S0_G6"
+    ],
+    [
+     101.3,
+     "S0_G5"
+    ],
+    [
+     99.9,
+     "S0_G7"
+    ]
+   ]
+  },
+  "SA7": {
+   "source": "SOURCE",
+   "source_name": "DRUER MEDICAL AIR PLANT · BAESMENT.FLOOR",
+   "index_group": "S1_G8",
+   "reach_m": 98.52,
+   "path": [
+    {
+     "to": "Valve box",
+     "drawn_m": 12.87,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S1_G8",
+      "n": 1
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 27.96,
+     "floors": 0,
+     "whole": [
+      "S1_G8"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 7,
+     "whole": [
+      "S1_G8"
+     ],
+     "diameter_mm": 28
+    },
+    {
+     "to": "Source",
+     "drawn_m": 22.69,
+     "floors": 0,
+     "whole": [
+      "S1_G8"
+     ],
+     "assumed": true,
+     "note": "طول تقديري: خط MA7 في «BAESMENT.FLOOR» غير مرسوم موصولًا بين نقطتَي الربط؛ أُخذ وسيط أطوال الغازات الموصولة في الرسم (CO2, MA4, N2O, VAC). يُراجَع عند توفر مسار MA7 كاملًا",
+     "diameter_mm": 28
+    }
+   ],
+   "farthest_by_group": [
+    [
+     98.5,
+     "S1_G8"
+    ]
+   ]
+  },
+  "VAC": {
+   "source": "SOURCE",
+   "source_name": "VACUUM PUMPPUMPS · BAESMENT.FLOOR",
+   "index_group": "S3_G17",
+   "reach_m": 109.64,
+   "path": [
+    {
+     "to": "",
+     "drawn_m": 11.49,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 1
+     },
+     "diameter_mm": 22
+    },
+    {
+     "to": "",
+     "drawn_m": 5.89,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 2
+     },
+     "diameter_mm": 22
+    },
+    {
+     "to": "",
+     "drawn_m": 2.55,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 3
+     },
+     "diameter_mm": 22
+    },
+    {
+     "to": "",
+     "drawn_m": 3.66,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 5
+     },
+     "diameter_mm": 22
+    },
+    {
+     "to": "",
+     "drawn_m": 3.52,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 6
+     },
+     "diameter_mm": 28
+    },
+    {
+     "to": "",
+     "drawn_m": 3.68,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 8
+     },
+     "diameter_mm": 28
+    },
+    {
+     "to": "",
+     "drawn_m": 3.7,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S3_G17",
+      "n": 9
+     },
+     "diameter_mm": 28
+    },
+    {
+     "to": "Valve box",
+     "drawn_m": 4.36,
+     "floors": 0,
+     "whole": [
+      "S3_G17"
+     ],
+     "diameter_mm": 28
+    },
+    {
+     "to": "",
+     "drawn_m": 22.03,
+     "floors": 0,
+     "whole": [
+      "S3_G16",
+      "S3_G17"
+     ],
+     "diameter_mm": 35
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4"
+     ],
+     "diameter_mm": 35,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4"
+     ],
+     "diameter_mm": 35
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S5_G20"
+     ],
+     "diameter_mm": 35,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S4_G18",
+      "S4_G19",
+      "S5_G20"
+     ],
+     "diameter_mm": 35,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 28.75,
+     "floors": 0,
+     "whole": [
+      "S0_G1",
+      "S0_G2",
+      "S0_G21",
+      "S0_G3",
+      "S0_G4",
+      "S0_G5",
+      "S0_G6",
+      "S0_G7",
+      "S1_G11",
+      "S1_G8",
+      "S2_G14",
+      "S2_G15",
+      "S3_G16",
+      "S3_G16_L4",
+      "S3_G17",
+      "S3_G17_L4",
+      "S4_G18",
+      "S4_G19",
+      "S5_G20"
+     ],
+     "diameter_mm": 108
+    }
+   ],
+   "farthest_by_group": [
+    [
+     109.6,
+     "S3_G17"
+    ],
+    [
+     105.3,
+     "S1_G8"
+    ],
+    [
+     104.6,
+     "S2_G15"
+    ],
+    [
+     101.9,
+     "S0_G6"
+    ],
+    [
+     101.7,
+     "S0_G5"
+    ],
+    [
+     100.2,
+     "S0_G7"
+    ]
+   ]
+  },
+  "CO2": {
+   "source": "SOURCE",
+   "source_name": "WUXI MANIDOLD · BAESMENT.FLOOR",
+   "index_group": "S1_G8",
+   "reach_m": 96.36,
+   "path": [
+    {
+     "to": "Valve box",
+     "drawn_m": 15.02,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S1_G8",
+      "n": 1
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 5.96,
+     "floors": 0,
+     "whole": [],
+     "partial": {
+      "group": "S1_G8",
+      "n": 2
+     },
+     "diameter_mm": 15
+    },
+    {
+     "to": "",
+     "drawn_m": 19.7,
+     "floors": 0,
+     "whole": [
+      "S1_G8"
+     ],
+     "diameter_mm": 22
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S1_G8"
+     ],
+     "assumed": true,
+     "note": "وصلة صاعد تقديرية بين «5floor» و«6TH.FLOOR»: نهاية خط مفتوحة بلا دائرة، وموضعها في اللوحتين يختلف 11.1 م. قد يكون الخط ناقص الرسم. يؤكّدها المهندس",
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 5,
+     "whole": [
+      "S1_G8"
+     ],
+     "assumed": true,
+     "note": "وصلة صاعد تقديرية بين «GR.FLOOR» و«5floor»: نهاية خط مفتوحة بلا دائرة، وموضعها في اللوحتين يختلف 10.3 م. قد يكون الخط ناقص الرسم. يؤكّدها المهندس",
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "",
+     "drawn_m": 0.51,
+     "floors": 0,
+     "whole": [
+      "S1_G8"
+     ],
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "Riser",
+     "drawn_m": 0.0,
+     "floors": 1,
+     "whole": [
+      "S1_G8"
+     ],
+     "diameter_mm": 22,
+     "size_assumed": true
+    },
+    {
+     "to": "Source",
+     "drawn_m": 20.17,
+     "floors": 0,
+     "whole": [
+      "S1_G8"
+     ],
+     "diameter_mm": 22
+    }
+   ],
+   "farthest_by_group": [
+    [
+     96.4,
+     "S1_G8"
+    ]
+   ]
+  }
+ },
+ "review": [
+  "S0_G1: وحدات على الخط الرئيسي بلا صندوق صمامات مقروء؛ جُمعت مجموعةً واحدة ويُراجَع صندوقها",
+  "S0_G2: الغاز AGSS يصل هذه الوحدات دون صندوق خاص به؛ أُلحق بالمجموعة",
+  "S0_G5: القسم لم يُقرأ من نص الغرفة ولا من اسم الوحدة؛ وُضع «ward» مؤقتًا",
+  "S0_G6: 2 صناديق دُمجت لأن وحدة واحدة تتغذّى منها (دائرة مزدوجة؟)",
+  "S1_G8: الغاز AGSS يصل هذه الوحدات دون صندوق خاص به؛ أُلحق بالمجموعة",
+  "S1_G9: الغاز AGSS يصل هذه الوحدات دون صندوق خاص به؛ أُلحق بالمجموعة",
+  "S1_G10: القسم «theatre» لأن الهواء الجراحي والنايتروز يصلان المجموعة واسم الغرفة غير مقروء",
+  "S1_G10: الغاز AGSS يصل هذه الوحدات دون صندوق خاص به؛ أُلحق بالمجموعة",
+  "S1_G12: الغاز AGSS يصل هذه الوحدات دون صندوق خاص به؛ أُلحق بالمجموعة",
+  "S1_G13: الغاز AGSS يصل هذه الوحدات دون صندوق خاص به؛ أُلحق بالمجموعة",
+  "S2_G14: القسم «ward» من كلمة عامة؛ يُؤكَّد",
+  "S2_G14: وحدات على الخط الرئيسي بلا صندوق صمامات مقروء؛ جُمعت مجموعةً واحدة ويُراجَع صندوقها",
+  "S2_G15: القسم «ward» من كلمة عامة؛ يُؤكَّد",
+  "S2_G15: VAC: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+  "S2_G15: MA4: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+  "S2_G15: O2: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+  "S3_G16: القسم «ward» من كلمة عامة؛ يُؤكَّد",
+  "S3_G16: وحدات على الخط الرئيسي بلا صندوق صمامات مقروء؛ جُمعت مجموعةً واحدة ويُراجَع صندوقها",
+  "S3_G17: القسم «ward» من كلمة عامة؛ يُؤكَّد",
+  "S3_G17: VAC: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+  "S3_G17: MA4: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+  "S3_G17: O2: 1 نهاية أنبوب بلا رمز وحدة لم تُعدّ (س١١)",
+  "S4_G18: VAC: 1 وحدة مرسومة من النوع نفسه لا يصلها خط هذا الغاز؛ عُدّت معه (س١١)، وخطها ناقص في الرسم",
+  "S4_G18: AGSS: 1 وحدة مرسومة من النوع نفسه لا يصلها خط هذا الغاز؛ عُدّت معه (س١١)، وخطها ناقص في الرسم",
+  "S4_G18: القسم «emergency» بدل «radiology» لأن النايتروز يصل المجموعة ونص «ER.» قريب منها",
+  "S4_G18: الغاز MA4, O2, VAC يصل هذه الوحدات دون صندوق خاص به؛ أُلحق بالمجموعة",
+  "S5_G20: القسم «ward» من كلمة عامة؛ يُؤكَّد",
+  "S5_G20: أعداد الغازات الأساسية غير متساوية {'O2': 16, 'MA4': 15, 'VAC': 16}: وحدة غير موصولة لأحد الغازات أو طبقة خاطئة",
+  "S0_G21: نوع الوحدة لم يُعرف من اسم البلوك؛ وُضع bedhead",
+  "S0_G21: وحدات هذه المجموعة نهايات أنابيب بلا رمز؛ عُدّت كل نهاية تجمع غازات المجموعة وحدةً",
+  "S0_G5: وحدة مرسومة (VERTICAL BHU) غير موصولة بأي خط عُدّت مع هذه المجموعة (س١١)؛ خطها ناقص في الرسم",
+  "S0_G5: وحدة مرسومة (VERTICAL BHU) غير موصولة بأي خط عُدّت مع هذه المجموعة (س١١)؛ خطها ناقص في الرسم",
+  "S0_G5: وحدة مرسومة (VERTICAL BHU) غير موصولة بأي خط عُدّت مع هذه المجموعة (س١١)؛ خطها ناقص في الرسم",
+  "S0_G5: وحدة مرسومة (VERTICAL BHU) غير موصولة بأي خط عُدّت مع هذه المجموعة (س١١)؛ خطها ناقص في الرسم",
+  "S0_G2: n = عدد صناديق غرف العمليات التي يصلها الغاز؛ يُؤكَّد عدد الغرف",
+  "S1_G8: n = عدد صناديق غرف العمليات التي يصلها الغاز؛ يُؤكَّد عدد الغرف",
+  "وحدة BED - INPATIENT_ MANUAL - BED - ICU_ ELECTRIC _ PATIENT MATTRESS-477389-FOURTH FLOOR PLAN (41923) في اللوحة 0 غير مربوطة بصندوق (loose)؛ تُراجَع",
+  "وحدة BED - INPATIENT_ MANUAL - BED - ICU_ ELECTRIC _ PATIENT MATTRESS-477389-FOURTH FLOOR PLAN (41961) في اللوحة 0 غير مربوطة بصندوق (loose)؛ تُراجَع",
+  "S3_G16_L4: تكرار للمجموعة S3_G16 لأن اللوحة «3-4st floor» تمثّل أكثر من طابق؛ يُؤكَّد",
+  "S3_G17_L4: تكرار للمجموعة S3_G17 لأن اللوحة «3-4st floor» تمثّل أكثر من طابق؛ يُؤكَّد",
+  "O2: الصاعد بين «GR.FLOOR» و«1st floor» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.0 م).",
+  "O2: الصاعد بين «1st floor» و«2st floor» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.3 م).",
+  "O2: الصاعد في «GR.FLOOR» مرسوم منفصلًا عن الخط الرئيسي بفجوة 3.1 م؛ وُصل بها ويُراجَع.",
+  "N2O: الصاعد في «GR.FLOOR» مرسوم منفصلًا عن الخط الرئيسي بفجوة 3.2 م؛ وُصل بها ويُراجَع.",
+  "MA4: الصاعد بين «GR.FLOOR» و«1st floor» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.2 م).",
+  "MA4: الصاعد بين «1st floor» و«2st floor» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.3 م).",
+  "MA4: الصاعد في «GR.FLOOR» مرسوم منفصلًا عن الخط الرئيسي بفجوة 3.3 م؛ وُصل بها ويُراجَع.",
+  "MA4: أقرب نهاية أنبوب إلى رمز المحطة «DRUER MEDICAL AIR PLANT» تبعد 1.0 م؛ اعتُمدت مصدرًا ويُراجَع.",
+  "VAC: الصاعد بين «GR.FLOOR» و«1st floor» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.3 م).",
+  "VAC: الصاعد بين «1st floor» و«2st floor» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.3 م).",
+  "VAC: الصاعد في «GR.FLOOR» مرسوم منفصلًا عن الخط الرئيسي بفجوة 3.5 م؛ وُصل بها ويُراجَع.",
+  "CO2: الصاعد بين «BAESMENT.FLOOR» و«GR.FLOOR» أُخذ من نهاية مفتوحة على الخط الرئيسي؛ النهايتان تتطابقان في اللوحتين (فرق 0.3 م).",
+  "CO2: الصاعد بين «GR.FLOOR» و«5floor» نهاية مفتوحة لا يطابقها موضع في اللوحة الأخرى؛ الوصلة تقديرية ومعلَّمة بالأصفر.",
+  "CO2: الصاعد بين «GR.FLOOR» و«5floor» رُبط بنقطتين لا تتطابقان (10.3 م فرقًا)؛ يُراجَع.",
+  "CO2: الصاعد بين «5floor» و«6TH.FLOOR» نهاية مفتوحة لا يطابقها موضع في اللوحة الأخرى؛ الوصلة تقديرية ومعلَّمة بالأصفر.",
+  "CO2: الصاعد بين «5floor» و«6TH.FLOOR» رُبط بنقطتين لا تتطابقان (11.1 م فرقًا)؛ يُراجَع.",
+  "O2: خط «BAESMENT.FLOOR» بين نقطتَي الربط غير موصول على طبقة هذا الغاز؛ افتُرض طوله 22.7 م من غازات الحزمة (CO2, MA4, N2O, VAC).",
+  "SA7: خط «BAESMENT.FLOOR» بين نقطتَي الربط غير موصول على طبقة هذا الغاز؛ افتُرض طوله 22.7 م من غازات الحزمة (CO2, MA4, N2O, VAC).",
+  "O2: 6 وحدة من المجموعة S3_G16_L4 غير موصولة على طبقة هذا الغاز؛ أُدخل تدفقها عند صاعد طابقها، ولا تصلح بداية للمسار.",
+  "O2: 10 وحدة من المجموعة S3_G17_L4 غير موصولة على طبقة هذا الغاز؛ أُدخل تدفقها عند صاعد طابقها، ولا تصلح بداية للمسار.",
+  "O2: المجموعة S0_G5 موصول منها 5 من 9.",
+  "N2O: 1 وحدة من المجموعة S4_G18 غير موصولة على طبقة هذا الغاز؛ أُدخل تدفقها عند صاعد طابقها، ولا تصلح بداية للمسار.",
+  "MA4: 6 وحدة من المجموعة S3_G16_L4 غير موصولة على طبقة هذا الغاز؛ أُدخل تدفقها عند صاعد طابقها، ولا تصلح بداية للمسار.",
+  "MA4: 10 وحدة من المجموعة S3_G17_L4 غير موصولة على طبقة هذا الغاز؛ أُدخل تدفقها عند صاعد طابقها، ولا تصلح بداية للمسار.",
+  "MA4: المجموعة S0_G5 موصول منها 5 من 9.",
+  "VAC: 6 وحدة من المجموعة S3_G16_L4 غير موصولة على طبقة هذا الغاز؛ أُدخل تدفقها عند صاعد طابقها، ولا تصلح بداية للمسار.",
+  "VAC: 10 وحدة من المجموعة S3_G17_L4 غير موصولة على طبقة هذا الغاز؛ أُدخل تدفقها عند صاعد طابقها، ولا تصلح بداية للمسار.",
+  "VAC: المجموعة S0_G5 موصول منها 5 من 9.",
+  "VAC: المجموعة S4_G18 موصول منها 2 من 3."
+ ],
+ "review_done": [
+  "S0_G5: لا نص غرفة قرب الوحدات (VERTICAL BHU). مصنّف المهندس يسمّي مجموعة التسع أسرّة في الخامس NICU"
+ ]
+}

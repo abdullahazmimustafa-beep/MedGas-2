@@ -1,0 +1,241 @@
+{
+ "schema": 1,
+ "project": "حالة تدريب A - تدفق فقط",
+ "floors": [
+  "GROUND",
+  "FIRST",
+  "SECOND"
+ ],
+ "groups": [
+  {
+   "id": "G_EM",
+   "floor": "GROUND",
+   "name": "TRAUMA (2 bridges)",
+   "department": "emergency",
+   "box": "AVSU 4 gases x2 (dual)",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 2,
+    "N2O": 2,
+    "MA4": 2,
+    "VAC": 2,
+    "AGSS": 2
+   }
+  },
+  {
+   "id": "G_TRI",
+   "floor": "GROUND",
+   "name": "Triage (3 outlets)",
+   "department": "treatment",
+   "box": "AVSU 3 gases",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 3,
+    "MA4": 3,
+    "VAC": 3
+   },
+   "note": "خلف صندوق مستقل عن التروما، فمجموعة مستقلة (افتراض س6+9). القسم «علاج» اختيار القارئ ويؤكّده المهندس"
+  },
+  {
+   "id": "G_TR",
+   "floor": "GROUND",
+   "name": "Treatment room (male + female)",
+   "department": "treatment",
+   "box": "AVSU 3 gases",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 7,
+    "MA4": 7,
+    "VAC": 7
+   }
+  },
+  {
+   "id": "G_XR1",
+   "floor": "GROUND",
+   "name": "X-ray room 1",
+   "department": "radiology",
+   "box": "AVSU 2 gases",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 1,
+    "VAC": 1
+   }
+  },
+  {
+   "id": "G_XR2",
+   "floor": "GROUND",
+   "name": "X-ray room 2",
+   "department": "radiology",
+   "box": "AVSU 2 gases",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 1,
+    "VAC": 1
+   }
+  },
+  {
+   "id": "F_W1",
+   "floor": "FIRST",
+   "name": "Ward (box 6F7A)",
+   "department": "ward",
+   "box": "AVSU 3 gases",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 11,
+    "MA4": 11,
+    "VAC": 11
+   }
+  },
+  {
+   "id": "F_W2",
+   "floor": "FIRST",
+   "name": "Ward (box 7023)",
+   "department": "ward",
+   "box": "AVSU 3 gases",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 10,
+    "MA4": 10,
+    "VAC": 10
+   },
+   "note": "في الرسم 10 وحدات، وفي مصنّف محمد 9. تُعدّ كل وحدة مرسومة (س11)"
+  },
+  {
+   "id": "F_W3",
+   "floor": "FIRST",
+   "name": "Ward (box 6CF8)",
+   "department": "ward",
+   "box": "AVSU 3 gases",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 9,
+    "MA4": 9,
+    "VAC": 9
+   }
+  },
+  {
+   "id": "F_W4",
+   "floor": "FIRST",
+   "name": "Ward (box 7118)",
+   "department": "ward",
+   "box": "AVSU 3 gases",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 16,
+    "MA4": 16,
+    "VAC": 16
+   }
+  },
+  {
+   "id": "F_DT",
+   "floor": "FIRST",
+   "name": "Daily treatment (male + female)",
+   "department": "treatment",
+   "box": "AVSU 3 gases",
+   "unit_type": "wall_outlet",
+   "units": {
+    "O2": 8,
+    "MA4": 8,
+    "VAC": 8
+   },
+   "note": "القسم «علاج» اختيار القارئ من اسم الغرفة؛ مصنّف محمد حسبه بصيغ الجناح"
+  },
+  {
+   "id": "S_OR",
+   "floor": "SECOND",
+   "name": "Operating rooms (6)",
+   "department": "theatre",
+   "box": "AVSU 5 gases CO2 x4 + MA7 x2",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 6,
+    "N2O": 6,
+    "MA4": 6,
+    "MA7": 2,
+    "VAC": 6,
+    "AGSS": 6,
+    "CO2": 4
+   }
+  },
+  {
+   "id": "S_RA",
+   "floor": "SECOND",
+   "name": "Recovery (3 beds)",
+   "department": "recovery",
+   "box": "AVSU 3 gases x2 (dual)",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 3,
+    "MA4": 3,
+    "VAC": 3
+   }
+  },
+  {
+   "id": "S_RB",
+   "floor": "SECOND",
+   "name": "Recovery / holding (5 beds)",
+   "department": "recovery",
+   "box": "AVSU 3 gases x2 (dual)",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 5,
+    "MA4": 5,
+    "VAC": 5
+   }
+  },
+  {
+   "id": "S_ICU",
+   "floor": "SECOND",
+   "name": "ICU (4 + 1 isolation)",
+   "department": "critical",
+   "box": "AVSU 3 gases x2 (dual)",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 5,
+    "MA4": 5,
+    "VAC": 5
+   }
+  },
+  {
+   "id": "S_NICU",
+   "floor": "SECOND",
+   "name": "NICU",
+   "department": "nicu",
+   "box": "AVSU 3 gases x2 (dual)",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 6,
+    "MA4": 6,
+    "VAC": 6
+   }
+  },
+  {
+   "id": "S_NB",
+   "floor": "SECOND",
+   "name": "New born",
+   "department": "newborn",
+   "box": "AVSU 3 gases x2 (dual)",
+   "unit_type": "pendant",
+   "units": {
+    "O2": 6,
+    "MA4": 6,
+    "VAC": 6
+   }
+  },
+  {
+   "id": "S_LDR",
+   "floor": "SECOND",
+   "name": "Delivery rooms LDR (3) + exam outlet",
+   "department": "ldr",
+   "box": "AVSU 3 gases",
+   "unit_type": "bedhead",
+   "units": {
+    "O2": 4,
+    "MA4": 3,
+    "VAC": 4
+   },
+   "note": "3 غرف ولادة، وحدة لكل غرفة (س5)، ومخرج فحص بغازين خلف الصندوق نفسه"
+  }
+ ],
+ "networks": {}
+}

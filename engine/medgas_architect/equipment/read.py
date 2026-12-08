@@ -1,0 +1,321 @@
+"""Read the equipment the engineer has marked on a drawing (v3.0).
+
+Marked items: terminal units and AVSUs (blocks on gas/medical-gas layers), risers (small circles on gas layers,
+one per gas in a row), the source (plant blocks), and the AVSU groups (closed polylines on ``MG-ZONE``; a
+terminal belongs to the polygon containing it; the label text inside names the group).
+
+Nothing here guesses a position. What cannot be read is reported in ``issues`` with its location:
+``no_zone`` (terminal outside every group), ``zone_avsu_count`` (group with zero or several AVSUs),
+``unknown_equipment`` (block on a gas layer with an unknown name and no group), ``floor`` (outside every floor).
+"""
+from __future__ import annotations
+
+import math
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+
+from . import vocab
+
+
+@dataclass
+class Terminal:
+    id: str
+    name: str
+    layer: str
+    xy: tuple
+    bbox: tuple
+    obb: tuple | None
+    floor: str | None
+    gases: list
+    gas_basis: str
+    zone: str | None = None
+    outlets: dict | None = None      # v3.3: outlets per gas, only when the block's labels add up to the name's number
+
+
+@dataclass
+class Avsu:
+    id: str
+    name: str
+    xy: tuple
+    bbox: tuple
+    floor: str | None
+    gases: list | None
+    gas_basis: str
+    zone: str | None = None
+
+
+@dataclass
+class Equipment:
+    terminals: list = field(default_factory=list)
+    avsus: list = field(default_factory=list)
+    risers: dict = field(default_factory=dict)        # floor id -> {"xy", "circles", "basis"}
+    sources: list = field(default_factory=list)       # [{"floor", "xy", "names"}]
+    zones: dict = field(default_factory=dict)         # label -> {"avsu": id | None, "terminals": [ids], "floor"}
+    issues: list = field(default_factory=list)
+    ignored: Counter = field(default_factory=Counter)
+
+
+def centre(bb):
+    return ((bb[0] + bb[2]) / 2.0, (bb[1] + bb[3]) / 2.0)
+
+
+def floor_of(xy, floors):
+    for fl in floors:
+        b = fl.bbox
+        if b[0] <= xy[0] <= b[2] and b[1] <= xy[1] <= b[3]:
+            return fl.id
+    return None
+
+
+def zone_layer_tests(zone_layer=None):
+    """(is ring layer, is label layer). v3.2: the accepted spellings are settings (config/conventions.json,
+    zone_layer_patterns); an explicit ``zone_layer`` keeps the v3.1 meaning (that one name for both)."""
+    import json, re
+    from pathlib import Path
+    if zone_layer:
+        z = zone_layer.upper()
+        return (lambda L: L.upper() == z), (lambda L: L.upper() == z)
+    cfg = json.loads((Path(__file__).resolve().parent.parent / "config" / "conventions.json").read_text(encoding="utf-8")).get("zone_layer_patterns") or {}
+    rx = lambda pats: re.compile("^(?:" + "|".join(pats or ["MG-ZONE"]) + ")$", re.I)
+    ring, label = rx(cfg.get("rings")), rx(cfg.get("labels"))
+    return (lambda L: bool(ring.match(L.strip()))), (lambda L: bool(label.match(L.strip())))
+
+
+def scan_marks(path, f, zone_layer=None, max_riser_r_m=0.15):
+    """One streaming pass over the modelspace: riser circles, zone polygons and zone labels."""
+    from ezdxf.addons import iterdxf
+    circles, rings, texts = [], [], []
+    is_ring, is_label = zone_layer_tests(zone_layer)
+    for e in iterdxf.modelspace(str(path)):
+        t = e.dxftype(); layer = e.dxf.get("layer") or "0"
+        if t == "CIRCLE" and vocab.gas_of_layer(layer) and e.dxf.radius * f <= max_riser_r_m:
+            c = e.dxf.center
+            circles.append((float(c[0]), float(c[1]), float(e.dxf.radius), vocab.gas_of_layer(layer)))
+        elif t == "LWPOLYLINE" and is_ring(layer):
+            pts = [(float(p[0]), float(p[1])) for p in e.get_points()]
+            if len(pts) >= 3:
+                rings.append(pts)
+        elif t in ("TEXT", "MTEXT") and is_label(layer):
+            s = (e.dxf.get("text") or "") if t == "TEXT" else (getattr(e, "text", "") or "")
+            p = e.dxf.get("insert") or (0, 0)
+            texts.append((s.strip(), float(p[0]), float(p[1])))
+    return circles, rings, texts
+
+
+def zones_from_marks(rings, texts, issues=None):
+    """label -> shapely geometry. Parts with the same label form one group; a ring without a label gets ZP<n>.
+    A label text inside one ring only names that ring; a text inside several rings (where rings overlap) names a ring
+    only when that ring has no text of its own. A ring still holding several different labels is reported
+    (zone_label_conflict) and not used."""
+    from shapely.geometry import Point, Polygon
+    from shapely.ops import unary_union
+    polys = []
+    for ring in rings:
+        P = Polygon(ring)
+        polys.append(P if P.is_valid else P.buffer(0))
+    inside = [[i for i, P in enumerate(polys) if P.contains(Point(x, y))] for s, x, y in texts]
+    parts = defaultdict(list); k = 0
+    for i, P in enumerate(polys):
+        own = {texts[j][0] for j, rs in enumerate(inside) if texts[j][0] and rs == [i]}
+        shared = {texts[j][0] for j, rs in enumerate(inside) if texts[j][0] and i in rs and len(rs) > 1}
+        labs = sorted(own or shared)
+        if len(labs) > 1:
+            if issues is not None:
+                c = P.representative_point()
+                issues.append({"kind": "zone_label_conflict", "id": "/".join(labs), "xy": (c.x, c.y), "floor": None,
+                               "detail": f"one MG-ZONE ring holds labels {labs}: ring not used (draw one ring per group)"})
+            continue
+        if labs:
+            parts[labs[0]].append(P)
+        else:
+            k += 1; parts[f"ZP{k}"].append(P)
+    return {lab: unary_union(ps) for lab, ps in parts.items()}
+
+
+def assign_zones(terminals, avsus, zones, avsu_label_points=()):
+    """Set ``zone`` on terminals and AVSUs; return (zones dict, issues). Pure function (tested)."""
+    from shapely.geometry import Point
+    issues = []
+    members = defaultdict(list); avsu_of = defaultdict(list)
+    for t in terminals:
+        hit = [lab for lab, g in zones.items() if g.contains(Point(t.xy))]
+        if len(hit) == 1:
+            t.zone = hit[0]; members[hit[0]].append(t.id)
+        elif not hit:
+            issues.append({"kind": "no_zone", "id": t.id, "name": t.name, "xy": t.xy, "floor": t.floor,
+                           "detail": "terminal outside every MG-ZONE group: not routed (the engineer assigns it)"})
+        else:
+            issues.append({"kind": "zone_overlap", "id": t.id, "name": t.name, "xy": t.xy, "floor": t.floor,
+                           "detail": f"terminal inside several groups {hit}: not routed"})
+    for a in avsus:
+        hit = [lab for lab, g in zones.items() if g.contains(Point(a.xy))]
+        if len(hit) != 1:     # outside every group, or where groups overlap: the group label written beside it decides
+            reach = max(abs(a.bbox[2] - a.bbox[0]), abs(a.bbox[3] - a.bbox[1]), 1e-9) * 3
+            near = sorted((math.dist(a.xy, (x, y)), s) for s, x, y in avsu_label_points if s in zones and (not hit or s in hit))
+            hit = [near[0][1]] if near and near[0][0] <= reach and (len(near) == 1 or near[1][0] > near[0][0] or near[1][1] == near[0][1]) else []
+        if len(hit) == 1:
+            a.zone = hit[0]; avsu_of[hit[0]].append(a.id)
+    out = {}
+    size = {a.id: max(a.bbox[2] - a.bbox[0], a.bbox[3] - a.bbox[1], 1e-9) for a in avsus}
+    a_by = {a.id: a for a in avsus}
+    for lab in sorted(zones):
+        av = avsu_of.get(lab, [])
+        if len(av) > 1:      # the group label written beside its AVSU decides (an idle neighbour may stand inside)
+            near = sorted({min(av, key=lambda a: math.dist(a_by[a].xy, (x, y))) for s, x, y in avsu_label_points
+                           if s == lab and min(math.dist(a_by[a].xy, (x, y)) / (3 * size[a]) for a in av) <= 1.0})
+            if len(near) == 1:
+                for a in av:
+                    if a != near[0]:
+                        a_by[a].zone = None
+                av = near
+        if len(av) != 1:
+            if members.get(lab):
+                issues.append({"kind": "zone_avsu_count", "id": lab, "xy": None, "floor": None,
+                               "detail": f"group {lab} has {len(av)} AVSUs (needs exactly one): its {len(members[lab])} terminals are not routed"})
+            out[lab] = {"avsu": None, "terminals": members.get(lab, [])}
+        else:
+            out[lab] = {"avsu": av[0], "terminals": members.get(lab, [])}
+    return out, issues
+
+
+def pick_riser(circles, link):
+    """Largest single-link cluster of riser circles (ties: more distinct gases, then lowest x, y)."""
+    if not circles:
+        return None
+    n = len(circles); parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]; i = parent[i]
+        return i
+    for i in range(n):
+        for j in range(i + 1, n):
+            if math.dist(circles[i][:2], circles[j][:2]) <= link:
+                parent[find(i)] = find(j)
+    groups = defaultdict(list)
+    for i in range(n):
+        groups[find(i)].append(circles[i])
+    best = min(groups.values(), key=lambda g: (-len(g), -len({c[3] for c in g}), min(c[0] for c in g), min(c[1] for c in g)))
+    # v3.2: the circle the engineer drew for each gas is kept, so the pipe of that gas can end ON it. Two circles of
+    # one gas in the row: the first in (x, y) order is used and the gas is reported, never chosen silently.
+    by_gas, repeated = {}, []
+    for c in sorted(best, key=lambda c: (c[0], c[1])):
+        if not c[3]:
+            continue
+        if c[3] in by_gas:
+            repeated.append(c[3])
+        else:
+            by_gas[c[3]] = (c[0], c[1])
+    return {"xy": (sum(c[0] for c in best) / len(best), sum(c[1] for c in best) / len(best)),
+            "circles": len(best), "gases": sorted({c[3] for c in best if c[3]}, key=vocab.GAS_ORDER.index),
+            "by_gas": by_gas, "repeated_gases": sorted(set(repeated), key=vocab.GAS_ORDER.index)}
+
+
+def read_equipment(path, drawing, floors, f, gas_overrides=()):
+    """gas_overrides: [(block-name regex, gases, rule id)] from the engineer's rule book (win over the vocabulary)."""
+    import re
+    eq = Equipment()
+    floors = [fl for fl in floors if not getattr(fl, "auxiliary", False)]
+    unknown = []
+    plant = defaultdict(list)
+    from . import definition as DEF
+    definitions = DEF.read_definitions(path)        # v3.3: what each block definition itself says about its gases
+    for b in drawing.blocks:
+        if b.depth != 0:
+            continue
+        on_layer = vocab.is_equipment_layer(b.layer)
+        dfn = DEF.lookup(definitions, b.name)
+        role = vocab.role_of_block(b.name, dfn)
+        if not on_layer:
+            if role == "plant" and vocab.GAS_TOKEN.search(b.name or ""):
+                plant[floor_of(centre(b.bbox), floors)].append((centre(b.bbox), b.name))
+            elif role in ("terminal", "avsu"):
+                eq.ignored[f"{role} symbol on a non-gas layer"] += 1
+            continue
+        key = b.handle or b.id
+        xy = centre(b.bbox)
+        fl = floor_of(xy, floors)
+        if role == "avsu":
+            g, basis = vocab.avsu_gases(b.name, dfn)
+            eq.avsus.append(Avsu(key, b.name, xy, b.bbox, fl, g, basis))
+        elif role == "terminal":
+            g, basis = vocab.terminal_gases(b.name, dfn)
+            t = Terminal(key, b.name, b.layer, xy, b.bbox, getattr(b, "obb", None), fl, g, basis)
+            if basis == "block labels":
+                t.outlets = dfn.outlets(b.name)
+            elif "CONFLICT" in basis:
+                eq.issues.append({"kind": "gas_name_vs_labels", "id": key, "name": b.name, "xy": xy, "floor": fl,
+                                  "detail": f"the block name gives {', '.join(g)}; the labels inside the block give "
+                                            f"{', '.join(dfn.services)}: the name is used; the engineer confirms"})
+            eq.terminals.append(t)
+        elif role == "plant":
+            plant[fl].append((xy, b.name))
+        elif role == "unknown":
+            unknown.append(b)
+        else:
+            eq.ignored[role] += 1
+    circles, rings, texts = scan_marks(path, f)
+    zones = zones_from_marks(rings, texts, eq.issues)
+    # a block with an unknown name counts as a terminal only when the engineer put it in an AVSU group
+    from shapely.geometry import Point
+    for b in unknown:
+        xy = centre(b.bbox)
+        if any(g.contains(Point(xy)) for g in zones.values()):
+            g, basis = vocab.terminal_gases(b.name)
+            eq.terminals.append(Terminal(b.handle or b.id, b.name, b.layer, xy, b.bbox, getattr(b, "obb", None),
+                                         floor_of(xy, floors), g, "default (unknown block inside an AVSU group)"))
+        else:
+            eq.issues.append({"kind": "unknown_equipment", "id": b.handle or b.id, "name": b.name, "xy": xy, "floor": floor_of(xy, floors),
+                              "detail": "block on a gas layer with an unknown name and no AVSU group: not used"})
+    for t in eq.terminals:
+        for rx, gases, rid in gas_overrides:
+            if re.search(rx, t.name or "", re.I):
+                t.gases = [g for g in vocab.GAS_ORDER if g in gases]; t.gas_basis = f"engineer rule {rid}"
+                break
+    eq.zones, iss = assign_zones(eq.terminals, eq.avsus, zones, texts)
+    eq.issues += iss
+    for t in eq.terminals:
+        if t.floor is None:
+            eq.issues.append({"kind": "floor", "id": t.id, "name": t.name, "xy": t.xy, "floor": None, "detail": "terminal outside every floor"})
+    for lab, z in eq.zones.items():
+        fls = Counter(t.floor for t in eq.terminals if t.zone == lab)
+        z["floor"] = fls.most_common(1)[0][0] if fls else None
+    by_floor = defaultdict(list)
+    for c in circles:
+        by_floor[floor_of(c[:2], floors)].append(c)
+    for fid, cs in by_floor.items():
+        if fid is None:
+            continue
+        r = pick_riser(cs, 1.0 / f)
+        n_rows = len({id(c) for c in cs}) - (r["circles"] if r else 0)
+        if r and n_rows > 0:
+            eq.issues.append({"kind": "extra_riser_circles", "id": fid, "xy": r["xy"], "floor": fid,
+                              "detail": f"{n_rows} riser circles outside the main row on this floor: not used (second shaft?)"})
+        if r and r.get("repeated_gases"):
+            eq.issues.append({"kind": "repeated_riser_gas", "id": fid, "xy": r["xy"], "floor": fid,
+                              "detail": f"more than one riser circle for {', '.join(r['repeated_gases'])} in the row: the first is used"})
+        if r:
+            r["basis"] = f"marked riser: {r['circles']} circles ({', '.join(r['gases'])})"
+            eq.risers[fid] = r
+    for fid, items in plant.items():
+        if fid is None:
+            eq.issues.append({"kind": "plant_outside_floors", "id": ",".join(sorted({p[1] for p in items}))[:80], "xy": items[0][0], "floor": None,
+                              "detail": "plant items outside every floor: not used as the source"})
+            continue
+        # cluster plant items (single link 6 m): the source is the largest plant room, never a point between rooms
+        groups = []
+        for xy, name in sorted(items):
+            for g in groups:
+                if any(math.dist(xy, q) * f <= 6.0 for q, _ in g):
+                    g.append((xy, name)); break
+            else:
+                groups.append([(xy, name)])
+        groups.sort(key=lambda g: (-len(g), g[0][0]))
+        for gi, g in enumerate(groups):
+            eq.sources.append({"floor": fid, "xy": (sum(p[0][0] for p in g) / len(g), sum(p[0][1] for p in g) / len(g)),
+                               "names": sorted({p[1] for p in g}), "items": len(g), "rank_on_floor": gi})
+    eq.sources.sort(key=lambda s: (s["rank_on_floor"], -s["items"]))
+    for s_ in eq.sources[1:]:
+        eq.issues.append({"kind": "extra_plant_group", "id": ",".join(s_["names"])[:80], "xy": s_["xy"], "floor": s_["floor"],
+                          "detail": "another group of plant items: the source is taken at the largest group; the engineer confirms"})
+    return eq
