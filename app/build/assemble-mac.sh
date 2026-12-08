@@ -1,17 +1,17 @@
 #!/bin/bash
-# Assemble MedGas.app for macOS arm64 from a Linux shell (no macOS tools needed here).
+# Assemble MedGas 2.app for macOS arm64 from a Linux shell (no macOS tools needed here).
 #   assemble-mac.sh <src_dir> <downloads_dir> <out_dir> <engine_release_zip> <linux_python>
 # downloads_dir holds: e-mac.zip (Electron darwin-arm64), py-mac.tgz (python-build-standalone, aarch64-apple-darwin,
 # install_only) and whl/ (macOS arm64 wheels of the bundle requirements + anthropic).
-# Result: <out_dir>/MedGas-mac-arm64-stage.tar.gz, to be signed and wrapped into a DMG on the Mac (build-mac.command).
+# Result: <out_dir>/MedGas2-mac-arm64-stage.tar.gz, to be signed and wrapped into a DMG on the Mac (build-mac.command).
 set -euo pipefail
 SRC=$1; DL=$2; OUT=$3; ENGINE_ZIP=$4; PYLINUX=$5
 VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$SRC/package.json")
 STAGE="$OUT/stage"
 rm -rf "$STAGE"; mkdir -p "$STAGE"; cd "$STAGE"
 unzip -q "$DL/e-mac.zip"
-mv Electron.app MedGas.app
-R=MedGas.app/Contents/Resources
+mv Electron.app MedGas 2.app
+R=MedGas 2.app/Contents/Resources
 rm -f "$R/default_app.asar"
 mkdir -p "$R/app" "$R/bundles"
 cp -R "$SRC/package.json" "$SRC/main.js" "$SRC/preload.js" "$SRC/renderer" "$SRC/runner" "$R/app/"
@@ -40,19 +40,19 @@ VER=$("$PYLINUX" -c "import json,sys; print(json.load(open(sys.argv[1]))['bundle
 cp "$STAGE/$R/bundles/$NAME-v$VER.zip" "$OUT/"
 
 # Identity
-mv MedGas.app/Contents/MacOS/Electron MedGas.app/Contents/MacOS/MedGas
-"$PYLINUX" - "$STAGE/MedGas.app/Contents/Info.plist" "$VERSION" <<'PY'
+mv MedGas 2.app/Contents/MacOS/Electron MedGas 2.app/Contents/MacOS/MedGas 2
+"$PYLINUX" - "$STAGE/MedGas 2.app/Contents/Info.plist" "$VERSION" <<'PY'
 import plistlib, sys
 p, version = sys.argv[1], sys.argv[2]
 with open(p, "rb") as f:
     d = plistlib.load(f)
-d.update(CFBundleName="MedGas", CFBundleDisplayName="MedGas", CFBundleExecutable="MedGas", CFBundleIdentifier="iq.medgas.desktop",
+d.update(CFBundleName="MedGas 2", CFBundleDisplayName="MedGas 2", CFBundleExecutable="MedGas 2", CFBundleIdentifier="iq.medgas.two",
          CFBundleShortVersionString=version, CFBundleVersion=version)
 d.pop("ElectronAsarIntegrity", None)
 with open(p, "wb") as f:
     plistlib.dump(d, f)
 PY
 cd "$STAGE"
-tar czf "$OUT/MedGas-mac-arm64-stage.tar.gz" MedGas.app
-du -sh MedGas.app "$OUT/MedGas-mac-arm64-stage.tar.gz"
+tar czf "$OUT/MedGas2-mac-arm64-stage.tar.gz" MedGas 2.app
+du -sh MedGas 2.app "$OUT/MedGas2-mac-arm64-stage.tar.gz"
 echo "ASSEMBLED $VERSION with $NAME $VER"

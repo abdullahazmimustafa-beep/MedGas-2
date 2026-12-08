@@ -1,16 +1,8 @@
 {
   "format": "medgas-updates/1",
   "app": {
-    "latest": "0.3.8",
-    "notes": "0.3.8: the interface of 0.3.6 back as it was (buttons, rules tabs, step 4 and its problem pictures), with these kept or added: who does the work as a small line under each step of the stage bar and at the bottom left of each panel, without repeated internet/API text; one internet note only, in Settings under the agent; the running step shown by the yellow colour and pulse only, no 'running now' text; each finished step shows its time and the total shows under the steps; the real heartbeat sound while a step runs; the engine's notes in readable Arabic tables, with groups that mix departments as their own table (group, departments with counts, what the app assumed) and ids kept left to right; the same-file recalculation button back on every screen as 'Recalculate the edit file after you save it'.",
-    "installers": {
-      "win32-x64": {
-        "version": "0.3.8",
-        "tag": "win-v0.3.8",
-        "asset": "MedGas-Setup-0.3.8-win-x64.exe",
-        "sha256": "6c3617548e28dde9292a33e55a052a7ca22b9ee8606e2a061ffcb409bdee265d"
-      }
-    }
+    "latest": "2.0.0-alpha.1",
+    "notes": "MedGas 2, first alpha: the first application under its own name, identifiers, data folder and update feed. No behaviour change yet."
   },
   "bundles": [
     {

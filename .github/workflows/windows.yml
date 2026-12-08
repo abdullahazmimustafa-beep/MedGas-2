@@ -5,7 +5,7 @@
 #   1. assemble Electron + embedded Python + libraries + app + packages,
 #   2. test on this Windows machine: libraries load, node and runner tests, silent install, the installer's package
 #      step, then the installed app starts, shows its page and draws a small drawing from a folder with an Arabic name,
-#   3. when this app version has no Windows release yet: publish MedGas-Setup-<version>-win-x64.exe as release
+#   3. when this app version has no Windows release yet: publish MedGas2-Setup-<version>-win-x64.exe as release
 #      win-v<version> and record it in updates.json (installers.win32-x64), so the app on Windows offers it in
 #      "Update all". Package updates need no new installer: the app takes them from updates.json as on macOS.
 name: Windows build
@@ -58,9 +58,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
           $v = '${{ steps.v.outputs.version }}'
-          $S = Join-Path $PWD 'stage\MedGas'
+          $S = Join-Path $PWD 'stage\MedGas2'
           Expand-Archive dl/electron.zip -DestinationPath $S
-          Rename-Item "$S\electron.exe" 'MedGas.exe'
+          Rename-Item "$S\electron.exe" 'MedGas2.exe'
           Remove-Item "$S\resources\default_app.asar"
           tar -xzf dl/python.tar.gz -C "$S\resources"
           $PY = "$S\resources\python\python.exe"
@@ -84,19 +84,19 @@ jobs:
           Get-ChildItem "$S\resources\app" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
           Remove-Item -Recurse -Force "$S\resources\app\runner\tests"
           Copy-Item bundles\*.zip "$S\resources\bundles\"
-          Copy-Item app\build\icon\medgas.ico "$S\MedGas.ico"
-          & dl\rcedit.exe "$S\MedGas.exe" --set-icon "$S\MedGas.ico" --set-file-version $v --set-product-version $v `
-            --set-version-string ProductName MedGas --set-version-string FileDescription MedGas `
-            --set-version-string CompanyName MedGas --set-version-string OriginalFilename MedGas.exe --set-version-string InternalName MedGas
+          Copy-Item app\build\icon\medgas.ico "$S\MedGas2.ico"
+          & dl\rcedit.exe "$S\MedGas2.exe" --set-icon "$S\MedGas2.ico" --set-file-version $v --set-product-version $v `
+            --set-version-string ProductName "MedGas 2" --set-version-string FileDescription "MedGas 2" `
+            --set-version-string CompanyName MedGas --set-version-string OriginalFilename MedGas2.exe --set-version-string InternalName MedGas
           "{0:N0} MB" -f ((Get-ChildItem $S -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
 
       - name: Test the libraries and the code on Windows
         run: |
           $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
-          $S = Join-Path $PWD 'stage\MedGas'; $PY = "$S\resources\python\python.exe"
+          $S = Join-Path $PWD 'stage\MedGas2'; $PY = "$S\resources\python\python.exe"
           & $PY -B -c "import ezdxf, shapely, networkx, numpy, scipy, matplotlib, openpyxl, jsonschema, PIL, anthropic; print('libraries OK: numpy', numpy.__version__, 'ezdxf', ezdxf.__version__, 'anthropic', anthropic.__version__)"
           # the longest path once installed for a user with a long name must stay under the Windows limit (260)
-          $base = 'C:\Users\Mohammed-Rabee-PC\AppData\Local\Programs\MedGas\'
+          $base = 'C:\Users\Mohammed-Rabee-PC\AppData\Local\Programs\MedGas 2\'
           $max = (Get-ChildItem $S -Recurse -File | ForEach-Object { $_.FullName.Substring($S.Length + 1).Length } | Measure-Object -Maximum).Maximum
           Write-Host "longest installed path: $($base.Length + $max) characters"
           if ($base.Length + $max -ge 250) { throw "installed paths would be too long ($($base.Length + $max))" }
@@ -114,21 +114,21 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
           $v = '${{ steps.v.outputs.version }}'
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$v" "/DStageDir=$PWD\stage\MedGas" "/DOutDir=$PWD\out" app\build\windows\medgas.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$v" "/DStageDir=$PWD\stage\MedGas2" "/DOutDir=$PWD\out" app\build\windows\medgas.iss
           Get-ChildItem out | Format-Table Name, Length
 
       - name: Install it as a user would, then start it and draw a drawing
         run: |
           $ErrorActionPreference = 'Stop'
           $v = '${{ steps.v.outputs.version }}'
-          $setup = "$PWD\out\MedGas-Setup-$v-win-x64.exe"
+          $setup = "$PWD\out\MedGas2-Setup-$v-win-x64.exe"
           foreach ($round in 1, 2) {                       # first install, then the same installer again (upgrade path)
             $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install.log' -PassThru -Wait
             if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 40; throw "installer exit code $($p.ExitCode) (round $round)" }
           }
-          $app = "$env:LOCALAPPDATA\Programs\MedGas\MedGas.exe"
-          if (-not (Test-Path $app)) { throw 'MedGas.exe is not where the installer should put it' }
-          $have = Get-ChildItem "$env:APPDATA\MedGas\bundles" -Directory | ForEach-Object { $_.Name }
+          $app = "$env:LOCALAPPDATA\Programs\MedGas 2\MedGas2.exe"
+          if (-not (Test-Path $app)) { throw 'MedGas2.exe is not where the installer should put it' }
+          $have = Get-ChildItem "$env:APPDATA\MedGas 2\bundles" -Directory | ForEach-Object { $_.Name }
           Write-Host "packages installed by the installer: $($have -join ', ')"
           foreach ($n in 'medgas-architect','medgas-repair','medgas-recalc') { if ($have -notcontains $n) { throw "the installer did not install $n" } }
           # a drawing in a folder with an Arabic name, as on an Arabic Windows desktop
@@ -148,7 +148,7 @@ jobs:
       - name: Keep the installer with this run
         uses: actions/upload-artifact@v4
         with:
-          name: MedGas-Setup-${{ steps.v.outputs.version }}-win-x64
+          name: MedGas2-Setup-${{ steps.v.outputs.version }}-win-x64
           path: out/*.exe
           retention-days: 30
 
@@ -158,12 +158,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $v = '${{ steps.v.outputs.version }}'; $tag = "win-v$v"; $asset = "MedGas-Setup-$v-win-x64.exe"
+          $v = '${{ steps.v.outputs.version }}'; $tag = "win-v$v"; $asset = "MedGas2-Setup-$v-win-x64.exe"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) { Write-Host "release $tag exists: nothing to publish (raise the version in app/package.json to publish a new one)"; exit 0 }
           $global:LASTEXITCODE = 0
           $sha = (Get-FileHash "out\$asset" -Algorithm SHA256).Hash.ToLower()
-          gh release create $tag "out\$asset" --title "MedGas $v for Windows" --notes "MedGas $v for Windows x64. SHA-256 $sha. Built by the Windows build workflow from commit ${{ github.sha }}."
+          gh release create $tag "out\$asset" --title "MedGas 2 $v for Windows" --notes "MedGas 2 $v for Windows x64. SHA-256 $sha. Built by the Windows build workflow from commit ${{ github.sha }}."
           if ($LASTEXITCODE -ne 0) { throw 'release failed' }
           git config user.name 'medgas-windows-build'
           git config user.email 'medgas-windows-build@users.noreply.github.com'

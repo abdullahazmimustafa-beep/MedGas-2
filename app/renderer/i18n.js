@@ -36,7 +36,7 @@
  "بدء مشروع جديد": "Start a new project",
  "المشاريع": "Projects",
  "الإعدادات": "Settings",
- "شاشة البداية في MedGas: غرفة مستشفى بأسلوب المخطط الأزرق وأنابيب الأكسجين والهواء والشفط": "MedGas start screen: a hospital room in blueprint style with oxygen, air and vacuum pipes",
+ "شاشة البداية في MedGas 2: غرفة مستشفى بأسلوب المخطط الأزرق وأنابيب الأكسجين والهواء والشفط": "MedGas 2 start screen: a hospital room in blueprint style with oxygen, air and vacuum pipes",
  "آخر مشروع": "Last project",
  "لا توجد مشاريع بعد": "No projects yet",
  "القائمة الرئيسية": "Main menu",

@@ -115,7 +115,7 @@
   const HOT = [[592, 594, 489, 84, tr('بدء مشروع جديد'), () => go('new')], [1052, 24, 146, 46, tr('المشاريع'), () => go('projects')], [868, 24, 146, 46, tr('الإعدادات'), () => go('settings')],
     [53, 30, 56, 33, 'English', () => window.MGLang.set('en'), 'pill'], [109, 30, 56, 33, 'العربية', () => window.MGLang.set('ar'), 'pill']];
   async function viewStart() {
-    const img = h('img', { src: 'assets/start.png', alt: tr('شاشة البداية في MedGas: غرفة مستشفى بأسلوب المخطط الأزرق وأنابيب الأكسجين والهواء والشفط') });
+    const img = h('img', { src: 'assets/start.png', alt: tr('شاشة البداية في MedGas 2: غرفة مستشفى بأسلوب المخطط الأزرق وأنابيب الأكسجين والهواء والشفط') });
     const canvas = h('canvas', { width: 1672, height: 941, 'aria-hidden': 'true' });
     const b = defaultBundle();
     const last = (await api.projects())[0] || null;

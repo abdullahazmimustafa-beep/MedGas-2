@@ -34,6 +34,11 @@ def _draw(spec, out):
                    agent=spec.get("agent") or "none", cache_dir=spec.get("cache_dir") or None)
 
 
+def application_name(spec):
+    """The application name and version written in every stamp."""
+    return f"MedGas 2 {spec.get('app_version', '?')}"
+
+
 def _check(spec, out):
     import check
     return check.run_check(spec, out)
@@ -146,7 +151,7 @@ def main(argv):
     outlets = res.get("outlets") or {}
     agent = res.get("agent") or {}
     record = {
-        "application": f"MedGas Desktop {spec.get('app_version', '?')}",
+        "application": application_name(spec),
         "stage": STAGE_NAME.get(kind, kind),
         "bundle": f"{info['name']} {info['version']}",
         "helper": f"{helper['name']} {helper['version']}" if helper else None,

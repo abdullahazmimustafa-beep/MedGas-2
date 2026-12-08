@@ -16,7 +16,7 @@ const { buildHtml } = require('./lib/problemsPdf');
 const MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5'];
 const UNITS = ['mm', 'cm', 'm'];
 const REPAIR_MODEL = 'claude-opus-5-5';
-const UPDATE_REPO = 'abdullahazmimustafa-beep/MedGas';   // private repository that holds the update feed
+const UPDATE_REPO = 'abdullahazmimustafa-beep/MedGas-2';   // private repository that holds the update feed
 
 let win = null;
 const savedCopies = new Set();   // copies saved through the save dialog in this session
@@ -114,7 +114,7 @@ async function ghFetch(pathname, accept) {
   let r;
   try {
     r = await net.fetch(feedBase() + pathname, { headers: { Authorization: 'Bearer ' + token, Accept: accept || 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'MedGas-Desktop/' + APP_VERSION } });
+      'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'MedGas-2/' + APP_VERSION } });
   } catch (e) { throw new UpdateError('offline', e.message); }
   if (r.status === 401) throw new UpdateError('token-rejected');
   if (r.status === 403 || r.status === 404) throw new UpdateError('no-access', 'HTTP ' + r.status + ' ' + pathname);
@@ -521,7 +521,7 @@ function handlers() {
     if (!safeId(projectId) || (runId && !safeId(runId))) return { ok: false, error: 'bad id' };
     const p = getProject(projectId);
     if (!p) return { ok: false, error: 'project' };
-    const r = await dialog.showSaveDialog(win, { defaultPath: `MedGas-problem-report-${projectId}${runId ? '-' + runId : ''}.zip`, filters: [{ name: 'ZIP', extensions: ['zip'] }] });
+    const r = await dialog.showSaveDialog(win, { defaultPath: `MedGas2-problem-report-${projectId}${runId ? '-' + runId : ''}.zip`, filters: [{ name: 'ZIP', extensions: ['zip'] }] });
     if (r.canceled || !r.filePath) return { ok: false, cancelled: true };
     const runDir = runId ? path.join(projectDir(projectId), 'runs', runId) : null;
     const info = { run_dir: runDir, drawing: p.drawing, details: { application: APP_VERSION, project: { id: p.id, name: p.name, unit: p.unit, beds: p.beds },
@@ -533,7 +533,7 @@ function handlers() {
 }
 
 function createWindow() {
-  win = new BrowserWindow({ width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: '#031326', title: 'MedGas',
+  win = new BrowserWindow({ width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: '#031326', title: 'MedGas 2',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
