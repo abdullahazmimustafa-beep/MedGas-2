@@ -60,7 +60,7 @@ def test_symbol_question_only_for_unconfirmed_families_that_make_positions():
 def test_department_one_card_per_distinct_label():
     ds = [dem("D1", "ambiguous", "BHU", "Store "), dem("D2", "unresolved", "BHU", "store"), dem("D3", "proposed", "BHU", "ICU")]
     cards = of_kind(Q.build_cards("reading", fake_state(ds), fake_model(FAMS)), "room_kind_label")
-    assert len(cards) == 1 and [s["key"] for s in cards[0]["subjects"]] == ["store"] and cards[0]["writes"] == "labels"
+    assert len(cards) == 1 and [s["key"] for s in cards[0]["subjects"]] == ["STORE"] and cards[0]["writes"] == "labels"
     assert cards[0]["subjects"][0]["positions"] == 2
 
 
@@ -147,14 +147,14 @@ def test_without_a_key_cards_have_no_suggestion():
 def test_suggestions_come_from_the_agents_replies_that_were_not_confident_enough():
     ds = [dem("D1", "ambiguous", "BED", "Store"), dem("D2", "unresolved", "BHU", None, "F1", "R3")]
     agent = {"accepted_family_decisions": {"BED": {"decision": "patient_bed", "confidence": "medium", "why": "bed shape"}},
-             "accepted_room_label_decisions": {"store": {"decision": "non_clinical", "confidence": "high", "why": "a store"}}}
+             "accepted_room_label_decisions": {"Store": {"decision": "non_clinical", "confidence": "high", "why": "a store"}}}
     pics = [{"floor": "F1", "region": "R3", "kind": "ward", "confidence": 0.5, "reason": "beds", "applied": False}]
     cards = {c["kind"]: c for c in Q.build_cards("reading", fake_state(ds), fake_model(FAMS, pics, agent))}
     assert cards["symbol_role"]["suggestion"]["answers"] == {"BED": "patient_bed"}
     assert cards["symbol_role"]["suggestion"]["by"] == "agent"
-    assert cards["room_kind_label"]["suggestion"]["answers"] == {"store": "non_clinical"}
-    assert cards["room_kind_unnamed"]["suggestion"]["answers"] == {"R3": "ward"}
-    assert cards["room_kind_unnamed"]["suggestion"]["reasons"] == {"R3": "beds"}
+    assert cards["room_kind_label"]["suggestion"]["answers"] == {"STORE": "non_clinical"}
+    assert cards["room_kind_unnamed"]["suggestion"]["answers"] == {"F1|R3": "ward"}
+    assert cards["room_kind_unnamed"]["suggestion"]["reasons"] == {"F1|R3": "beds"}
 
 
 def test_cannot_tell_and_unknown_replies_are_no_suggestion():
@@ -189,7 +189,7 @@ def test_crossing_card_offers_pass_no_pass_all_as_suggested_and_defaults_to_pass
     (c,) = Q.build_cards("crossing", fake_state([], sp), fake_model({}, pics), net)
     assert [a["value"] for a in c["answers"]] == ["pass", "no pass", "all_as_suggested"]
     assert c["default"] == {"answer": "pass", "note": "the route stays and the room is listed", "listed": ["R1", "R2"]}
-    assert c["suggestion"]["answers"] == {"R2": "no pass"}            # a ward gives no pass suggestion
+    assert c["suggestion"]["answers"] == {"F1|R2": "no pass"}            # a ward gives no pass suggestion
     assert c["writes"] == "crossing" and c["floor"] == "F1"
 
 
@@ -279,7 +279,8 @@ def test_questions_json_has_format_stage_and_the_cards(tmp_path):
     assert doc["format"] == "medgas-questions/1.0" and doc["stage"] == "crossing"
     assert doc["cards"] == json.loads(json.dumps(cards)) and len(cards) == 1
     Q.write_questions([], tmp_path / "empty", state=st)
-    assert json.loads((tmp_path / "empty" / "questions.json").read_text()) == {"format": "medgas-questions/1.0", "stage": "reading", "cards": []}
+    assert json.loads((tmp_path / "empty" / "questions.json").read_text()) == {"format": "medgas-questions/1.0", "stage": "reading",
+                                                                                 "summary": {"cards": 0, "by_kind": {}, "without_suggestion": 0}, "cards": []}
 
 
 def test_png_bytes_are_the_same_on_a_second_run(tmp_path):
@@ -288,3 +289,83 @@ def test_png_bytes_are_the_same_on_a_second_run(tmp_path):
     Q.write_questions(cards, tmp_path / "a", state=st); Q.write_questions(cards, tmp_path / "b", state=st)
     for c in cards:
         assert (tmp_path / "a" / c["image"]).read_bytes() == (tmp_path / "b" / c["image"]).read_bytes()
+
+
+# ---- review round 1 ------------------------------------------------------------------------------------------------
+def test_label_suggestion_uses_the_values_the_card_offers():
+    ds = [dem("D1", "ambiguous", "BHU", "Hall"), dem("D2", "ambiguous", "BHU", "Odd")]
+    agent = {"accepted_family_decisions": {},
+             "accepted_room_label_decisions": {"HALL": {"decision": "circulation", "confidence": "high", "why": "a hall"},
+                                                "ODD": {"decision": "spaceship", "confidence": "high", "why": "?"}}}
+    cards = {c["subjects"][0]["key"]: c for c in of_kind(Q.build_cards("reading", fake_state(ds), fake_model(FAMS, None, agent)), "room_kind_label")}
+    assert cards["HALL"]["suggestion"]["answers"] == {"HALL": "corridor"}
+    assert cards["ODD"]["suggestion"] is None
+    for c in cards.values():
+        offered = {a["value"] for a in c["answers"]}
+        assert all(v in offered for v in (c["suggestion"] or {"answers": {}})["answers"].values())
+
+
+def test_positions_without_a_region_still_give_cards_and_pictures(tmp_path):
+    model, st, net = _real_cards(tmp_path)
+    for x in st["demands"]:
+        if x.status in ("ambiguous", "unresolved"):
+            x.region = None
+    cards = Q.build_cards("reading", st, model)
+    assert {c["kind"] for c in cards} == {"symbol_role", "room_kind_label"}
+    assert all(c["picture"]["floor"] == "F1" and c["picture"]["marks"] == [] for c in cards)
+    Q.write_questions(cards, tmp_path / "q", state=st)
+    assert (tmp_path / "q" / "questions.json").exists()
+    assert all((tmp_path / "q" / c["image"]).exists() for c in cards)
+
+
+def test_questions_json_has_a_summary(tmp_path):
+    model, st, net = _real_cards(tmp_path)
+    cards = Q.build_cards("reading", st, model)
+    Q.write_questions(cards, tmp_path / "q", state=st)
+    doc = json.loads((tmp_path / "q" / "questions.json").read_text())
+    assert doc["summary"] == {"cards": 3, "by_kind": {"room_kind_label": 1, "room_kind_unnamed": 1, "symbol_role": 1}, "without_suggestion": 3}
+    pics = [{"floor": "F1", "region": "R2", "kind": "ward", "confidence": 0.5, "reason": "b", "applied": False}]
+    model["pictures"] = pics
+    cards = Q.build_cards("reading", st, model)
+    Q.write_questions(cards, tmp_path / "q2", state=st)
+    assert json.loads((tmp_path / "q2" / "questions.json").read_text())["summary"]["without_suggestion"] == 2
+    Q.write_questions([], tmp_path / "q3")
+    assert json.loads((tmp_path / "q3" / "questions.json").read_text())["summary"] == {"cards": 0, "by_kind": {}, "without_suggestion": 0}
+
+
+def test_all_as_suggested_is_offered_only_when_a_subject_has_a_suggestion():
+    sp = {"F1": FakeSpace({"R1": "unlabelled", "R2": "unlabelled"})}
+    ds = [dem("D1", "unresolved", "BHU", None, "F1", "R1"), dem("D2", "unresolved", "BHU", None, "F1", "R2")]
+    (bare,) = of_kind(Q.build_cards("reading", fake_state(ds, sp), fake_model(FAMS)), "room_kind_unnamed")
+    assert "all_as_suggested" not in {a["value"] for a in bare["answers"]} and "all_as_suggested_scope" not in bare
+    pics = [{"floor": "F1", "region": "R2", "kind": "ward", "confidence": 0.5, "reason": "b", "applied": False}]
+    (c,) = of_kind(Q.build_cards("reading", fake_state(ds, sp), fake_model(FAMS, pics)), "room_kind_unnamed")
+    assert "all_as_suggested" in {a["value"] for a in c["answers"]}
+    assert c["all_as_suggested_scope"] == "subjects_with_suggestion"
+    net = {"floors": {"F1": {"edges": [{"pts": [[1, 5], [19, 5]]}]}}}
+    (x,) = Q.build_cards("crossing", fake_state([], sp), fake_model(FAMS), net)
+    assert [a["value"] for a in x["answers"]] == ["pass", "no pass"] and x["suggestion"] is None
+
+
+def test_label_variants_the_engine_treats_as_one_key_are_one_card():
+    ds = [dem("D1", "ambiguous", "BHU", "Store-1"), dem("D2", "ambiguous", "BHU", "store 1"), dem("D3", "ambiguous", "BHU", "STORE  1.")]
+    (c,) = of_kind(Q.build_cards("reading", fake_state(ds), fake_model(FAMS)), "room_kind_label")
+    assert c["subjects"][0]["key"] == "STORE 1" and c["subjects"][0]["positions"] == 3
+    assert c["default"]["listed"] == ["D1", "D2", "D3"]
+
+
+def test_every_suggestion_is_keyed_by_the_subject_key():
+    ds = [dem("D1", "ambiguous", "BED", "Store"), dem("D2", "unresolved", "BHU", None, "F1", "R3")]
+    agent = {"accepted_family_decisions": {"BED": {"decision": "patient_bed", "confidence": "low", "why": "w"}},
+             "accepted_room_label_decisions": {"STORE": {"decision": "non_clinical", "confidence": "low", "why": "w"}}}
+    pics = [{"floor": "F1", "region": "R3", "kind": "ward", "confidence": 0.5, "reason": "b", "applied": False}]
+    sp = {"F1": FakeSpace({"R1": "unlabelled", "R2": "unlabelled", "R3": "unlabelled"})}
+    net = {"floors": {"F1": {"edges": [{"pts": [[21, 5], [22, 5]]}]}}}
+    st = fake_state(ds, sp)
+    cards = Q.build_cards("reading", st, fake_model(FAMS, pics, agent)) + Q.build_cards("crossing", st, fake_model(FAMS, [dict(pics[0], kind="prohibited")], agent), net)
+    assert len(cards) == 4
+    for c in cards:
+        keys = {s["key"] for s in c["subjects"]}
+        assert c["suggestion"] and set(c["suggestion"]["answers"]) <= keys
+        for part in ("reasons", "confidences"):
+            assert set(c["suggestion"].get(part, {})) <= keys

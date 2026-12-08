@@ -24,6 +24,9 @@
   and, for rooms, the signature an answers file needs. Card ids are a hash of kind, floor and subjects, so they are stable.
   `write_questions` writes `questions.json` (`medgas-questions/1.0`) and `questions/<id>.png` (enlarged area, floor thumbnail
   top left). Sizes live in `config/questions.json`.
+  Suggestions are keyed by subject key and use only values the card offers (`circulation` reads as `corridor`); "all as
+  suggested" appears only when a subject has a suggestion; label cards group by the engine's own room-text key; positions
+  without a region still get a whole-floor picture; `questions.json` carries a `summary`.
 
 ## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own

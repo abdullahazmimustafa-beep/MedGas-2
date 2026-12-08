@@ -93,21 +93,33 @@ def _card_id(kind, floor, keys):
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
-def _answers(kind):
+def _answers(kind, with_all_as_suggested=False):
     spec = CATALOGUE["kinds"][kind]
     out = [{"value": v, "text": t} for v, t in spec["answers"]]
-    if spec.get("all_as_suggested"):
+    if with_all_as_suggested and spec.get("all_as_suggested"):
         out.append({"value": ALL_AS_SUGGESTED[0], "text": ALL_AS_SUGGESTED[1]})
     return out
+
+
+def _offered(kind, value):
+    """The card's answer value for an agent decision, or None when the card does not offer it."""
+    spec = CATALOGUE["kinds"][kind]
+    value = spec.get("decision_aliases", {}).get(value, value)
+    return value if value in {v for v, _ in spec["answers"]} else None
 
 
 def _default(kind, listed):
     return dict(CATALOGUE["kinds"][kind]["default"], listed=sorted(listed))
 
 
-def _suggestion(answers, reasons=None, confidences=None):
+def _suggestion(kind, answers, reasons=None, confidences=None):
+    """Suggestion keyed by subject key; values the card does not offer are dropped (and the suggestion with them)."""
+    answers = {k: _offered(kind, v) for k, v in (answers or {}).items()}
+    answers = {k: v for k, v in answers.items() if v is not None}
     if not answers:
         return None
+    reasons = {k: v for k, v in (reasons or {}).items() if k in answers}
+    confidences = {k: v for k, v in (confidences or {}).items() if k in answers}
     s = {"by": "agent", "answers": dict(sorted(answers.items()))}
     if reasons:
         s["reasons"] = dict(sorted(reasons.items()))
@@ -132,9 +144,10 @@ def _picture(state, floor, region_ids):
 
 def _example_regions(open_, pick):
     """The regions of the first floor (by id) that holds positions selected by ``pick``, at most ``max_marks_per_card``."""
-    rows = sorted({(d["floor"], d["region"]) for d in open_ if pick(d) and d.get("region")})
+    picked = sorted((d for d in open_ if pick(d)), key=lambda d: (d["floor"], str(d.get("region") or ""), d["id"]))
+    rows = sorted({(d["floor"], d["region"]) for d in picked if d.get("region")})
     if not rows:
-        return None, []
+        return (picked[0]["floor"] if picked else None), []
     floor = rows[0][0]
     return floor, [r for f, r in rows if f == floor][:RP.CONFIG["max_marks_per_card"]]
 
@@ -149,8 +162,12 @@ def _region_subject(state, names, floor, rid, positions):
 
 def _card(kind, floor, subjects, picture, suggestion, default):
     cid = _card_id(kind, floor, [s["key"] for s in subjects])
-    return {"id": cid, "kind": kind, "floor": floor, "subjects": subjects, "picture": picture, "image": f"questions/{cid}.png",
-            "answers": _answers(kind), "suggestion": suggestion, "default": default, "writes": CATALOGUE["kinds"][kind]["writes"]}
+    spec = CATALOGUE["kinds"][kind]
+    card = {"id": cid, "kind": kind, "floor": floor, "subjects": subjects, "picture": picture, "image": f"questions/{cid}.png",
+            "answers": _answers(kind, bool(suggestion)), "suggestion": suggestion, "default": default, "writes": spec["writes"]}
+    if suggestion and spec.get("all_as_suggested"):          # subjects without a suggestion keep their default
+        card["all_as_suggested_scope"] = spec["all_as_suggested_scope"]
+    return card
 
 
 def _symbol_cards(state, model, open_):
@@ -164,7 +181,7 @@ def _symbol_cards(state, model, open_):
         floor, regs = _example_regions(open_, lambda d, fam=fam: any(r.get("family") == fam for r in d.get("representations") or []))
         picture = _picture(state, floor, regs) if floor else {"floor": None, "bbox": None, "marks": []}
         a = agent.get(fam)
-        sug = _suggestion({fam: a["decision"]}, {fam: a.get("why")}) if a and a.get("decision") != "cannot_tell" else None
+        sug = _suggestion("symbol_role", {fam: a["decision"]}, {fam: a.get("why")}) if a and a.get("decision") != "cannot_tell" else None
         subject = {"key": fam, "family": fam, "role": (classes.get(fam) or {}).get("role"), "positions": len(mine)}
         cards.append(_card("symbol_role", None, [subject], picture, sug, _default("symbol_role", [d["id"] for d in mine])))
     return cards
@@ -172,11 +189,10 @@ def _symbol_cards(state, model, open_):
 
 def _label_cards(state, model, open_):
     agent = (model.get("agent") or {}).get("accepted_room_label_decisions") or {}
-    by_norm = {norm_label(k): v for k, v in agent.items()}
-    by_rm = {RM._norm(k): v for k, v in agent.items()}
+    by_key = {RM._norm(k): v for k, v in agent.items()}          # the engine's own key for a room text
     groups = {}
     for d in open_:
-        n = norm_label(d.get("room_label"))
+        n = RM._norm(str(d.get("room_label") or ""))
         if n:
             groups.setdefault(n, []).append(d)
     cards = []
@@ -184,14 +200,14 @@ def _label_cards(state, model, open_):
         ds = sorted(groups[n], key=lambda d: d["id"])
         floor, regs = _example_regions(ds, lambda d: True)
         picture = _picture(state, floor, regs) if floor else {"floor": None, "bbox": None, "marks": []}
-        a = by_norm.get(n) or by_rm.get(RM._norm(ds[0]["room_label"]))
-        sug = _suggestion({n: a["decision"]}, {n: a.get("why")}) if a and a.get("decision") != "cannot_tell" else None
+        a = by_key.get(n)
+        sug = _suggestion("room_kind_label", {n: a["decision"]}, {n: a.get("why")}) if a and a.get("decision") != "cannot_tell" else None
         subject = {"key": n, "label": str(ds[0]["room_label"]).strip(), "positions": len(ds)}
         cards.append(_card("room_kind_label", None, [subject], picture, sug, _default("room_kind_label", [d["id"] for d in ds])))
     return cards
 
 
-def _suggest_regions(subjects, pictures, mapping=None):
+def _suggest_regions(kind, subjects, pictures, mapping=None):
     ans, why, conf = {}, {}, {}
     for s in subjects:
         p = pictures.get((s["floor"], s["region"]))
@@ -200,22 +216,22 @@ def _suggest_regions(subjects, pictures, mapping=None):
         value = p["kind"] if mapping is None else mapping.get(p["kind"])
         if value is None:
             continue
-        ans[s["region"]], why[s["region"]], conf[s["region"]] = value, p.get("reason"), p.get("confidence")
-    return _suggestion(ans, why, conf)
+        ans[s["key"]], why[s["key"]], conf[s["key"]] = value, p.get("reason"), p.get("confidence")
+    return _suggestion(kind, ans, why, conf)
 
 
 def _unnamed_cards(state, model, open_):
     pictures, names = _pictures(model), _floor_names(state)
     rows = {}
     for d in open_:
-        if not norm_label(d.get("room_label")) and d.get("region") and not _confident(pictures, (d["floor"], d["region"])):
+        if not RM._norm(str(d.get("room_label") or "")) and d.get("region") and not _confident(pictures, (d["floor"], d["region"])):
             rows.setdefault(d["floor"], {}).setdefault(d["region"], []).append(d["id"])
     cards = []
     for floor in sorted(rows):
         subjects = [_region_subject(state, names, floor, rid, len(ids)) for rid, ids in sorted(rows[floor].items())]
         listed = [i for ids in rows[floor].values() for i in ids]
         cards.append(_card("room_kind_unnamed", floor, subjects, _picture(state, floor, [s["region"] for s in subjects]),
-                           _suggest_regions(subjects, pictures), _default("room_kind_unnamed", listed)))
+                           _suggest_regions("room_kind_unnamed", subjects, pictures), _default("room_kind_unnamed", listed)))
     return cards
 
 
@@ -233,7 +249,7 @@ def _crossing_cards(state, model, network):
         for s in subjects:
             del s["positions"]
         cards.append(_card("crossing", floor, subjects, _picture(state, floor, rids),
-                           _suggest_regions(subjects, pictures, mapping), _default("crossing", rids)))
+                           _suggest_regions("crossing", subjects, pictures, mapping), _default("crossing", rids)))
     return cards
 
 
@@ -310,6 +326,11 @@ def write_questions(cards, out_dir, state=None, stage=None):
         (out / "questions").mkdir(exist_ok=True)
         for c in cards:
             _write_png(c, state, out / c["image"])
-    doc = {"format": FORMAT, "stage": stage, "cards": cards}
+    by_kind = {}
+    for c in cards:
+        by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + 1
+    summary = {"cards": len(cards), "by_kind": dict(sorted(by_kind.items())),
+               "without_suggestion": sum(1 for c in cards if not c["suggestion"])}
+    doc = {"format": FORMAT, "stage": stage, "summary": summary, "cards": cards}
     (out / "questions.json").write_text(json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8")
     return out / "questions.json"
