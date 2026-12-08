@@ -28,6 +28,14 @@
       "sha256": "60fdc22eece71a0d83d3167044d0fc95ab6a662e5d41d68fe3e0d56258ae07c4",
       "bytes": 265546,
       "notes": "3.3: gases of a unit and of a valve box are read from the labels inside the block definition (before: from the name only); a number in a terminal's name is its outlet count; labelled blocks with unknown names are units; sized line valves are never units; a group gas the valve box does not list is reported; no riser mark anywhere stops the run with the reason. Release ZIP sha256 b9c8fa3f41c8600953e2653b2213c35650f5a0c1d75ce57bbfc284fa42cc738f. 3.1 and 3.2 stay installed beside it."
+    },
+    {
+      "name": "medgas-architect",
+      "version": "4.0",
+      "file": "bundles/medgas-architect-v4.0.zip",
+      "sha256": "5606172047affd6395d4bf58a0318d90cfb001ed9d6a842fd1a407b635484eca",
+      "bytes": 283312,
+      "notes": "4.0: a drawing with no marks is read and planned automatically (a drawing with marks is routed as before); the engine asks the engineer picture questions about what it could not settle (symbol roles, room kinds, rooms a pipe crosses) and takes the answers from an answers file; an agent can look at pictures of unnamed rooms. Earlier versions stay installed beside it."
     }
   ],
   "more_bundles": [

@@ -27,6 +27,11 @@
   Suggestions are keyed by subject key and use only values the card offers (`circulation` reads as `corridor`); "all as
   suggested" appears only when a subject has a suggestion; label cards group by the engine's own room-text key; positions
   without a region still get a whole-floor picture; `questions.json` carries a `summary`.
+- **Mode** (`api.run_job(..., mode="auto")`): a drawing is marked when the equipment reader finds a terminal unit on a gas layer.
+  `auto` routes the marks of a marked drawing (equipment mode, unchanged) and plans an unmarked one automatically; `equipment`
+  and `auto-planned` force one. The mode is written to `job-result.json` (`"equipment"` | `"auto-planned"`). With
+  `stop_after="plan"` an unmarked drawing returns after the reading. `understand.ask_pictures` asks the picture task for chosen
+  regions outside `understand` (the crossing stage), with the same answer cache.
 
 ## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own
