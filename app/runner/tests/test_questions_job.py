@@ -151,7 +151,10 @@ def test_the_job_through_the_installed_bundle_stamps_the_stage(unmarked, install
 def test_draw_passes_answers_file(tmp_path, monkeypatch):
     import medgas_architect.api as api
     seen = {}
-    monkeypatch.setattr(api, "run_job", lambda *a, **k: seen.update(k) or {"status": "done"})
+    def fake(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, rules_file=None, answers_file=None, mode="auto"):
+        seen.update(answers_file=answers_file, mode=mode)
+        return {"status": "done"}
+    monkeypatch.setattr(api, "run_job", fake)
     J._draw({"drawing": "x.dxf", "unit": "m", "answers": "/a/answers.json"}, tmp_path)
     assert seen["answers_file"] == "/a/answers.json" and seen["mode"] == "auto"
     J._draw({"drawing": "x.dxf", "unit": "m"}, tmp_path)
@@ -188,3 +191,37 @@ def test_bundle_list_orders_versions_numerically(tmp_path):
         d.mkdir(parents=True)
         (d / "bundle.json").write_text(json.dumps({"name": "medgas-architect", "version": v}))
     assert [b["version"] for b in B.listing(tmp_path)["bundles"]] == ["3.3", "3.10", "4.0", "9.0", "10.0"]
+
+
+# ---- fix round 1 ----------------------------------------------------------------------------------------------------
+def test_draw_runs_on_an_installed_pre_4_0_bundle(tmp_path):
+    """3.3's run_job has neither answers_file nor mode: the draw must still run on it (projects on older engines keep working)."""
+    z = REPO / "bundles" / "medgas-architect-v3.3.zip"
+    res = B.install(z, tmp_path / "installed")
+    assert res["ok"], res
+    spec = {"kind": "draw", "bundle_dir": str(tmp_path / "installed" / "medgas-architect" / "3.3"), "drawing": str(SAMPLE), "out": str(tmp_path / "d"),
+            "unit": "m", "beds": None, "agent": "none", "answers": str(tmp_path / "a.json"), "app_version": "t", "run_id": "r"}
+    (tmp_path / "spec.json").write_text(json.dumps(spec))
+    p = subprocess.run([sys.executable, str(RUNNER / "job.py"), str(tmp_path / "spec.json")], capture_output=True, text=True, timeout=900)
+    line = [x for x in p.stdout.splitlines() if x.startswith("MEDGAS-RESULT ")][-1]
+    out = json.loads(line[len("MEDGAS-RESULT "):])
+    assert out["status"] == "done", out.get("message")
+
+
+def test_a_draw_replays_the_agent_replies_of_the_reading_run(unmarked, tmp_path, monkeypatch):
+    import medgas_architect.api as api
+    calls = []
+
+    def provider(task, prompt, request):
+        calls.append(task)
+        return {"contract": "1.0", "task": task, "request_id": request["request_id"],
+                "items": [{"ref": it["id"], "decision": "ward", "confidence": 0.95, "why": "test"} for it in request["items"]]}
+    monkeypatch.setattr(api, "_provider", lambda agent: (provider, None))
+    J._questions(spec_for(unmarked, tmp_path / "r", agent="anthropic"), tmp_path / "r")
+    assert "region_kind" in calls
+    saved = (tmp_path / "r" / "agent-decisions.json").read_bytes()
+    n = len(calls)
+    res = J._draw({"drawing": str(unmarked), "unit": "m", "agent": "anthropic", "decisions_from": str(tmp_path / "r")}, tmp_path / "d")
+    assert res["status"] == "done" and len(calls) == n                                  # nothing asked twice
+    assert (tmp_path / "r" / "agent-decisions.json").read_bytes() == saved             # the source run is as it was
+    assert (tmp_path / "d" / "agent-decisions.json").exists()

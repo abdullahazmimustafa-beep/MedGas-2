@@ -5,7 +5,7 @@
 spec = {"kind": "check" | "draw" | "questions" | "repair" | "edit" | "recalc", "bundle_dir", "drawing", "out", "unit", "beds" (or null),
         "agent" ("none" | "anthropic"), "cache_dir", "app_version", "run_id",
         and for the helper stages: "helper_dir", "from_out" (the run folder the stage starts from),
-        "stage" and "from_run" (questions: "reading" | "crossing", and the draw run the crossing starts from), "answers" (the answers file, draw and questions),
+        "stage" and "from_run" (questions: "reading" | "crossing", and the draw run the crossing starts from), "answers" (the answers file, draw and questions), "decisions_from" (draw: the questions run whose agent replies are replayed),
         "edited" (recalc: the drawing the engineer edited), "edit_name" (edit: file name to write), "max_calls" (repair)}
 
 Stages hand a run folder to each other; nothing is saved or uploaded by hand between them.
@@ -30,10 +30,21 @@ STAGE_NAME = {"check": "0 check the drawing", "draw": "1 draw", "repair": "2 com
 
 
 def _draw(spec, out):
+    import inspect
     from medgas_architect.api import run_job
+    extra = {}
+    have = inspect.signature(run_job).parameters          # engines before 4.0 know neither the answers file nor the mode
+    if "answers_file" in have:
+        extra["answers_file"] = spec.get("answers") or None
+    if "mode" in have:
+        extra["mode"] = "auto"
+    src = spec.get("decisions_from")
+    if src and (Path(src) / "agent-decisions.json").is_file():   # the replies of the reading questions are replayed, not asked again
+        Path(out).mkdir(parents=True, exist_ok=True)
+        if not (Path(out) / "agent-decisions.json").exists():
+            shutil.copyfile(Path(src) / "agent-decisions.json", Path(out) / "agent-decisions.json")
     return run_job(spec["drawing"], out, unit=spec["unit"], hospital_beds=spec.get("beds") or None,
-                   agent=spec.get("agent") or "none", cache_dir=spec.get("cache_dir") or None,
-                   answers_file=spec.get("answers") or None, mode="auto")
+                   agent=spec.get("agent") or "none", cache_dir=spec.get("cache_dir") or None, **extra)
 
 
 def _questions(spec, out):
