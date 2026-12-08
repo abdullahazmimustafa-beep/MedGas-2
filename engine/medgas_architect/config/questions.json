@@ -1,0 +1,6 @@
+{
+  "picture_confidence": 0.8,
+  "regions_per_picture": 40,
+  "min_region_area_m2": 4.0,
+  "max_tile_aspect": 3.0
+}

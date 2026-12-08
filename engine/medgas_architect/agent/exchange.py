@@ -113,11 +113,20 @@ def validate_reply(task, key, reply, known_refs):
             rejected.append({"ref": it["ref"], "reason": "unknown ref (the agent may only name ids from the request)"})
         elif it["decision"] not in allowed:
             rejected.append({"ref": it["ref"], "reason": f"decision {it['decision']!r} not allowed for {task}"})
+        elif not _confidence_ok(task, it["confidence"]):
+            rejected.append({"ref": it["ref"], "reason": f"confidence {it['confidence']!r} not valid for {task}"})
         elif it["ref"] in accepted:
             rejected.append({"ref": it["ref"], "reason": "duplicate ref"})
         else:
             accepted[it["ref"]] = it
     return accepted, rejected
+
+
+def _confidence_ok(task, c):
+    """region_kind takes a number from 0 to 1; every other task takes high, medium or low."""
+    if task == "region_kind":
+        return isinstance(c, (int, float)) and not isinstance(c, bool) and 0 <= c <= 1
+    return isinstance(c, str)
 
 
 def measure_variability(provider, task, prompt, request, known_refs, runs=3):

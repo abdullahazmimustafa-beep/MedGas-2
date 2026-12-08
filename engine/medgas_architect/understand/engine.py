@@ -142,6 +142,10 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
     programme = project.get("programme", {}).get("by_department") or DM.default_programme()
     approved = bool(project.get("programme", {}).get("approved"))
     demands = DM.build_registry(d, f, plan_floors, spaces, classes, programme, approved_programme=approved)
+    pictures = _picture_task(ex, {"drawing": d, "f": f, "floors": plan_floors, "spaces": spaces, "classes": classes},
+                             demands, out, project)
+    if pictures["applied"]:                                # exactly one extra demand pass, with the answers in
+        demands = DM.build_registry(d, f, plan_floors, spaces, classes, programme, approved_programme=approved)
     summ = DM.summary(demands)
     model = {
         "version": VERSION, "source": str(dxf), "metres_per_unit": f, "unit_evidence": unit_ev,
@@ -151,6 +155,7 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
         "agent": {"log": ex.log, "live_calls": ex.calls, "accepted_family_decisions": agent_used,
                   "accepted_room_label_decisions": room_agent, "unknown_room_labels": len(unknown)},
         "answers": answers_info,
+        "pictures": pictures["entries"],
         "registry_summary": summ,
         "programme": {"by_department": programme, "approved": approved,
                       "basis": project.get("programme", {}).get("source", "default derived from approved flow formulas")},
@@ -170,6 +175,52 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
         for fl in plan_floors:
             M.understanding_map(d, f, fl, spaces[fl.id], demands, classes, out / "maps" / f"understanding-{_slug(fl.name)}.png")
     return model
+
+
+def _picture_task(ex, state, demands, out, project):
+    """Ask what kind of room each unnamed region is, for the regions holding positions that are still unsettled.
+    Confident answers become agent overrides (the engineer's answers are applied again afterwards and win).
+    Returns {"entries": [...], "applied": number of regions changed}."""
+    from . import region_pictures as RP
+    from .. import answers as AN
+    cfg = RP.CONFIG
+    names = {fl.id: fl.name for fl in state["floors"]}
+    unsettled = {(x.floor, x.region) for x in demands if x.status in ("ambiguous", "unresolved") and x.region}
+    ask = {}
+    for fl in state["floors"]:
+        sp = state["spaces"][fl.id]
+        ids = [rid for rid, r in sp.regions.items()
+               if r.kind == "unlabelled" and r.area_m2 >= cfg["min_region_area_m2"] and (fl.id, rid) in unsettled]
+        if ids:
+            ask[fl.id] = sorted(ids)
+    answers = {}
+    for fid, ids in list(ask.items()):                      # earlier answers are reused region by region
+        sp = state["spaces"][fid]
+        for rid in list(ids):
+            it = ex.recall("region_kind", RP.PROMPT).get(_region_key(fid, sp.regions[rid], names[fid], state["f"]))
+            if it:
+                answers[(fid, rid)] = it; ids.remove(rid)
+    ask = {k: v for k, v in ask.items() if v}
+    for req, index in RP.picture_requests(state, ask, out / "vision" / "regions"):
+        for ref, it in ex.ask(RP.TASK, RP.PROMPT, req, set(index)).items():
+            fid, rid = index[ref]
+            ex.remember("region_kind", _region_key(fid, state["spaces"][fid].regions[rid], names[fid], state["f"]), it, RP.PROMPT)
+            answers[(fid, rid)] = it
+    accepted = {k: {"kind": it["decision"], "confidence": it["confidence"], "reason": it["why"]} for k, it in answers.items()}
+    applied = RP.apply_picture_answers(state["spaces"], accepted, cfg["picture_confidence"], f=state["f"], floor_names=names)
+    if applied:                                             # the engineer's answers outrank the agent's: apply them again
+        eng = {fl: {r: e for r, e in regs.items() if e.get("by", "engineer") == "engineer"}
+               for fl, regs in (project.get("region_overrides") or {}).items()}
+        AN.apply_region_overrides(state["spaces"], eng, state["f"], names)
+    entries = [{"floor": fid, "region": rid, "kind": a["kind"], "confidence": a["confidence"], "reason": a["reason"],
+                "applied": (fid, rid) in applied} for (fid, rid), a in sorted(accepted.items())]
+    return {"entries": entries, "applied": len(applied)}
+
+
+def _region_key(floor, region, floor_name, f):
+    from .. import answers as AN
+    s = AN.signature_of(region, floor_name, f)
+    return f"{floor}|{region.id}|{s['centroid_m'][0]}|{s['centroid_m'][1]}|{s['label']}"
 
 
 def load_state(outdir):

@@ -20,7 +20,8 @@
         "classify_symbol_families",
         "locate_missed_elements",
         "room_department",
-        "plan_network"
+        "plan_network",
+        "region_kind"
       ]
     },
     "request_id": {
@@ -87,11 +88,19 @@
           "description": "plan_network only: existing ids grouped by this decision"
         },
         "confidence": {
-          "enum": [
-            "high",
-            "medium",
-            "low"
-          ]
+          "oneOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ]
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "a word (high, medium, low) for every task except region_kind, which takes a number from 0 to 1"
         },
         "needs_engineer": {
           "type": "boolean"
@@ -152,6 +161,23 @@
       "share_branch",
       "own_branch",
       "needs_engineer"
+    ],
+    "region_kind": [
+      "ward",
+      "treatment",
+      "radiology",
+      "critical",
+      "recovery",
+      "newborn",
+      "nicu",
+      "ldr",
+      "emergency",
+      "theatre",
+      "corridor",
+      "prohibited",
+      "non_clinical",
+      "exterior",
+      "unknown"
     ]
   }
 }

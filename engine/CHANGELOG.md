@@ -8,8 +8,14 @@
   region-level answers (`regions`, `crossing`) tied to a region by a signature (floor name, centroid in metres, label). A
   signature that no longer matches is an orphan: reported in `understanding.json` `answers.orphans`, never applied.
   `run_job(..., answers_file=...)` loads it; engineer answers come after any agent override and win.
+- **Picture task** (`understand/region_pictures.py`, task `region_kind`, thresholds in `config/questions.json`): for unnamed
+  regions (kind `unlabelled`, at least 4 m2) that hold an ambiguous or unresolved position, the agent gets the plan's own line
+  work with the region ids written on it (`vision/regions/<floor>-<nn>.png`, at most 40 regions and aspect at most 3:1 per
+  picture) and names the kind of each. Answers with confidence 0.8 or more and a kind other than `unknown` become region
+  overrides `by: "agent"`; the engineer's answers are applied again afterwards and win. Demands are recomputed once. Every
+  answer, weak ones too, is kept in `understanding.json` `pictures`. The contract takes a number 0..1 as confidence for this
+  task only. With no provider and no cached reply nothing changes and the request is recorded in `agent-requests/`.
 
-## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own
 block library and quantities workbook, the name misreads 8 of his blocks (a bed-head unit named "6 gases" has six
 outlets of three services; the engine drew five services). v3.1 and v3.2 are kept unchanged beside this version.

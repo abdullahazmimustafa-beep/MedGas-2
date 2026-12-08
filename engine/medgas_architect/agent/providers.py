@@ -67,6 +67,13 @@ def system_prompt(task, prompt):
     """The task prompt plus the reply contract the code validates: the model must know it to comply."""
     from .exchange import SCHEMA
     allowed = SCHEMA["x-allowed-decisions"].get(task, [])
+    if task == "region_kind":
+        return (prompt + "\n\nREPLY FORMAT (mandatory). Reply with ONE JSON object and nothing else:\n"
+                '{"contract": "1.0", "task": "region_kind", "request_id": "<copy request_id from the REQUEST>", '
+                '"items": [{"ref": "<an id from the REQUEST>", "decision": "<one allowed decision>", '
+                '"confidence": <number 0 to 1>, "why": "<one short sentence>"}]}\n'
+                "Allowed decisions for this task: " + ", ".join(allowed) + ".\n"
+                "Give exactly one item per id in the REQUEST. Use unknown, with a low number, when the picture does not show it.")
     return (prompt + "\n\nREPLY FORMAT (mandatory). Reply with ONE JSON object and nothing else:\n"
             '{"contract": "1.0", "task": "' + task + '", "request_id": "<copy request_id from the REQUEST>", '
             '"items": [{"ref": "<an id from the REQUEST>", "decision": "<one allowed decision>", '
