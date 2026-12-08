@@ -49,4 +49,17 @@ function afterQuestions(stage, ctx) {
   return { stop: 'failed' };
 }
 
-module.exports = { nextStep, afterQuestions };
+// A chained draw on an engine that asks: the reading questions come first, unless a finished reading questions run of the
+// same drawing content (drawingSha) and the same engine already exists; then the draw replays that run's replies.
+// readingRuns: questions runs of the project, newest first: {id, stage, bundle: {name, version}, drawingSha, status}.
+// A draw that already names its questions run, or that is not chained, or whose engine cannot ask, goes as it is.
+function drawStart(spec, ctx) {
+  const s = spec || {}, c = ctx || {};
+  if (s.decisionsFrom || s.afterCrossing || !s.chain || !c.asks) return { kind: 'draw', decisionsFrom: s.decisionsFrom || null };
+  const b = c.bundle || {};
+  const same = (c.readingRuns || []).find((r) => r.stage === 'reading' && ['questions', 'none'].includes(r.status) && !!c.drawingSha
+    && r.drawingSha === c.drawingSha && r.bundle && r.bundle.name === b.name && r.bundle.version === b.version);
+  return same ? { kind: 'draw', decisionsFrom: same.id } : { kind: 'questions', stage: 'reading' };
+}
+
+module.exports = { nextStep, afterQuestions, drawStart };

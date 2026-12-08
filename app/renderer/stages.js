@@ -64,13 +64,15 @@
 
   // Who does the work of a step or a button. Shares are rough, by the decisions each makes: in a draw the agent only
   // names symbols and rooms Python could not read; in complete connections Python finds and proves every candidate and
-  // the agent chooses among proven ones. Everything else is Python; the manual edit is the engineer's.
+  // the agent chooses among proven ones; in the questions it names the kind of unnamed rooms from their pictures (only
+  // when a key is saved). Everything else is Python; the manual edit is the engineer's.
   // written the same in both languages (technical names, left to right)
-  const WHO = { python: 'Python only', drawAgent: 'Python ≈95% + AI agent ≈5%', repair: 'Python ≈80% + AI agent ≈20%', engineer: 'Engineer + Python', chain: 'Python · AI agent in step 3 only' };
+  const WHO = { python: 'Python only', drawAgent: 'Python ≈95% + AI agent ≈5%', repair: 'Python ≈80% + AI agent ≈20%', engineer: 'Engineer + Python', chain: 'Python · AI agent only in questions, draw and complete connections', questionsAgent: 'Python + AI agent (room pictures)' };
   // Steps that call the agent need the internet and use some of the API balance.
-  function usesApi(kind, opts) { return kind === 'repair' || ((kind === 'draw' || kind === 'chain') && !!(opts && opts.agent)); }
+  function usesApi(kind, opts) { return kind === 'repair' || ((kind === 'draw' || kind === 'questions' || kind === 'chain') && !!(opts && opts.agent)); }
   function who(kind, opts) {
     if (kind === 'draw') return opts && opts.agent ? WHO.drawAgent : WHO.python;
+    if (kind === 'questions') return opts && opts.agent ? WHO.questionsAgent : WHO.python;
     if (kind === 'repair') return WHO.repair;
     if (kind === 'edit3') return WHO.engineer;
     if (kind === 'chain') return opts && opts.agent ? WHO.chain : WHO.python;

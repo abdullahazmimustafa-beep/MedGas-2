@@ -54,7 +54,7 @@ test('one exception overrides one room only', () => {
 
 test('not sure writes nothing', () => {
   const before = mergeAnswers(emptyAnswers(), symbol, { action: 'set', values: { 'BED-A': 'furniture' } });
-  const a = mergeAnswers(before, symbol, { action: 'not_sure' });
+  const a = mergeAnswers(before, symbol, { action: 'not_sure', confirm: true });
   assert.deepStrictEqual(a.symbols, {});                       // the earlier answer is taken back: the default stays
   assert.strictEqual(choiceOf(a, symbol).notSure, true);
   const fresh = mergeAnswers(emptyAnswers(), crossing, { action: 'not_sure' });
@@ -121,4 +121,32 @@ test('the copy a run reads carries the answers without the notes (engine bundles
   assert.deepStrictEqual(e.crossing, a.crossing);
   assert.strictEqual(e.format, 'medgas-answers/1.0');
   assert.deepStrictEqual(validateShape(e), []);
+});
+
+// ---- review findings 2 and 3 ----
+test('"not sure" on one room clears that room only', () => {
+  let a = mergeAnswers(emptyAnswers(), crossing, { action: 'all_as_suggested' });
+  a = mergeAnswers(a, crossing, { action: 'not_sure', keys: ['F1|R2'] });
+  assert.deepStrictEqual(a.crossing.map((c) => c.region), ['R1']);
+  assert.strictEqual(choiceOf(a, crossing).notSure, false);              // the card itself is not marked
+  assert.throws(() => mergeAnswers(a, crossing, { action: 'not_sure', keys: ['F9|R9'] }), /not on card/);
+});
+test('"not sure" for a whole card that has saved answers needs confirmation', () => {
+  const a = mergeAnswers(emptyAnswers(), crossing, { action: 'all_as_suggested' });
+  assert.throws(() => mergeAnswers(a, crossing, { action: 'not_sure' }), /confirm/);
+  const b = mergeAnswers(a, crossing, { action: 'not_sure', confirm: true });
+  assert.deepStrictEqual(b.crossing, []);
+  assert.strictEqual(choiceOf(b, crossing).notSure, true);
+  // no saved answer: nothing to lose, no confirmation needed
+  assert.strictEqual(choiceOf(mergeAnswers(emptyAnswers(), crossing, { action: 'not_sure' }), crossing).notSure, true);
+});
+test('choosing "not answered" for a room clears its saved answer', () => {
+  let a = mergeAnswers(emptyAnswers(), unnamed, { action: 'set', values: { 'F1|R7': 'ward', 'F1|R8': 'exterior' } });
+  a = mergeAnswers(a, unnamed, { action: 'clear', keys: ['F1|R8'] });
+  assert.deepStrictEqual(a.regions.map((r) => r.region), ['R7']);
+  assert.deepStrictEqual(choiceOf(a, unnamed).values, { 'F1|R7': 'ward' });
+  let s = mergeAnswers(emptyAnswers(), symbol, { action: 'set', values: { 'BED-A': 'furniture' } });
+  s = mergeAnswers(s, symbol, { action: 'clear', keys: ['BED-A'] });
+  assert.deepStrictEqual(s.symbols, {});
+  assert.throws(() => mergeAnswers(a, unnamed, { action: 'clear', keys: ['nope'] }), /not on card/);
 });

@@ -191,7 +191,7 @@
   async function launch(spec) {
     const j = await api.startJob(spec);
     if (!j.ok) { toast(errText(j), true); if (j.error === 'no-key' || j.error === 'no-helper') go('settings'); return; }
-    go('run', { projectId: spec.projectId, runId: j.runId, kind: spec.kind });
+    go('run', { projectId: spec.projectId, runId: j.runId, kind: j.kind || spec.kind });   // a draw may start with its reading questions
   }
 
   // ---------- settings ----------
@@ -227,7 +227,7 @@
         h('div', { class: 'row' }, h('label', {}, tr('مفتاح API')), key, saveKeyBtn, keyState, s.hasKey ? h('button', { class: 'danger', onclick: async () => { await api.clearKey(); toast(tr('حُذف المفتاح.')); go('settings'); } }, tr('احذف المفتاح')) : null),
         h('div', { class: 'row' }, h('label', {}, tr('النموذج')), model, h('button', { onclick: async () => { await api.setSettings({ model: model.value }); toast(tr('حُفظ النموذج.')); } }, tr('احفظ النموذج'))),
         h('div', { class: 'netinfo' }, h('span', { class: 'i', 'aria-hidden': 'true' }, 'i'), h('div', {}, h('b', {}, tr('متى يحتاج التطبيق الإنترنت؟')),
-          h('p', {}, tr('خطوتان فقط تستعملان الـ AI agent: قراءة الرموز غير المقروءة في «الرسم والحساب»، و«إكمال الوصل». تحتاجان إنترنت وتستهلكان قليلًا من رصيد API. بقية الخطوات تعمل دون إنترنت.'))))),
+          h('p', {}, tr('ثلاث خطوات فقط تستعمل الـ AI agent عند حفظ مفتاح: «الأسئلة» (تسمية الغرف غير المسمّاة من صورها)، وقراءة الرموز غير المقروءة في «الرسم والحساب»، و«إكمال الوصل». تحتاج إنترنت وتستهلك قليلًا من رصيد API. بقية الخطوات تعمل دون إنترنت.'))))),
       group(tr('التحديثات'), tr('زر واحد ينزّل الحزم الجديدة وينصّبها بجانب القديمة بعد مطابقة بصمتها، ويخبرك إن صدر إصدار أحدث من التطبيق.'),
         h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async (ev) => { const r = await runUpdateCheck(ev.currentTarget); if (r) go('settings'); } }, tr('حدّث الكل')),
           up && up.app.newer ? h('span', { class: 'badge warn' }, tr('إصدار التطبيق {0} متاح (الحالي {1})', [up.app.latest, up.app.current])) : (up ? h('span', { class: 'badge ok' }, tr('التطبيق على آخر إصدار')) : null),

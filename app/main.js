@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const APP_VERSION = require('./package.json').version;
 const { currentDrawing } = require('./lib/drawing');
 const { runDetails, copyName } = require('./lib/results');
-const { nextStep, afterQuestions } = require('./lib/chain');
+const { nextStep, afterQuestions, drawStart } = require('./lib/chain');
 const AN = require('./lib/answers');
 const { buildHtml } = require('./lib/problemsPdf');
 const MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5'];
@@ -260,6 +260,15 @@ const runMeta = (projectId, runId) => (safeId(runId) ? readJson(path.join(projec
 // Engines from 4.0 ask the engineer picture questions (reading before the draw, crossing after it).
 const QUESTION_STAGES = ['reading', 'crossing'];
 const asksQuestions = (b) => !!(b && b.dir && fs.existsSync(path.join(b.dir, 'medgas_architect', 'questions.py')));
+// Content hash of a drawing copy, kept while the file is unchanged (a draw reuses reading questions of the same content).
+const shaCache = new Map();
+function fileSha(f) {
+  try {
+    const st = fs.statSync(f), k = `${f}|${st.size}|${st.mtimeMs}`;
+    if (!shaCache.has(k)) shaCache.set(k, sha256(fs.readFileSync(f)));
+    return shaCache.get(k);
+  } catch (e) { return null; }
+}
 // The engineer's answers to the question cards, one file per project (medgas-answers/1.0, lib/answers.js).
 const answersFile = (projectId) => path.join(projectDir(projectId), 'answers.json');
 const readAnswers = (projectId) => readJson(answersFile(projectId), null) || AN.emptyAnswers();
@@ -292,6 +301,14 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
   } else if (kind === 'draw' || kind === 'check' || kind === 'questions') {   // check: the engine's reading stage only, never with the agent
     b = findBundle(bundles, bundleName, bundleVersion);
     if (kind === 'check') useAgent = false;
+    if (kind === 'draw' && b) {                                // an engine that asks: the reading questions come first (lib/chain.js)
+      const readingRuns = p.runs.filter((r) => r.meta && r.meta.kind === 'questions')
+        .map((r) => ({ id: r.id, stage: r.meta.stage, bundle: r.meta.bundle, drawingSha: fileSha(r.meta.drawing), status: r.result && r.result.status }));
+      const drawingSha = fileSha(p.original && fs.existsSync(p.original) ? p.original : p.drawing);
+      const step = drawStart({ chain, decisionsFrom, afterCrossing }, { asks: asksQuestions(b), bundle: b, drawingSha, readingRuns });
+      if (step.kind === 'questions') return startJob({ projectId, kind: 'questions', stage: 'reading', bundleName, bundleVersion, useAgent, chain: true, chainAgent });
+      decisionsFrom = step.decisionsFrom;
+    }
     if (kind === 'draw' && decisionsFrom) {                   // the questions run whose agent replies this draw replays
       const dm = runMeta(projectId, decisionsFrom);
       if (!dm || dm.kind !== 'questions') return { ok: false, error: 'run' };
@@ -392,7 +409,7 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     if (!result) result = readJson(path.join(outDir, 'job-result.json'), null) || { status: 'error', message: 'the engine stopped without a result (exit code ' + code + '); see engine.log in the problem report' };
     finish(result);
   });
-  return { ok: true, runId };
+  return { ok: true, runId, kind };
 }
 function cancelJob() { if (!job) return { ok: false }; job.cancelled = true; try { job.child.kill(); } catch (e) { /* already gone */ } return { ok: true }; }
 

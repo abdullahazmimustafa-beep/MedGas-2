@@ -3,7 +3,7 @@
 // it stops where the engineer has to act.
 const test = require('node:test');
 const assert = require('node:assert');
-const { nextStep, afterQuestions } = require('../lib/chain');
+const { nextStep, afterQuestions, drawStart } = require('../lib/chain');
 
 const ok = { status: 'checked', check: { ready: true, items: [] } };
 test('a check with nothing to fix goes on to draw', () => {
@@ -94,4 +94,30 @@ test('no crossing cards: the first draw goes on to repair or edit without drawin
 test('unknown questions stage never goes on', () => {
   assert.deepStrictEqual(nextStep('questions', { status: 'none', cards: 0 }, { runId: 'Q', stage: 'later' }), { stop: 'failed' });
   assert.deepStrictEqual(afterQuestions('later', { runId: 'Q' }), { stop: 'failed' });
+});
+
+// ---- every chained draw on an engine that asks goes through the reading questions (review finding 1) ----
+const eng = { name: 'medgas-architect', version: '4.0' };
+const reading = (id, extra) => Object.assign({ id, stage: 'reading', bundle: eng, drawingSha: 'abc', status: 'questions' }, extra || {});
+test('a draw on an engine that asks starts the reading questions first', () => {
+  assert.deepStrictEqual(drawStart({ chain: true }, { asks: true, bundle: eng, drawingSha: 'abc', readingRuns: [] }), { kind: 'questions', stage: 'reading' });
+});
+test('a draw reuses the newest reading questions of the same drawing and engine', () => {
+  const runs = [reading('Q3', { status: 'error' }), reading('Q2', { status: 'none' }), reading('Q1')];
+  assert.deepStrictEqual(drawStart({ chain: true }, { asks: true, bundle: eng, drawingSha: 'abc', readingRuns: runs }), { kind: 'draw', decisionsFrom: 'Q2' });
+  assert.deepStrictEqual(drawStart({ chain: true }, { asks: true, bundle: eng, drawingSha: 'other', readingRuns: runs }), { kind: 'questions', stage: 'reading' });
+  assert.deepStrictEqual(drawStart({ chain: true }, { asks: true, bundle: { name: eng.name, version: '4.1' }, drawingSha: 'abc', readingRuns: runs }), { kind: 'questions', stage: 'reading' });
+  assert.deepStrictEqual(drawStart({ chain: true }, { asks: true, bundle: eng, drawingSha: 'abc', readingRuns: [reading('Q4', { stage: 'crossing' })] }), { kind: 'questions', stage: 'reading' });
+  assert.deepStrictEqual(drawStart({ chain: true }, { asks: true, bundle: eng, drawingSha: null, readingRuns: runs }), { kind: 'questions', stage: 'reading' });
+});
+test('a draw that already replays questions, follows the crossing, is not chained, or whose engine cannot ask goes as it is', () => {
+  const ctx = { asks: true, bundle: eng, drawingSha: 'abc', readingRuns: [] };
+  assert.deepStrictEqual(drawStart({ chain: true, decisionsFrom: 'Q9' }, ctx), { kind: 'draw', decisionsFrom: 'Q9' });
+  assert.deepStrictEqual(drawStart({ chain: true, decisionsFrom: 'Q9', afterCrossing: true }, ctx), { kind: 'draw', decisionsFrom: 'Q9' });
+  assert.deepStrictEqual(drawStart({ chain: false }, ctx), { kind: 'draw', decisionsFrom: null });
+  assert.deepStrictEqual(drawStart({ chain: true }, Object.assign({}, ctx, { asks: false })), { kind: 'draw', decisionsFrom: null });
+});
+test('the main process sends every draw through drawStart', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(src, /drawStart\(\{ chain, decisionsFrom, afterCrossing \}/);
 });

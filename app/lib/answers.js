@@ -6,7 +6,9 @@
 // A card writes only its own part ("writes": symbols | labels | regions | crossing), and only its own subjects:
 //   set              {action: 'set', values: {subjectKey: answerValue}}  the subjects named, the others untouched
 //   all_as_suggested {action: 'all_as_suggested'}  every subject that has a suggestion (cards that offer it only)
-//   not_sure         {action: 'not_sure'}  takes back the card's answers: its default stays (marked in notes)
+//   not_sure         {action: 'not_sure'}  takes back the card's answers: its default stays (marked in notes); when the
+//                    card has saved answers it needs {confirm: true}
+//   per room         {action: 'not_sure' | 'clear', keys: [subjectKey]}  takes back those subjects only (their defaults stay)
 //   note             {action: 'note', text}  free text kept in notes; never changes an answer
 // Everything the app writes is by "engineer".
 'use strict';
@@ -79,7 +81,12 @@ function mergeAnswers(existing, card, choice) {
       if (subjects.has(key) && values.has(value) && value !== ALL_AS_SUGGESTED) put(a, card, subjects.get(key), value);
     }
     setNote(a, card, { not_sure: false });
+  } else if ((c.action === 'not_sure' || c.action === 'clear') && Array.isArray(c.keys)) {
+    for (const key of c.keys) if (!subjects.has(key)) throw new Error(`subject ${key} is not on card ${card.id}`);
+    for (const key of c.keys) drop(a, card, subjects.get(key));
   } else if (c.action === 'not_sure') {
+    const saved = Object.keys(choiceOf(a, card).values).length;
+    if (saved && !c.confirm) throw new Error(`card ${card.id} has ${saved} saved answer(s): "not sure" for the whole card needs confirm`);
     for (const s of subjects.values()) drop(a, card, s);
     setNote(a, card, { not_sure: true });
   } else if (c.action === 'note') {

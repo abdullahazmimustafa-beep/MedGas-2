@@ -152,14 +152,17 @@
               }, answerText(a))));
             } else {
               ctl = h('select', { class: r.saved === null && r.suggested !== null ? 'pre' : '', 'aria-label': tr('جواب الغرفة {0}', [r.subject.region || r.key]),
-                onchange: (ev) => { if (ev.currentTarget.value) save(card, { action: 'set', values: { [r.key]: ev.currentTarget.value } }); } },
+                // "not answered" takes the saved answer back, so the file and the screen agree
+                onchange: (ev) => save(card, ev.currentTarget.value ? { action: 'set', values: { [r.key]: ev.currentTarget.value } } : { action: 'clear', keys: [r.key] }) },
               h('option', { value: '', selected: r.selected === null }, tr('— بلا جواب —')),
               opts.map((a) => h('option', { value: a.value, selected: r.selected === a.value }, answerText(a) + (r.suggested === a.value ? ' · ' + tr('اقتراح الوكيل') : ''))));
             }
             const why = reasonOf(card, r.key);
             return h('div', { class: 'qs-row' + (r.saved !== null ? ' saved' : ''), role: 'row' },
               h('span', { class: 'qs-who', role: 'cell' }, subjectTitle(card, r.subject)),
-              h('span', { class: 'qs-ctl', role: 'cell' }, ctl, r.saved !== null ? h('span', { class: 'qs-ok', 'aria-label': tr('محفوظ') }, '✓') : null),
+              h('span', { class: 'qs-ctl', role: 'cell' }, ctl, r.saved !== null ? [h('span', { class: 'qs-ok', 'aria-label': tr('محفوظ') }, '✓'),
+                h('button', { class: 'quiet qs-unsure', title: tr('لست متأكدًا من هذه الغرفة: يُمسح جوابها وتبقى على افتراضها'), 'aria-label': tr('لست متأكدًا من الغرفة {0}', [r.subject.region || r.key]),
+                  onclick: () => save(card, { action: 'not_sure', keys: [r.key] }) }, '؟')] : null),
               r.saved === null && r.suggested !== null ? h('span', { class: 'qs-sug qs-rowsug' }, tr('اقتراح الوكيل') + ': ' + answerText({ value: r.suggested })) : null,
               why ? h('span', { class: 'qs-why muted small', dir: 'auto', title: why }, tr('سبب الوكيل: '), why.slice(0, 160)) : null);
           })));
@@ -176,13 +179,66 @@
         ...body,
         h('div', { class: 'row qs-acts' },
           offersAll(card) ? h('button', { class: 'primary', onclick: () => save(card, { action: 'all_as_suggested' }) }, tr('اعتمد الكل كما اقترح الوكيل')) : null,
-          h('button', { class: st === 'not_sure' ? 'on' : '', 'aria-pressed': st === 'not_sure' ? 'true' : 'false', onclick: () => save(card, { action: 'not_sure' }) }, tr('لست متأكدًا'))),
+          unsureButton(card, rows)),
         h('p', { class: 'muted small qs-def' }, DEFAULT[card.default && card.default.answer] || ''),
         h('label', { class: 'qs-note' }, h('span', {}, tr('ملاحظة')), note),
         h('div', { class: 'row qs-nav' },
           h('button', { disabled: state.idx === 0, onclick: () => show(state.idx - 1) }, tr('السابق')),
           h('span', { class: 'muted small' }, tr('{0} من {1}', [state.idx + 1, cards.length])),
           h('button', { disabled: state.idx >= cards.length - 1, onclick: () => show(state.idx + 1) }, tr('التالي'))));
+    }
+
+    // "not sure" for the whole card: straight away when nothing is saved on it; otherwise a second click confirms that its
+    // saved answers are taken back (on a room card one room is cleared with its own ؟ button).
+    function unsureButton(card, rows) {
+      const st = cardState(card, state.choices[card.id]);
+      const saved = rows.filter((r) => r.saved !== null).length;
+      const label = saved ? (rows.length > 1 ? tr('لست متأكدًا من البطاقة كلها') : tr('لست متأكدًا')) : tr('لست متأكدًا');
+      return h('button', { class: st === 'not_sure' ? 'on' : '', 'aria-pressed': st === 'not_sure' ? 'true' : 'false', onclick: (ev) => {
+        const b = ev.currentTarget;
+        if (!saved) return save(card, { action: 'not_sure' });
+        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.classList.add('danger'); b.textContent = trn(saved, ['تأكيد: امسح الجواب المحفوظ', 'تأكيد: امسح الجوابين المحفوظين', 'تأكيد: امسح {0} أجوبة محفوظة', 'تأكيد: امسح {0} جوابًا محفوظًا']); return null; }
+        return save(card, { action: 'not_sure', confirm: true });
+      } }, label);
+    }
+
+    // The picture: fitted at first; the wheel zooms where the pointer is, dragging pans, the buttons zoom, fit or show
+    // the picture at its own size. «ملء الشاشة» opens the same picture over the whole window.
+    function zoomer(box, src, alt) {
+      const img = h('img', { src, alt, draggable: 'false' });
+      let k = 1, x = 0, y = 0, fitK = 1, drag = null;
+      const apply = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${k})`; };
+      const fit = () => {
+        const w = img.naturalWidth || 1, hh = img.naturalHeight || 1, bw = box.clientWidth || 1, bh = box.clientHeight || 1;
+        fitK = Math.min(bw / w, bh / hh); k = fitK; x = (bw - w * k) / 2; y = (bh - hh * k) / 2; apply();
+      };
+      const zoomAt = (f, cx, cy) => { const nk = Math.min(fitK * 16, Math.max(fitK * 0.5, k * f)); x = cx - (cx - x) * (nk / k); y = cy - (cy - y) * (nk / k); k = nk; apply(); };
+      const centre = () => [box.clientWidth / 2, box.clientHeight / 2];
+      box.addEventListener('wheel', (ev) => { ev.preventDefault(); const r = box.getBoundingClientRect(); zoomAt(ev.deltaY > 0 ? 1 / 1.2 : 1.2, ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
+      box.addEventListener('pointerdown', (ev) => { if (ev.target.closest('button')) return; drag = { x: ev.clientX, y: ev.clientY, x0: x, y0: y }; box.setPointerCapture(ev.pointerId); box.classList.add('grab'); });
+      box.addEventListener('pointermove', (ev) => { if (!drag) return; x = drag.x0 + ev.clientX - drag.x; y = drag.y0 + ev.clientY - drag.y; apply(); });
+      const end = () => { drag = null; box.classList.remove('grab'); };
+      box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+      img.addEventListener('load', fit);
+      if ('ResizeObserver' in root) new root.ResizeObserver(() => { if (Math.abs(k - fitK) < 1e-9) fit(); }).observe(box);
+      box.append(img);
+      return { in: () => zoomAt(1.4, ...centre()), out: () => zoomAt(1 / 1.4, ...centre()), fit,
+        actual: () => { const [cx, cy] = centre(); zoomAt(1 / k, cx, cy); } };
+    }
+    const tools = (z, extra) => h('div', { class: 'pv-tools qs-tools' }, h('button', { onclick: z.in, 'aria-label': tr('تكبير') }, '+'), h('button', { onclick: z.out, 'aria-label': tr('تصغير') }, '−'),
+      h('button', { onclick: z.fit }, tr('ملاءمة')), h('button', { onclick: z.actual }, tr('الحجم الفعلي')), extra || null);
+    function fullScreen(src, alt, title) {
+      const back = document.activeElement;
+      const box = h('div', { class: 'qs-pic qs-big' });
+      const dlg = h('div', { class: 'pv', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+        h('div', { class: 'pv-box' }, h('header', { class: 'pv-hd' }, h('div', { class: 'pv-ttl' }, h('h2', {}, title), h('span', { class: 'muted' }, tr('اسحب للتحريك، والعجلة للتكبير.'))),
+          h('button', { class: 'quiet', onclick: () => close() }, tr('إغلاق'))), box));
+      const key = (ev) => { if (ev.key === 'Escape') close(); };
+      const close = () => { dlg.remove(); document.removeEventListener('keydown', key); if (back && back.focus) back.focus(); };
+      document.addEventListener('keydown', key);
+      document.body.append(dlg);
+      const z = zoomer(box, src, alt);
+      box.append(tools(z));
     }
 
     let token = 0;
@@ -201,13 +257,19 @@
         if (img) state.images.set(card.id, img);
       }
       if (my !== token) return;
-      stage.replaceChildren(img
-        ? h('div', { class: 'qs-pic' }, h('img', { src: img, alt: tr('صورة السؤال: المنطقة مكبّرة، والطابق كله صغيرًا في الزاوية العليا اليسرى') }))
-        : h('div', { class: 'pv-none' }, h('b', {}, tr('لا صورة لهذا السؤال.'))),
+      const alt = tr('صورة السؤال: المنطقة مكبّرة، والطابق كله صغيرًا في الزاوية العليا اليسرى');
+      let pic = h('div', { class: 'pv-none' }, h('b', {}, tr('لا صورة لهذا السؤال.')));
+      if (img) {
+        pic = h('div', { class: 'qs-pic' });
+        const z = zoomer(pic, img, alt);
+        pic.append(tools(z, h('button', { onclick: () => fullScreen(img, alt, KIND_TITLE[card.kind] || '') }, tr('ملء الشاشة'))));
+      }
+      stage.replaceChildren(pic,
       h('p', { class: 'muted small pv-cap' }, tr('الصورة من خطوط المخطط نفسه: المنطقة مكبّرة وأرقام الغرف عليها، والطابق كله صغيرًا في الزاوية العليا اليسرى (المربع الأحمر مكان اللقطة).'),
         floorName ? ' ' + tr('الطابق {0}.', [floorName]) : ''));
     }
 
+    C.view.className = 'qs-view';                 // the footer stays in view and the toasts sit above it
     C.view.append(h('div', { class: 'wrap qs-wrap' },
       h('header', { class: 'ph' }, h('div', {}, h('h1', {}, crossing ? tr('أسئلة المرور بعد الرسم الأول') : tr('أسئلة قراءة الرسمة')),
         h('div', { class: 'meta' }, h('span', {}, p.name), h('span', {}, C.fmtDate(q.started)), q.bundle ? h('span', {}, tr('المحرّك {0}', [q.bundle.version])) : null)),

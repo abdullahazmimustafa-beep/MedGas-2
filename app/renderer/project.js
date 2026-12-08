@@ -44,7 +44,7 @@
       const node = h(o.onPick && st.run ? 'button' : 'div', { class: cls, 'aria-label': label, title: o.mini ? label : null, onclick: o.onPick && st.run ? () => o.onPick(s.key) : null },
         h('span', { class: 'valve' }, mark),
         o.mini ? null : h('span', { class: 'nm' }, s.name),
-        o.mini ? null : whoTag(s.key, { agent: s.key === 'draw' ? (st.run ? !!(st.run.meta && st.run.meta.agent) : !!C.state.settings.hasKey) : false }),
+        o.mini ? null : whoTag(s.key, { agent: s.key === 'draw' || s.key === 'questions' ? (st.run ? !!(st.run.meta && st.run.meta.agent) : !!C.state.settings.hasKey) : false }),
         o.mini || !o.times || o.times.station[s.key] === null || o.times.station[s.key] === undefined ? null : h('span', { class: 'tm', title: tr('وقت هذه الخطوة') }, '⏱ ' + S.duration(o.times.station[s.key])),
         o.mini ? null : h('span', { class: 'fig' }, o.running === s.key || st.state === 'running' ? '' : (st.run ? st.figure : [s.optional ? tr('عند الحاجة') : '', s.key === current ? tr('الخطوة التالية') : tr('لم يبدأ')].filter(Boolean).join(' · '))));
       wrap.append(node);

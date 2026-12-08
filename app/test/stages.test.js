@@ -176,3 +176,15 @@ test('the recalculation of the same edit file keeps one clear name on every scre
   assert.strictEqual(bad.next.primary.action, 'recalc-again');
   assert.strictEqual(bad.next.primary.label, 'أعد الحساب على ملف التعديل بعد حفظه');
 });
+
+// review finding 6: questions runs call the picture task when a key is saved
+test('questions runs count as using the agent when a key is saved', () => {
+  assert.strictEqual(S.usesApi('questions', { agent: true }), true);
+  assert.strictEqual(S.usesApi('questions', { agent: false }), false);
+  assert.strictEqual(S.who('questions', { agent: true }), 'Python + AI agent (room pictures)');
+  assert.strictEqual(S.who('questions', { agent: false }), 'Python only');
+  assert.match(S.who('chain', { agent: true }), /questions/);
+  const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
+  assert.ok(!app.includes('خطوتان فقط تستعملان'));
+  assert.match(app, /«الأسئلة»/);
+});
