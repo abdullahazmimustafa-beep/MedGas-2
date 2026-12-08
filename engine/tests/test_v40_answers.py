@@ -1,0 +1,134 @@
+"""4.0: the engineer's answers file and region-level overrides."""
+import json
+import ezdxf
+import pytest
+from helpers import PROJECT
+from synthetic import make_floor
+from medgas_architect.answers import AnswersError, load_answers, to_project, signature_of
+from medgas_architect.pipeline import run
+from medgas_architect.understand.engine import understand, load_state
+
+SPEC = {"rooms_per_side": 3}
+
+
+def _drawing(tmp_path, spec=SPEC, rename=None):
+    """A synthetic floor; ``rename`` = {old text: new text or None (delete)} edits the drawing text."""
+    p = tmp_path / "floor.dxf"
+    truth = make_floor(str(p), spec)
+    if rename:
+        doc = ezdxf.readfile(str(p))
+        for t in list(doc.modelspace().query("TEXT")):
+            if t.dxf.text in rename:
+                if rename[t.dxf.text] is None:
+                    doc.modelspace().delete_entity(t)
+                else:
+                    t.dxf.text = rename[t.dxf.text]
+        doc.saveas(str(p))
+    return p, truth
+
+
+def _understand(p, out, project=None):
+    pr = dict(PROJECT, **(project or {}))
+    model = understand(str(p), str(out), unit="m", project=pr, maps=False)
+    return model, load_state(out)
+
+
+def _region_by_label(state, text):
+    for fid, sp in state["spaces"].items():
+        for r in sp.regions.values():
+            if text in " ".join(t for _, t in r.labels):
+                return fid, r
+    raise AssertionError(text)
+
+
+def _room_with_bed(state, region_id):
+    return [x for x in state["demands"] if x.region == region_id and x.position_type == "patient_bed"]
+
+
+def _answer(state, fid, reg, name, **kw):
+    return dict(floor=fid, region=reg.id, signature=signature_of(reg, name, state["f"]), **kw)
+
+
+def test_region_override_settles_an_unnamed_room(tmp_path):
+    p, truth = _drawing(tmp_path, rename={"WARD 1": None})
+    _, S0 = _understand(p, tmp_path / "u0")
+    bed_rooms = {x.region for x in S0["demands"] if x.status in ("unresolved", "ambiguous")}
+    assert bed_rooms, "removing a label must leave beds without a department"
+    fid, reg = next((f_, r) for f_, sp in S0["spaces"].items() for r in sp.regions.values() if r.id in bed_rooms)
+    assert all(x.status in ("unresolved", "ambiguous") for x in _room_with_bed(S0, reg.id))
+    name = next(fl.name for fl in S0["floors"] if fl.id == fid)
+    answers = {"format": "medgas-answers/1.0", "regions": [_answer(S0, fid, reg, name, kind="ward", by="engineer")]}
+    a = tmp_path / "answers.json"; a.write_text(json.dumps(answers))
+    model, S1 = _understand(p, tmp_path / "u1", to_project(load_answers(a), {}))
+    beds = _room_with_bed(S1, reg.id)
+    assert beds and all(x.status in ("proposed", "confirmed_required") and x.department == "ward" for x in beds)
+    assert model["answers"] == {"applied": 1, "orphans": []}
+
+
+def test_prohibited_region_blocks_the_route(tmp_path):
+    # a store room (no clinical name) on the corridor; the engineer answers that pipes may not pass through it
+    p, truth = _drawing(tmp_path, spec={"rooms_per_side": 3, "prohibited_room": 1}, rename={"WC": "STORE"})
+    _, S0 = _understand(p, tmp_path / "u0")
+    fid, store = _region_by_label(S0, "STORE")
+    name = next(fl.name for fl in S0["floors"] if fl.id == fid)
+    answers = {"format": "medgas-answers/1.0", "crossing": [_answer(S0, fid, store, name, **{"pass": False, "by": "engineer"})]}
+    a = tmp_path / "answers.json"; a.write_text(json.dumps(answers))
+    project = to_project(load_answers(a), dict(PROJECT, source={"floor": fid, "xy": list(truth["source"])}))
+    r = run(str(p), tmp_path / "run", unit="m", project=project, maps=False)
+    S = load_state(tmp_path / "run")
+    sp = S["spaces"][fid]
+    assert sp.regions[store.id].kind == "prohibited"
+    k = int(store.id[1:])
+    pts = 0
+    for fn in r["network"].floors.values():
+        for e in fn["edges"]:
+            for (x0, y0), (x1, y1) in zip(e["pts"], e["pts"][1:]):
+                for t in [i / 20 for i in range(21)]:
+                    pts += 1
+                    assert int(sp.labels[sp.cell_of(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)]) != k
+    assert pts > 0
+
+
+def test_orphan_answer_is_reported_not_applied(tmp_path):
+    p, _ = _drawing(tmp_path)
+    _, S0 = _understand(p, tmp_path / "u0")
+    fid, reg = _region_by_label(S0, "WARD 1")
+    name = next(fl.name for fl in S0["floors"] if fl.id == fid)
+    ans = _answer(S0, fid, reg, name, kind="prohibited", by="engineer")
+    ans["signature"]["centroid_m"][0] += 2.0
+    a = tmp_path / "answers.json"; a.write_text(json.dumps({"format": "medgas-answers/1.0", "regions": [ans]}))
+    model, S1 = _understand(p, tmp_path / "u1", to_project(load_answers(a), {}))
+    assert model["answers"]["applied"] == 0
+    assert [o["region"] for o in model["answers"]["orphans"]] == [reg.id]
+    assert S1["spaces"][fid].regions[reg.id].kind == reg.kind == "clinical"
+    saved = json.loads((tmp_path / "u1" / "understanding.json").read_text())
+    assert saved["answers"]["orphans"][0]["floor"] == fid
+
+
+def test_label_and_symbol_answers_reach_the_engine():
+    answers = {"format": "medgas-answers/1.0", "symbols": {"BED A": "patient_bed", "CHAIR": "furniture"},
+               "labels": {"SIDE ROOM": "ward", "ANNEX": "non_clinical"}}
+    project = to_project(answers, {"hospital_beds": 10})
+    assert project["room_label_departments"] == answers["labels"]
+    assert {k: v["role"] for k, v in project["family_decisions"].items()} == {"BED A": "patient_bed", "CHAIR": None}
+    assert project["hospital_beds"] == 10 and "region_overrides" not in project
+
+
+def test_pass_answer_never_replaces_a_clinical_kind_and_engineer_comes_last():
+    sig = {"floor_name": "F", "centroid_m": [1.0, 2.0], "label": "X"}
+    agent = {"F1": {"R3": {"kind": "ward", "signature": sig, "by": "agent"}}}
+    answers = {"format": "medgas-answers/1.0",
+               "crossing": [{"floor": "F1", "region": "R3", "signature": sig, "pass": True, "by": "engineer"}],
+               "regions": [{"floor": "F1", "region": "R4", "signature": sig, "kind": "corridor", "by": "engineer"}]}
+    ov = to_project(answers, {"region_overrides": agent})["region_overrides"]["F1"]
+    assert ov["R3"]["kind"] == "ward" and ov["R4"]["kind"] == "corridor" and ov["R4"]["by"] == "engineer"
+
+
+def test_invalid_answers_file_stops_with_its_path(tmp_path):
+    sig = {"floor_name": "F", "centroid_m": [1.0, 2.0], "label": "X"}
+    a = tmp_path / "answers.json"
+    a.write_text(json.dumps({"format": "medgas-answers/1.0",
+                             "regions": [{"floor": "F1", "region": "R1", "signature": sig, "kind": "spaceship"}]}))
+    with pytest.raises(AnswersError) as ex:
+        load_answers(a)
+    assert "regions[0].kind" in str(ex.value)

@@ -4,6 +4,10 @@
 - Source moved into the MedGas 2 repository (`engine/`); the engine is developed and tested here from now on.
 - Reproducible bundle builder: `tools/build_bundle.py <src> <out_zip>` writes the runtime bundle with sorted entries,
   a fixed timestamp and fixed permissions, so the same tree always gives a byte-identical zip (prints its sha256).
+- Answers file `medgas-answers/1.0` (`answers.py`, `config/answers-1.0.schema.json`): symbol roles, label departments, and
+  region-level answers (`regions`, `crossing`) tied to a region by a signature (floor name, centroid in metres, label). A
+  signature that no longer matches is an orphan: reported in `understanding.json` `answers.orphans`, never applied.
+  `run_job(..., answers_file=...)` loads it; engineer answers come after any agent override and win.
 
 ## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own

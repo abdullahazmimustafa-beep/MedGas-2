@@ -53,7 +53,7 @@ def _provider(agent):
         return None, f"agent not started: {ex}; the job ran without it"
 
 
-def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, rules_file=None):
+def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, rules_file=None, answers_file=None):
     """Run one marked drawing end to end. Never raises: every outcome is a result with a status and a message."""
     from .pipeline import run, VERSION
     out = Path(out)
@@ -77,6 +77,12 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
         project["hospital_beds"] = int(hospital_beds)
     if rules_file:
         project["rules_file"] = str(rules_file)
+    if answers_file:
+        from .answers import load_answers, to_project, AnswersError
+        try:
+            project = to_project(load_answers(answers_file), project)
+        except AnswersError as ex:
+            return done(message=f"the answers file was not used: {ex}")
     provider, note = _provider(agent)
     res["agent"]["used"] = provider is not None
     if note:
@@ -116,9 +122,9 @@ def main(argv=None):
     ap.add_argument("--unit", required=True, choices=UNITS)
     ap.add_argument("--beds", type=int, help="hospital size in beds (for the main-line rules)")
     ap.add_argument("--agent", default="none", choices=["none", "anthropic"])
-    ap.add_argument("--cache"); ap.add_argument("--rules")
+    ap.add_argument("--cache"); ap.add_argument("--rules"); ap.add_argument("--answers")
     a = ap.parse_args(argv)
-    res = run_job(a.drawing, a.out, unit=a.unit, hospital_beds=a.beds, agent=a.agent, cache_dir=a.cache, rules_file=a.rules)
+    res = run_job(a.drawing, a.out, unit=a.unit, hospital_beds=a.beds, agent=a.agent, cache_dir=a.cache, rules_file=a.rules, answers_file=a.answers)
     json.dump(res, sys.stdout, indent=1, ensure_ascii=False, default=str); sys.stdout.write("\n")
     return 0 if res["status"] == "done" else (2 if res["status"] == "stopped" else 1)
 

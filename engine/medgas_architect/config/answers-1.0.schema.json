@@ -1,0 +1,61 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "medgas-answers/1.0",
+ "type": "object",
+ "required": ["format"],
+ "additionalProperties": false,
+ "properties": {
+  "format": {"const": "medgas-answers/1.0"},
+  "symbols": {
+   "type": "object",
+   "additionalProperties": {"enum": ["patient_bed", "operating_table", "infant_cot_or_incubator", "delivery_bed", "examination_couch",
+                                      "headwall_unit", "ceiling_pendant", "terminal_outlet", "avsu", "source_plant",
+                                      "furniture", "not_a_medical_gas_element"]}
+  },
+  "labels": {
+   "type": "object",
+   "additionalProperties": {"enum": ["ward", "treatment", "radiology", "critical", "recovery", "newborn", "nicu", "ldr",
+                                      "emergency", "theatre", "non_clinical", "prohibited", "corridor"]}
+  },
+  "regions": {"type": "array", "items": {"$ref": "#/$defs/region_answer"}},
+  "crossing": {"type": "array", "items": {"$ref": "#/$defs/crossing_answer"}}
+ },
+ "$defs": {
+  "signature": {
+   "type": "object",
+   "required": ["floor_name", "centroid_m", "label"],
+   "additionalProperties": false,
+   "properties": {
+    "floor_name": {"type": "string"},
+    "centroid_m": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "label": {"type": "string"}
+   }
+  },
+  "by": {"enum": ["engineer", "agent"]},
+  "region_answer": {
+   "type": "object",
+   "required": ["floor", "region", "signature", "kind"],
+   "additionalProperties": false,
+   "properties": {
+    "floor": {"type": "string"},
+    "region": {"type": "string"},
+    "signature": {"$ref": "#/$defs/signature"},
+    "kind": {"enum": ["ward", "treatment", "radiology", "critical", "recovery", "newborn", "nicu", "ldr", "emergency", "theatre",
+                      "corridor", "prohibited", "non_clinical", "exterior"]},
+    "by": {"$ref": "#/$defs/by"}
+   }
+  },
+  "crossing_answer": {
+   "type": "object",
+   "required": ["floor", "region", "signature", "pass"],
+   "additionalProperties": false,
+   "properties": {
+    "floor": {"type": "string"},
+    "region": {"type": "string"},
+    "signature": {"$ref": "#/$defs/signature"},
+    "pass": {"type": "boolean"},
+    "by": {"$ref": "#/$defs/by"}
+   }
+  }
+ }
+}

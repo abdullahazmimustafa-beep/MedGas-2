@@ -107,6 +107,10 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
             room_agent[index[lid]] = it
     spaces = {fl.id: RM.interpret_rooms(d, fl, f, max_opening_m=project.get("max_opening_m", RM.MAX_OPENING_M))
               for fl in plan_floors}
+    from .. import answers as AN
+    overrides = project.get("region_overrides") or {}
+    orphans = AN.apply_region_overrides(spaces, overrides, f, {fl.id: fl.name for fl in plan_floors}) if overrides else []
+    answers_info = {"applied": sum(len(v) for v in overrides.values()) - len(orphans), "orphans": orphans}
     eng_dec = project.get("family_decisions", {})          # engineer decisions by family name (project data)
     classes = CL.classify_families(d, f, decisions=eng_dec)
     agent_used = {}
@@ -146,6 +150,7 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
         "families": {k: asdict(v) for k, v in classes.items() if v.role or v.status != "unread" or v.count >= 2},
         "agent": {"log": ex.log, "live_calls": ex.calls, "accepted_family_decisions": agent_used,
                   "accepted_room_label_decisions": room_agent, "unknown_room_labels": len(unknown)},
+        "answers": answers_info,
         "registry_summary": summ,
         "programme": {"by_department": programme, "approved": approved,
                       "basis": project.get("programme", {}).get("source", "default derived from approved flow formulas")},

@@ -171,7 +171,7 @@ def build_registry(d, f, floors, spaces, classes, programme, *, approved_program
         for reg in sorted(sp.regions.values(), key=lambda r: (r.centroid[0], r.centroid[1])):
             if reg.kind != "clinical" or (fl.id, reg.id) in occupied or reg.area_m2 < 6.0:
                 continue
-            label = reg.labels[0][1]
+            label = reg.labels[0][1] if reg.labels else f"[{reg.department} (answered)]"
             role = "operating_table" if reg.department == "theatre" else "room_without_symbol"
             dm = _make(k := k + 1, fl, role, [], reg.centroid, "room centre: no patient symbol drawn in this room",
                        reg, label, "verified_region", programme, approved_programme, role_status="inferred_from_room")
@@ -196,6 +196,9 @@ def _make(k, fl, role, reps, xy, xy_basis, reg, label, contain, programme, appro
     dept, word = department_of_text(label or "") if label else (None, None)
     reasons = []
     rkind = reg.kind if reg else None
+    answered = reg is not None and str(reg.department_basis).startswith("answers: region override")
+    if answered:                                   # the engineer's (or agent's) answer for this region outranks its label
+        dept, word = reg.department, f"answered region ({reg.department_basis.rsplit('(', 1)[-1].rstrip(')')})" if reg.department else None
     if dept is None and role == "operating_table":
         dept, word = "theatre", "operating table symbol"
     if dept is None and role == "infant_cot_or_incubator":
@@ -208,7 +211,7 @@ def _make(k, fl, role, reps, xy, xy_basis, reg, label, contain, programme, appro
         status = "proposed" if status == "confirmed_required" else status
         reasons.append("room label associated by line of sight, not by a closed room boundary")
     if dept is None:
-        if rkind in ("circulation", "non_clinical", "prohibited", "source_room", "shaft"):
+        if rkind in ("circulation", "non_clinical", "prohibited", "source_room", "shaft", "exterior"):
             status = "excluded"
             reasons.append(f"position stands in a {rkind} space ('{label or '-'}'): no clinical demand assumed; engineer may override")
         else:
@@ -220,6 +223,8 @@ def _make(k, fl, role, reps, xy, xy_basis, reg, label, contain, programme, appro
         reasons.append("department gas programme is the package default, not yet approved by the engineer")
     from . import rooms as _RM
     by = "rules"
+    if answered and dept:
+        by = "agent" if "(agent)" in reg.department_basis else "engineer"
     src = _RM.LABEL_SOURCE.get(_RM._norm(label)) if (label and word and str(word).startswith("decision for label")) else None
     if src:
         by = src[0]
