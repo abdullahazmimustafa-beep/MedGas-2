@@ -21,7 +21,7 @@ test('kind of an old run without meta.kind comes from its result', () => {
 
 test('no runs: the check is current and every station is idle', () => {
   const st = S.stationStates([]);
-  assert.deepStrictEqual(Object.values(st).map((x) => x.state), ['idle', 'idle', 'idle', 'idle']);
+  assert.deepStrictEqual(Object.values(st).map((x) => x.state), ['idle', 'idle', 'idle', 'idle', 'idle']);
   assert.strictEqual(S.currentStation([]), 'check');
 });
 
@@ -144,7 +144,7 @@ test('each step shows the time of the run it shows, and the edit step adds its e
     timed('R2', 'draw', '2026-12-07T08:20:00Z', 38, { status: 'done', outlets: { routed: 2, marked: 3 } }),
     timed('R1', 'check', '2026-12-07T08:18:00Z', 0.75, { status: 'checked', check: { ready: true, items: [] } })];
   const t = S.times(runs);
-  assert.deepStrictEqual(t.station, { check: 45, draw: 2280, repair: 3000, edit3: 330 });
+  assert.deepStrictEqual(t.station, { check: 45, questions: null, draw: 2280, repair: 3000, edit3: 330 });
   assert.strictEqual(t.total, 45 + 2280 + 3000 + 330);
 });
 test('a step not run has no time, and unknown is not zero', () => {

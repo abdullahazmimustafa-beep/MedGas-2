@@ -11,7 +11,8 @@ const crypto = require('crypto');
 const APP_VERSION = require('./package.json').version;
 const { currentDrawing } = require('./lib/drawing');
 const { runDetails, copyName } = require('./lib/results');
-const { nextStep } = require('./lib/chain');
+const { nextStep, afterQuestions } = require('./lib/chain');
+const AN = require('./lib/answers');
 const { buildHtml } = require('./lib/problemsPdf');
 const MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5'];
 const UNITS = ['mm', 'cm', 'm'];
@@ -255,19 +256,47 @@ function stageOf(outDir) {
 }
 const HELPER = { repair: 'medgas-repair', edit: 'medgas-recalc', recalc: 'medgas-recalc' };
 function runOut(projectId, runId) { if (!safeId(runId)) throw new Error('bad run id'); return path.join(projectDir(projectId), 'runs', runId, 'out'); }
-// kind: check (read the drawing and list what to fix; nothing is routed) | draw (stage 1) | repair (stage 2) | edit (stage 3: write the file the engineer edits) | recalc (stage 3).
+const runMeta = (projectId, runId) => (safeId(runId) ? readJson(path.join(projectDir(projectId), 'runs', runId, 'run.json'), null) : null);
+// Engines from 4.0 ask the engineer picture questions (reading before the draw, crossing after it).
+const QUESTION_STAGES = ['reading', 'crossing'];
+const asksQuestions = (b) => !!(b && b.dir && fs.existsSync(path.join(b.dir, 'medgas_architect', 'questions.py')));
+// The engineer's answers to the question cards, one file per project (medgas-answers/1.0, lib/answers.js).
+const answersFile = (projectId) => path.join(projectDir(projectId), 'answers.json');
+const readAnswers = (projectId) => readJson(answersFile(projectId), null) || AN.emptyAnswers();
+function writeAnswers(projectId, a) {
+  const f = answersFile(projectId), tmp = f + '.tmp';
+  writeJson(tmp, a);
+  fs.renameSync(tmp, f);
+}
+// kind: check (read the drawing and list what to fix; nothing is routed) | questions (the picture cards: stage "reading"
+// before the draw, "crossing" from a draw run) | draw (stage 1) | repair (stage 2) | edit (stage 3: write the file the
+// engineer edits) | recalc (stage 3).
 // The helper stages start from a finished run of the same project (fromRunId): nothing is saved or uploaded between stages.
-async function startJob({ projectId, kind, fromRunId, editRunId, editedPath, bundleName, bundleVersion, useAgent, chain, chainAgent }) {
+// A draw may replay the agent replies of an earlier questions run (decisionsFrom); afterCrossing marks the draw that
+// follows the crossing questions (the chain then goes on to complete connections or the edit file).
+async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPath, bundleName, bundleVersion, useAgent, chain, chainAgent, decisionsFrom, afterCrossing }) {
   if (job) return { ok: false, error: 'busy' };
   kind = kind || 'draw';
-  if (!['check', 'draw', 'repair', 'edit', 'recalc'].includes(kind)) return { ok: false, error: 'kind' };
+  if (!['check', 'questions', 'draw', 'repair', 'edit', 'recalc'].includes(kind)) return { ok: false, error: 'kind' };
+  if (kind === 'questions' && !QUESTION_STAGES.includes(stage)) return { ok: false, error: 'kind' };
   const p = getProject(projectId);
   if (!p) return { ok: false, error: 'project' };
   const bundles = await listBundles();
-  let b, helper = null, fromOut = null, edited = null, fromMeta = null;
-  if (kind === 'draw' || kind === 'check') {                  // check: the engine's reading stage only, never with the agent
+  let b, helper = null, fromOut = null, edited = null, fromMeta = null, decisionsOut = null;
+  if (kind === 'questions' && stage === 'crossing') {         // from a finished draw run of this project, with its engine
+    if (!safeId(fromRunId)) return { ok: false, error: 'run' };
+    fromMeta = runMeta(projectId, fromRunId);
+    fromOut = runOut(projectId, fromRunId);
+    if (!fromMeta || fromMeta.kind !== 'draw' || !fs.existsSync(path.join(fromOut, 'network.json')) || !fs.existsSync(path.join(fromOut, 'state.pkl'))) return { ok: false, error: 'run' };
+    b = fromMeta.bundle && findBundle(bundles, fromMeta.bundle.name, fromMeta.bundle.version);
+  } else if (kind === 'draw' || kind === 'check' || kind === 'questions') {   // check: the engine's reading stage only, never with the agent
     b = findBundle(bundles, bundleName, bundleVersion);
     if (kind === 'check') useAgent = false;
+    if (kind === 'draw' && decisionsFrom) {                   // the questions run whose agent replies this draw replays
+      const dm = runMeta(projectId, decisionsFrom);
+      if (!dm || dm.kind !== 'questions') return { ok: false, error: 'run' };
+      decisionsOut = runOut(projectId, decisionsFrom);
+    }
   } else {
     if (kind === 'recalc' && editRunId) {                      // the edit file written by an earlier 'edit' job of this project
       if (!safeId(editRunId)) return { ok: false, error: 'run' };
@@ -289,24 +318,37 @@ async function startJob({ projectId, kind, fromRunId, editRunId, editedPath, bun
     else useAgent = false;
   }
   if (!b) return { ok: false, error: 'bundle' };
+  if (kind === 'questions' && !asksQuestions(b)) return { ok: false, error: 'bundle' };
   const s = getSettings();
   const key = useAgent ? loadKey() : null;
   if (useAgent && !key) return { ok: false, error: 'no-key' };
-  const runId = 'R' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  // run ids sort by start; a step the chain starts within the same second as the one before gets a suffix
+  const stamp = 'R' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  let runId = stamp;
+  for (let i = 2; fs.existsSync(path.join(projectDir(projectId), 'runs', runId)); i++) runId = stamp + '-' + i;
   const runDir = path.join(projectDir(projectId), 'runs', runId);
   const outDir = path.join(runDir, 'out');
   fs.mkdirSync(outDir, { recursive: true });
   // A new check or draw reads the engineer's file again if he changed it; a helper stage reads the copy its run was made from.
-  const src = (kind === 'draw' || kind === 'check') ? currentDrawing(p, path.join(projectDir(projectId), 'input'), runId)
+  const reads = kind === 'draw' || kind === 'check' || (kind === 'questions' && stage === 'reading');
+  const src = reads ? currentDrawing(p, path.join(projectDir(projectId), 'input'), runId)
     : { drawing: (fromMeta && fromMeta.drawing) || firstCopy(projectId, p), refreshed: false };
   if (src.refreshed) { const pj = readJson(path.join(projectDir(projectId), 'project.json'), null); if (pj) { pj.drawing = src.drawing; writeJson(path.join(projectDir(projectId), 'project.json'), pj); } }
   const meta = { id: runId, kind, from: fromRunId || null, drawing: src.drawing, drawing_refreshed: src.refreshed, started: new Date().toISOString(), bundle: { name: b.name, version: b.version },
     helper: helper ? { name: helper.name, version: helper.version } : null, agent: !!useAgent,
-    model: useAgent ? (kind === 'repair' ? REPAIR_MODEL : s.model) : null, app: APP_VERSION, chain: !!chain, chain_agent: chainAgent === undefined ? hasKey() : !!chainAgent };   // stage 2 was tested with one model only
+    model: useAgent ? (kind === 'repair' ? REPAIR_MODEL : s.model) : null, app: APP_VERSION, chain: !!chain, chain_agent: chainAgent === undefined ? hasKey() : !!chainAgent,   // stage 2 was tested with one model only
+    stage: kind === 'questions' ? stage : null, decisions_from: decisionsOut ? decisionsFrom : null, after_crossing: kind === 'draw' && !!afterCrossing };
   writeJson(path.join(runDir, 'run.json'), meta);
+  // The answers as they are now, kept with the run (without the notes): the run reads this copy, so it records what it used.
+  let answersCopy = null;
+  if ((kind === 'draw' || kind === 'questions') && fs.existsSync(answersFile(projectId))) {
+    answersCopy = path.join(runDir, 'answers.json');
+    writeJson(answersCopy, AN.forEngine(readAnswers(projectId)));
+  }
   const spec = { kind, bundle_dir: b.dir, helper_dir: helper ? helper.dir : null, drawing: src.drawing, out: outDir, unit: p.unit, beds: p.beds,
     agent: useAgent ? 'anthropic' : 'none', from_out: fromOut, edited, edit_name: path.basename(src.drawing, path.extname(src.drawing)) + '-EDIT.dxf',
-    cache_dir: dir('projects', projectId, 'cache'), geom_dir: dir('projects', projectId, 'geom'), app_version: APP_VERSION, run_id: runId };
+    cache_dir: dir('projects', projectId, 'cache'), geom_dir: dir('projects', projectId, 'geom'), app_version: APP_VERSION, run_id: runId,
+    stage: meta.stage, from_run: kind === 'questions' ? fromOut : null, answers: answersCopy, decisions_from: decisionsOut };
   const specFile = path.join(runDir, 'spec.json');
   writeJson(specFile, spec);
   const log = fs.createWriteStream(path.join(runDir, 'engine.log'));
@@ -330,10 +372,12 @@ async function startJob({ projectId, kind, fromRunId, editRunId, editedPath, bun
     // the automatic run of a project: start the next step, or say why it stops (lib/chain.js)
     let chainStep = null, next = null;
     if (meta.chain) {
-      chainStep = nextStep(kind, result, { runId, from: meta.from, hasKey: hasKey(), cancelled });
+      const fromResult = kind === 'questions' && meta.from ? readJson(path.join(runOut(projectId, meta.from), 'job-result.json'), null) : null;
+      chainStep = nextStep(kind, result, { runId, from: meta.from, hasKey: hasKey(), cancelled, asks: asksQuestions(b), stage: meta.stage, afterCrossing: meta.after_crossing, fromResult });
       if (chainStep.kind) {
-        const r = await startJob({ projectId, kind: chainStep.kind, fromRunId: chainStep.fromRunId, bundleName: meta.bundle && meta.bundle.name,
-          bundleVersion: meta.bundle && meta.bundle.version, useAgent: chainStep.kind === 'draw' ? (meta.chain_agent && hasKey()) : undefined, chain: true, chainAgent: meta.chain_agent });
+        const r = await startJob({ projectId, kind: chainStep.kind, stage: chainStep.stage, fromRunId: chainStep.fromRunId, bundleName: meta.bundle && meta.bundle.name,
+          bundleVersion: meta.bundle && meta.bundle.version, useAgent: chainStep.kind === 'draw' || chainStep.kind === 'questions' ? (meta.chain_agent && hasKey()) : undefined,
+          chain: true, chainAgent: meta.chain_agent, decisionsFrom: chainStep.decisionsFrom, afterCrossing: chainStep.afterCrossing });
         if (r.ok) next = { runId: r.runId, kind: chainStep.kind };
         else chainStep = { stop: 'start_failed', error: r.error };
       }
@@ -380,6 +424,22 @@ async function previewFor(projectId, runId, out, meta, it) {
   const specFile = path.join(dir('projects', projectId, 'previews'), '_spec-' + crypto.randomBytes(6).toString('hex') + '.json');
   writeJson(specFile, spec);
   try { return await runPython('preview.py', [specFile]); } finally { try { fs.unlinkSync(specFile); } catch (e) { /* already gone */ } }
+}
+
+// ---------- questions ----------
+// The cards of one questions run and, for each card, what the project's answers file says about it. "continued": a draw
+// already started from this run (Continue was pressed).
+function questionsOf(projectId, runId) {
+  const meta = runMeta(projectId, runId);
+  if (!meta || meta.kind !== 'questions') return { ok: false, error: 'run' };
+  const doc = readJson(path.join(runOut(projectId, runId), 'questions.json'), null);
+  if (!doc || !Array.isArray(doc.cards)) return { ok: false, error: 'run' };
+  const answers = readAnswers(projectId);
+  const choices = {};
+  for (const c of doc.cards) choices[c.id] = AN.choiceOf(answers, c);
+  const runsDir = path.join(projectDir(projectId), 'runs');
+  const continued = fs.readdirSync(runsDir).some((rid) => rid > runId && (readJson(path.join(runsDir, rid, 'run.json'), {}) || {}).decisions_from === runId);
+  return { ok: true, stage: meta.stage, questions: doc, choices, continued, started: meta.started, bundle: meta.bundle || null };
 }
 
 // ---------- IPC ----------
@@ -429,6 +489,45 @@ function handlers() {
   // what a finished run computed (coverage of the units, calculation tables), read from its own output folder
   ipcMain.handle('run:details', async (e, projectId, runId) => {
     try { return { ok: true, details: runDetails(runOut(projectId, runId)) }; } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  // the questions page: the cards of one questions run, with what the project's answers file says about each
+  ipcMain.handle('questions:get', async (e, projectId, runId) => {
+    try { return questionsOf(projectId, runId); } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  // one card's picture (questions/<card id>.png of that run), as a data URL: the page never reads a path itself
+  ipcMain.handle('questions:image', async (e, projectId, runId, cardId) => {
+    try {
+      if (!/^[0-9a-f]{8,64}$/.test(String(cardId || ''))) return { ok: false };
+      const dirQ = path.join(runOut(projectId, runId), 'questions');
+      const f = path.join(dirQ, cardId + '.png');
+      if (!inside(dirQ, f) || !fs.existsSync(f) || fs.statSync(f).size > 30 * 1048576) return { ok: false };
+      return { ok: true, src: 'data:image/png;base64,' + fs.readFileSync(f).toString('base64') };
+    } catch (err) { return { ok: false }; }
+  });
+  // one choice on one card, written at once into the project's answers file
+  ipcMain.handle('answers:save', async (e, projectId, runId, cardId, choice) => {
+    try {
+      const q = questionsOf(projectId, runId);
+      if (!q.ok) return q;
+      const card = q.questions.cards.find((c) => c.id === cardId);
+      if (!card) return { ok: false, error: 'card' };
+      const a = AN.mergeAnswers(readAnswers(projectId), card, choice);
+      const bad = AN.validateShape(a);
+      if (bad.length) return { ok: false, error: bad[0] };
+      writeAnswers(projectId, a);
+      return { ok: true, choice: AN.choiceOf(a, card) };
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  // Continue: the draw that follows the questions, with the answers and the agent replies so far (lib/chain.js)
+  ipcMain.handle('questions:continue', async (e, projectId, runId) => {
+    try {
+      const meta = runMeta(projectId, runId);
+      if (!meta || meta.kind !== 'questions') return { ok: false, error: 'run' };
+      const step = afterQuestions(meta.stage, { runId });
+      if (!step.kind) return { ok: false, error: 'kind' };
+      return await startJob({ projectId, kind: step.kind, bundleName: meta.bundle && meta.bundle.name, bundleVersion: meta.bundle && meta.bundle.version,
+        useAgent: !!meta.chain_agent && hasKey(), chain: true, chainAgent: meta.chain_agent, decisionsFrom: step.decisionsFrom, afterCrossing: step.afterCrossing });
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
   });
   ipcMain.handle('app:info', async () => ({ version: APP_VERSION, models: MODELS, units: UNITS, platform: process.platform,
     memoryGb: Math.round(os.totalmem() / 1073741824), busy: !!job, job: job ? { projectId: job.projectId, runId: job.runId, kind: job.kind } : null }));

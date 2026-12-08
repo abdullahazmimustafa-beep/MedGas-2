@@ -8,13 +8,16 @@
   const tr = (s, a) => (root.tr ? root.tr(s, a) : (a ? String(s).replace(/\{(\d+)\}/g, (m, i) => (a[i] === undefined || a[i] === null ? '' : String(a[i]))) : String(s)));
   const STATIONS = [
     { key: 'check', name: tr('فحص الرسمة') },
+    { key: 'questions', name: tr('الأسئلة'), optional: true },     // both rounds: reading (before the draw) and crossing (after it)
     { key: 'draw', name: tr('الرسم والحساب') },
     { key: 'repair', name: tr('إكمال الوصل'), optional: true },
     { key: 'edit3', name: tr('التعديل وإعادة الحساب') },
   ];
-  const KINDS = ['check', 'draw', 'repair', 'edit', 'recalc'];
-  const RUN_NAME = { check: tr('فحص الرسمة'), draw: tr('الرسم والحساب'), repair: tr('إكمال الوصل'), edit: tr('ملف التعديل'), recalc: tr('إعادة الحساب'), unknown: tr('تشغيل') };
+  const KINDS = ['check', 'questions', 'draw', 'repair', 'edit', 'recalc'];
+  const RUN_NAME = { check: tr('فحص الرسمة'), questions: tr('الأسئلة'), draw: tr('الرسم والحساب'), repair: tr('إكمال الوصل'), edit: tr('ملف التعديل'), recalc: tr('إعادة الحساب'), unknown: tr('تشغيل') };
   const UNKNOWN = tr('؟');
+  // Arabic counted nouns (i18n.js trn) when the page has it; else the plain form for 11+ with the number filled in.
+  const trn0 = (n, forms) => (root.trn ? root.trn(n, forms) : tr(forms[3], [n]));
   const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
   const show = (v) => (num(v) === null ? UNKNOWN : String(num(v)));
   const gas = (g) => (g === 'SA7' ? 'MA7' : g);
@@ -51,6 +54,7 @@
     // the newest finished run decides: if it failed, its stage is where the engineer is
     const latest = (runs || []).find((r) => r.result || (r.meta && r.meta.finished));
     if (latest && failed(latest) && st[stationOf(kindOf(latest))]) return stationOf(kindOf(latest));
+    if (latest && kindOf(latest) === 'questions' && latest.result.status === 'questions' && num(latest.result.cards) > 0) return 'questions';
     if (st.edit3.run) return 'edit3';
     if (st.repair.state === 'done') return 'edit3';
     if (st.draw.state === 'done') return hasKey && (missing(st.draw.run) || 0) > 0 ? 'repair' : 'edit3';
@@ -126,6 +130,10 @@
       const fix = items.filter((i) => i.level === 'fix').length;
       if (r.check && r.check.stopped) return { text: tr('لا تُرسم كما هي'), level: 'bad' };
       return fix ? { text: tr('{0} للتصحيح', [fix]), level: 'bad' } : { text: items.length ? tr('جاهزة · {0} للتأكيد', [items.length]) : tr('جاهزة'), level: 'ok' };
+    }
+    if (k === 'questions') {
+      const n = num(r.cards);
+      return n ? { text: trn0(n, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا']), level: 'warn' } : { text: tr('لا أسئلة'), level: 'ok' };
     }
     if (k === 'edit') { const t = num(r.edit && r.edit.todo); return { text: t ? tr('{0} مخرج بلا أنبوب', [t]) : tr('ملف التعديل جاهز'), level: t ? 'warn' : 'ok' }; }
     if (k === 'recalc') {
@@ -211,7 +219,7 @@
     if (r.status === 'stopped' || r.status === 'error') {
       s.stopped = { reason: r.status, message: r.message || '' };
       s.next = { text: r.status === 'error' ? tr('أرسل تقرير المشكلة للمطوّر، ثم أعد التشغيل.') : tr('صحّح الرسمة كما في السبب، ثم أعد التشغيل.'),
-        primary: { label: k === 'check' ? tr('أعد الفحص') : tr('أعد التشغيل'), action: k === 'unknown' ? 'draw' : k } };
+        primary: { label: k === 'check' || k === 'questions' ? tr('أعد الفحص') : tr('أعد التشغيل'), action: k === 'unknown' ? 'draw' : k === 'questions' ? 'check' : k } };
       return s;
     }
     if (k === 'check') {
@@ -232,6 +240,20 @@
       s.next = ready
         ? { text: tr('الرسمة جاهزة. الخطوة التالية: الرسم والحساب.'), primary: { label: tr('ارسم'), action: 'draw' }, secondary: { label: tr('أعد الفحص'), action: 'check' } }
         : { text: tr('صحّح ما في القائمة الحمراء في ملفك الأصلي واحفظه، ثم أعد الفحص.'), hint: tr('التطبيق يقرأ ملفك من جديد إن تغيّر.'), primary: { label: tr('أعد الفحص'), action: 'check' }, secondary: { label: anyway, action: 'draw' } };
+      return s;
+    }
+    if (k === 'questions') {
+      const sm = r.summary || {};
+      const n = num(r.cards);
+      const crossing = (r.stage || (run.meta && run.meta.stage)) === 'crossing';
+      s.title = crossing ? tr('أسئلة المرور بعد الرسم الأول') : tr('أسئلة قراءة الرسمة');
+      s.figures = [
+        { value: show(n), of: null, label: tr('سؤال'), level: n ? 'warn' : 'ok' },
+        { value: show(sm.without_suggestion), of: null, label: tr('بلا اقتراح من الوكيل'), level: '' },
+      ];
+      s.next = n
+        ? { text: tr('أجب عن الأسئلة، ثم اضغط «تابع» في صفحة الأسئلة.'), hint: tr('ما لا تجيب عنه يبقى على افتراضه.'), primary: { label: tr('افتح الأسئلة'), action: 'questions' } }
+        : { text: tr('لا شيء يُسأل عنه: كل ما في الرسمة حُسم منها.') };
       return s;
     }
     if (k === 'edit') {

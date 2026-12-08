@@ -72,9 +72,9 @@
     void b;
   }
 
-  const ctxReady = () => { const c = { h, api, state, view, go, toast, errText, ERR, launch, fmtDate, fmtTime, defaultBundle, architect }; window.MGDetails.init(c); window.MGViewer.init(c); window.MGProblems.init(c); window.MGProject.init(c); };
+  const ctxReady = () => { const c = { h, api, state, view, go, toast, errText, ERR, launch, fmtDate, fmtTime, defaultBundle, architect }; window.MGDetails.init(c); window.MGViewer.init(c); window.MGProblems.init(c); window.MGProject.init(c); window.MGQuestions.init(c); };
   // ---------- navigation ----------
-  const routes = { start: viewStart, rules: viewRules, new: viewNew, projects: (x) => window.MGProject.viewProjects(x), project: (x) => window.MGProject.viewProject(x), run: (x) => window.MGProject.viewRun(x), settings: viewSettings };
+  const routes = { start: viewStart, rules: viewRules, new: viewNew, projects: (x) => window.MGProject.viewProjects(x), project: (x) => window.MGProject.viewProject(x), run: (x) => window.MGProject.viewRun(x), questions: (x) => window.MGQuestions.view(x), settings: viewSettings };
   const trail = [];                                 // pages visited, for the back button
   let here = null;
   async function go(name, arg, back) {
@@ -171,7 +171,7 @@
   api.onDone((d) => {
     state.running = null;
     const st = d.result && d.result.status;
-    const msg = { done: tr('اكتمل التشغيل.'), checked: tr('اكتمل الفحص.'), 'edit-ready': tr('ملف التعديل جاهز.'), nothing: tr('لم تثبت أي وصلة: التشغيل السابق باقٍ كما هو.'), problems: tr('في الرسم مشاكل تمنع الحساب. القائمة في بطاقة التشغيل.') };
+    const msg = { done: tr('اكتمل التشغيل.'), checked: tr('اكتمل الفحص.'), questions: tr('الأسئلة جاهزة.'), none: tr('لا أسئلة.'), 'edit-ready': tr('ملف التعديل جاهز.'), nothing: tr('لم تثبت أي وصلة: التشغيل السابق باقٍ كما هو.'), problems: tr('في الرسم مشاكل تمنع الحساب. القائمة في بطاقة التشغيل.') };
     const base = d.cancelled ? tr('أُوقف التشغيل.') : (msg[st] || tr('انتهى التشغيل بدون نتيجة كاملة.'));
     if (d.next) {                                   // the automatic run goes on by itself
       toast(base + ' ' + tr('يبدأ الآن: {0}', [window.MGStages.RUN_NAME[d.next.kind] || '']));
@@ -179,7 +179,9 @@
     }
     const stop = d.chain && d.chain.stop;
     const CHAIN = { handover: tr('اكتملت الخطوات الآلية الثلاث. دورك الآن: التعديل اليدوي.'), check_fix: tr('وجد الفحص ما يجب تصحيحه، فتوقف التسلسل الآلي. صحّح ثم أعد الفحص، أو ارسم مع الاستبعاد.'),
-      failed: tr('توقف التسلسل الآلي: لم تكتمل هذه الخطوة.'), start_failed: tr('توقف التسلسل الآلي: تعذّر بدء الخطوة التالية.') };
+      failed: tr('توقف التسلسل الآلي: لم تكتمل هذه الخطوة.'), start_failed: tr('توقف التسلسل الآلي: تعذّر بدء الخطوة التالية.'),
+      questions: tr('توقف التسلسل الآلي عند أسئلة لا يجيب عنها إلا أنت. أجب ثم اضغط «تابع».') };
+    if (stop === 'questions' && d.chain.runId) { toast(CHAIN.questions); return go('questions', { projectId: d.projectId, runId: d.chain.runId }); }
     toast(stop && CHAIN[stop] ? CHAIN[stop] : base, d.cancelled ? false : (stop ? stop !== 'handover' : !['done', 'edit-ready', 'checked'].includes(st)));
     go('project', d.projectId);
   });

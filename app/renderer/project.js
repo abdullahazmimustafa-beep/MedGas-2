@@ -210,6 +210,7 @@
       case 'recalc': return C.launch({ projectId: p.id, kind: 'recalc', editRunId: run.id });
       case 'recalc-other': return C.api.pickDxf().then((f) => (f ? C.launch({ projectId: p.id, kind: 'recalc', editRunId: run.id, editedPath: f }) : null));
       case 'recalc-again': return C.launch({ projectId: p.id, kind: 'recalc', fromRunId: meta.from, editedPath: (r.recalc || {}).edited });
+      case 'questions': return C.go('questions', { projectId: p.id, runId: run.id });
       case 'open-edit': return (r.recalc && r.recalc.edited) ? C.api.openFile(r.recalc.edited) : null;
       default: return null;
     }
@@ -427,6 +428,7 @@
   const STEPS = [['read', tr('قراءة الرسمة')], ['plan', tr('التخطيط')], ['route', tr('رسم المسارات')], ['export', tr('الحساب والتصدير')], ['verify', tr('التدقيق')]];
   const RUN_HINT = {
     check: tr('يقرأ الرسمة فقط ويعدّ ما يجب تصحيحه. من ثوانٍ إلى دقيقتين.'),
+    questions: tr('يقرأ ما لم يُحسم من الرسمة ويجهّز صور الأسئلة. من ثوانٍ إلى دقائق.'),
     draw: tr('نحو 5 دقائق لكل مئة مخرج، ونحو ساعة لألف مخرج. يمكنك ترك التطبيق مفتوحًا والعودة لاحقًا.'),
     repair: tr('يبحث عن وصلات مثبتة للمخارج غير الموصولة ثم يعيد الحساب والتدقيق. قد يستغرق أكثر من ساعة في مستشفى كبير.'),
     edit: tr('يكتب ملف DXF فيه المسارات خطًّا واحدًا على الطبقة MG-ROUTE. دقائق قليلة.'),
