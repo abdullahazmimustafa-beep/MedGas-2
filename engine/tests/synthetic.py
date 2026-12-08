@@ -81,8 +81,12 @@ def make_floor(path, spec=None, doc=None):
             else:
                 dept = depts[side % len(depts)]
                 label = f"{labels[dept]} {i + 1}"
+            # "room_labels": {"side,i": text or None} replaces a room's name (None: the room is drawn unnamed); the
+            # beds stay as planned, so the truth keeps the intended department
+            label = spec.get("room_labels", {}).get(f"{side},{i}", label)
             cx, cy = x0 + room_w / 2, (ya + yb) / 2
-            ents.append(("text", label, T(cx - 1.0, cy + 1.5 if side == 0 else cy - 1.5), 0.25))
+            if label is not None:
+                ents.append(("text", label, T(cx - 1.0, cy + 1.5 if side == 0 else cy - 1.5), 0.25))
             truth["rooms"].append({"label": label, "dept": dept, "poly": poly})
             if dept is None:
                 continue

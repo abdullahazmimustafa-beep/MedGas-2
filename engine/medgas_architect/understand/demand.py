@@ -16,7 +16,8 @@ Statuses (never silently dropped):
                       from a verified room region + approved gas programme for that department
   proposed            any one of: role from geometry only, room by line of sight, department or programme
                       not approved
-  ambiguous           role confirmed but department unknown, or two departments in sight
+  ambiguous           role confirmed but department unknown, or two departments in sight, or the room's name is
+                      in no vocabulary and undecided (B1: "room name not recognised")
   excluded            role confirmed, but placed in a non-clinical/circulation/prohibited region
                       (e.g. a parked stretcher); kept with its reason
   unresolved          role unknown / visual-only detection without vector support
@@ -210,7 +211,16 @@ def _make(k, fl, role, reps, xy, xy_basis, reg, label, contain, programme, appro
     if contain == "line_of_sight":
         status = "proposed" if status == "confirmed_required" else status
         reasons.append("room label associated by line of sight, not by a closed room boundary")
-    if dept is None:
+    from . import rooms as _RM
+    unread = (not answered and rkind == "non_clinical"
+              and next((n for n in reg.notes if str(n).startswith(_RM.NAME_NOT_RECOGNISED)), None))
+    if dept is None and unread:
+        # B1: a room name no vocabulary reads is not evidence of a non-clinical room: the position stays open and
+        # the engineer is asked about the label (spec 6.1 item 2)
+        status = "ambiguous" if role_status == "confirmed" else "unresolved"
+        reasons.append(f"room name not recognised ('{label or '-'}'): no vocabulary reads it and neither the engineer "
+                       "nor the agent decided it; the engineer is asked what the room is")
+    elif dept is None:
         if rkind in ("circulation", "non_clinical", "prohibited", "source_room", "shaft") or (answered and rkind == "exterior"):
             status = "excluded"
             reasons.append(f"position stands in a {rkind} space ('{label or '-'}'): no clinical demand assumed; engineer may override")
@@ -221,7 +231,6 @@ def _make(k, fl, role, reps, xy, xy_basis, reg, label, contain, programme, appro
         if status == "confirmed_required":
             status = "proposed"
         reasons.append("department gas programme is the package default, not yet approved by the engineer")
-    from . import rooms as _RM
     by = "rules"
     if answered and dept:
         by = "agent" if "(agent)" in reg.department_basis else "engineer"

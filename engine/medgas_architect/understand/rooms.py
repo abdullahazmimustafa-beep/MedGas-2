@@ -14,8 +14,12 @@ Layers of evidence, strongest first (section 7.4 of the mission):
 4. Otherwise the point is ``unresolved`` and goes to the agent / engineer.
 
 Region kinds: ``circulation`` when a label says so, or when the region is long and narrow (corridor shape
-test on the medial width); ``prohibited`` when a label matches the prohibited vocabulary; ``shaft`` / ``source``
+test on the medial width and the long side of the minimum-area rectangle, both independent of the drawing's
+rotation); ``prohibited`` when a label matches the prohibited vocabulary; ``shaft`` / ``source``
 from their vocabularies; ``clinical`` when a label gives a department; ``non_clinical``; ``unlabelled``.
+B1: a ``non_clinical`` region whose names no vocabulary reads and nobody decided carries the note
+``room name not recognised`` (its patient positions stay open); a region that is circulation by shape alone and holds
+a drawn patient position is turned ``unlabelled`` by ``keep_bedded_rooms_open``.
 """
 from __future__ import annotations
 
@@ -440,8 +444,12 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
         widths = edt_free[sl][mask]
         half = float(np.percentile(widths, 90)) * cell_m if widths.size else 0
         width = 2 * half
-        span = max(rb[2] - rb[0], rb[3] - rb[1]) * f
-        elongated = span >= 8 and 0 < width <= 4.5 and area >= 20 and area / max(span * width, 1e-6) < 4
+        elongated = False
+        if 0 < width <= 4.5 and area >= 20:
+            # B1: the span is the long side of the region's minimum-area rectangle, not of its axis-aligned box: a room
+            # drawn at an angle has a longer box than its true length, and was read as a corridor
+            span = oriented_extents(rr, cc)[0] * cell_m
+            elongated = span >= 8 and area / max(span * width, 1e-6) < 4
         notes = []
         dept, word = (None, None)
         for t in texts:
@@ -493,10 +501,15 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
                 notes.append(f"{SHAFT_OVERRULED} {', '.join(repr(x) for x in tags)} in a region of {area:.0f} m2 "
                              f"(shaft_max_area_m2 = {shaft_max:g}) that is {kind} by its {why}: kept as {kind}; "
                              "listed for the engineer (plan item P-SHAFTLABEL)")
+        unread = unrecognised_names(ctexts, cfg) if kind == "non_clinical" else None
+        if unread:
+            notes.append(f"{NAME_NOT_RECOGNISED} " + ", ".join(repr(x) for x in unread)
+                         + " is in no room vocabulary and was not decided by the engineer or the agent: kept as a room; "
+                         "its patient positions stay open for the engineer")
         if len({department_of_text(t.text, cfg)[0] for t in texts} - {None}) > 1:
             notes.append("region carries labels of more than one department: openings may have been closed too little")
         if kind == "circulation" and not (texts and circ.search(joined)):
-            notes.append("circulation inferred from shape: " + ("long and narrow" if elongated else "large unlabelled open area"))
+            notes.append(f"{CIRC_BY_SHAPE} " + ("long and narrow" if elongated else "large unlabelled open area"))
         if kind not in ("outside", "exterior") and not dept and named and resv.search(joined):
             notes.append("restricted space by label (needs engineer permission for pipes)")
         regions[f"R{i}"] = Region(f"R{i}", floor.id, kind, [(t.id, t.text.replace("\n", " ")) for t in texts], dept,
@@ -508,6 +521,92 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
 
 
 SHAFT_OVERRULED = "shaft label overruled:"     # engine 4.0: note prefix read by shaft_label_items
+CIRC_BY_SHAPE = "circulation inferred from shape:"          # B1: note prefix read by keep_bedded_rooms_open
+NAME_NOT_RECOGNISED = "room name not recognised:"           # B1: note prefix read by the demand registry
+BEDDED_NOT_CIRCULATION = "holds a patient position:"        # B1: note of a region demoted from shape circulation
+
+
+def oriented_extents(rr, cc):
+    """B1: (length, breadth) in cells of the minimum-area rectangle around the cells at rows ``rr``, columns ``cc``
+    (each cell a unit square). Independent of how the drawing is turned, unlike the axis-aligned bounding box.
+    Rotating calipers over the edges of the convex hull of the cell corners; the first edge of least area wins (the
+    hull's vertex order is fixed by its input, so the result is deterministic)."""
+    import numpy as np
+    rr = np.asarray(rr, float); cc = np.asarray(cc, float)
+    if rr.size == 0:
+        return 0.0, 0.0
+    pts = np.unique(np.concatenate([np.stack([cc + dx, rr + dy], 1) for dx in (0, 1) for dy in (0, 1)]), axis=0)
+    try:
+        from scipy.spatial import ConvexHull
+        hull = pts[ConvexHull(pts).vertices]
+    except Exception:                                   # all corners on one line (cannot happen for cell corners)
+        hull = pts
+    best = None
+    for i in range(len(hull)):
+        e = hull[(i + 1) % len(hull)] - hull[i]
+        n = float(np.hypot(*e))
+        if n < 1e-12:
+            continue
+        u = e / n
+        a = hull @ u
+        b = hull @ np.array([-u[1], u[0]])
+        w, h = float(a.max() - a.min()), float(b.max() - b.min())
+        if best is None or w * h < best[0] - 1e-9:
+            best = (w * h, max(w, h), min(w, h))
+    return (best[1], best[2]) if best else (0.0, 0.0)
+
+
+def restore_shape_circulation(spaces):
+    """B1: undo ``keep_bedded_rooms_open`` (kind, width and notes as read before). Used in equipment mode, where the
+    engineer's marks, not the reading of patient positions, decide what is served: the demotion only keeps positions
+    open for the engineer's questions, and the routing of a marked drawing stays as it was. Returns the number of
+    regions restored."""
+    n = 0
+    for sp in spaces.values():
+        for reg in sp.regions.values():
+            before = getattr(reg, "before_b1", None)
+            if before is not None:
+                reg.kind, reg.corridor_width_m, reg.notes = before[0], before[1], list(before[2])
+                del reg.before_b1
+                n += 1
+    return n
+
+
+def unrecognised_names(texts, cfg=None):
+    """B1: the names among ``texts`` when none of the texts is read by a vocabulary or decided (engineer or agent):
+    a list of the texts that look like names, or None when the region's naming is understood or carries no name
+    (codes, numbers and areas only)."""
+    cfg = cfg or conventions()
+    names = []
+    for t in texts:
+        txt = t.text.replace("\n", " ")
+        if _norm(txt) in LABEL_OVERRIDES or label_class(txt, cfg) != "unknown":
+            return None
+        if looks_like_name(txt):
+            names.append(txt.strip())
+    return sorted(set(names)) or None
+
+
+def keep_bedded_rooms_open(spaces, demands, patient_roles):
+    """B1: a region read as circulation from its shape alone (no circulation text, not answered) that holds a drawn
+    patient position is not a corridor: it becomes ``unlabelled`` (its positions stay open and the engineer is
+    asked about the room). Returns the number of regions changed; the caller rebuilds the registry when > 0."""
+    n = 0
+    for x in demands:
+        if x.position_type not in patient_roles or not x.representations or not x.region:
+            continue
+        sp = spaces.get(x.floor)
+        reg = sp.regions.get(x.region) if sp is not None else None
+        if reg is None or reg.kind != "circulation" or not any(str(t).startswith(CIRC_BY_SHAPE) for t in reg.notes):
+            continue
+        reg.before_b1 = (reg.kind, reg.corridor_width_m, list(reg.notes))      # for restore_shape_circulation
+        reg.kind = "unlabelled"
+        reg.corridor_width_m = None
+        reg.notes = [t for t in reg.notes if not str(t).startswith(CIRC_BY_SHAPE)]
+        reg.notes.append(f"{BEDDED_NOT_CIRCULATION} {x.position_type} {x.id} stands in it, so its corridor-like shape "
+                         "does not make it circulation: kept unlabelled for the engineer")
+        n += 1
+    return n
 
 
 def shaft_label_items(spaces):
@@ -544,13 +643,22 @@ def _far(ts, f, d_m=4.0):
 
 
 def line_of_sight(space: FloorSpace, a, b):
-    """True when the straight raster line from a to b crosses no barrier cell (end cells excluded)."""
+    """True when the straight raster line from a to b crosses no barrier cell (end cells excluded). B1: the walk
+    moves one cell at a time, sometimes diagonally; a diagonal step between two barrier cells (the corner pair
+    of a wall drawn at an angle, rasterised as a staircase) is a crossing too. Before, the walk slipped through such
+    corners, so a label across an oblique wall was seen on a turned drawing and not on the upright one."""
     (r0, c0), (r1, c1) = space.cell_of(*a), space.cell_of(*b)
     n = max(abs(r1 - r0), abs(c1 - c0), 1)
-    for i in range(1, n):
+    ny, nx = space.shape
+    bar = lambda r, c: 0 <= r < ny and 0 <= c < nx and bool(space.barrier[r, c])
+    pr, pc = r0, c0
+    for i in range(1, n + 1):
         r = round(r0 + (r1 - r0) * i / n); c = round(c0 + (c1 - c0) * i / n)
-        if 0 <= r < space.shape[0] and 0 <= c < space.shape[1] and space.barrier[r, c]:
+        if i < n and bar(r, c):
             return False
+        if r != pr and c != pc and bar(pr, c) and bar(r, pc):
+            return False
+        pr, pc = r, c
     return True
 
 

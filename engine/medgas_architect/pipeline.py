@@ -90,6 +90,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     if equipment:
         # v3.0: the engineer marked source, risers, AVSUs, terminal units and AVSU groups; nothing is guessed
         import pickle
+        from .understand import rooms as _RM
+        _RM.restore_shape_circulation(state["spaces"])      # B1: the marks decide; room kinds route as before
         from .equipment import vocab as EV
         from .plan.from_equipment import plan_from_equipment
         from .understand import demand as DM

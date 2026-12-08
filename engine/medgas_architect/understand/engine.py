@@ -142,6 +142,8 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
     programme = project.get("programme", {}).get("by_department") or DM.default_programme()
     approved = bool(project.get("programme", {}).get("approved"))
     demands = DM.build_registry(d, f, plan_floors, spaces, classes, programme, approved_programme=approved)
+    if RM.keep_bedded_rooms_open(spaces, demands, CL.PATIENT_ROLES):   # B1: a bedded room is not a corridor by shape alone
+        demands = DM.build_registry(d, f, plan_floors, spaces, classes, programme, approved_programme=approved)
     pictures = _picture_task(ex, {"drawing": d, "f": f, "floors": plan_floors, "spaces": spaces, "classes": classes},
                              demands, out, project)
     if pictures["applied"]:                                # exactly one extra demand pass, with the answers in
