@@ -1,0 +1,6 @@
+{
+ "note": "Closed list of room kinds the agent may answer. Departments are the engine's own list.",
+ "kinds": ["ward", "treatment", "radiology", "critical", "recovery", "newborn", "nicu", "ldr", "emergency", "theatre",
+           "corridor", "prohibited", "non_clinical", "exterior", "unknown"],
+ "clinical": ["ward", "treatment", "radiology", "critical", "recovery", "newborn", "nicu", "ldr", "emergency", "theatre"]
+}
