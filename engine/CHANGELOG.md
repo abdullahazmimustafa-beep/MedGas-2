@@ -37,9 +37,12 @@
 - **Three general faults** (first seen on a large test drawing; fixed by general rules, tested on synthetic floors in
   `tests/test_v40_atrium_faults.py`):
   - *Shaft size* (`understand/rooms.py`, setting `shaft_max_area_m2` = 30 in `config/conventions.json` with its reason):
-    a label matching `shaft_vocabulary` makes a region a shaft only when the region is at most 30 m2. A larger region
-    keeps the kind it has without its shaft labels (a RISER tag in a corridor no longer closes the corridor) and the
-    label is written in the region's notes. The drawn-cross shaft rule is unchanged.
+    a label matching `shaft_vocabulary` makes a region a shaft when the region is at most 30 m2, or when nothing else
+    says what the region is. A larger region with other evidence of its kind (a circulation text, the long-and-narrow
+    corridor shape, or a department text) keeps that kind (a RISER tag in a corridor no longer closes the corridor); the
+    overruled label is written in the region's notes and listed for the engineer as plan item
+    `P-SHAFTLABEL-<floor>-<region>` (label, area, kept kind), in both planning modes. A large region labelled only as
+    a shaft (a lift bank) stays a shaft. The drawn-cross shaft rule is unchanged.
   - *Zero routed is not done* (`api.run_job`): a run that routes 0 of its planned outlets (at least one) ends with status
     `stopped`, the most frequent reasons in the message; outlets, files and the detail are still in the result.
   - *Upsizing past a maxed section* (`calc/calculate.py` `_size`): the section to enlarge is chosen among the sections

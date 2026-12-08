@@ -465,14 +465,19 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
             notes.append("rectangle drawn with both diagonals (shaft/void convention)")
         elif texts and not dept and (proh.search(joined) or _override_kind(texts) == "prohibited"):
             kind = "prohibited"
-        elif texts and shaft.search(joined) and area <= shaft_max:
-            kind = "shaft"
         else:
-            # engine 4.0: a region larger than a shaft keeps the kind it has without its shaft labels (a riser or duct
-            # tag standing in a corridor or a plant area must not close it); the label is noted below
-            ctexts = [t for t in texts if not shaft.search(t.text)] if texts and shaft.search(joined) else texts
+            # engine 4.0: a shaft label decides the kind of a small region. A region larger than a shaft keeps another
+            # kind only when it has other evidence of one (a circulation text, the long-and-narrow corridor shape, or a
+            # department text): a riser or duct tag in a corridor must not close it. With no other evidence the region
+            # stays a shaft whatever its size (a lift bank can be large). An overruled label is reported to the engineer.
+            labelled_shaft = bool(texts and shaft.search(joined))
+            ctexts = [t for t in texts if not shaft.search(t.text)] if labelled_shaft else texts
             cjoined = " | ".join(t.text.replace("\n", " ") for t in ctexts)
-            if (ctexts and (circ.search(cjoined) or _override_kind(ctexts) == "circulation")) or (not dept and not ctexts and (elongated or area >= 100)):
+            circ_text = bool(ctexts and (circ.search(cjoined) or _override_kind(ctexts) == "circulation"))
+            other_evidence = circ_text or elongated or bool(dept)
+            if labelled_shaft and (area <= shaft_max or not other_evidence):
+                kind = "shaft"
+            elif circ_text or (not dept and not ctexts and (elongated or area >= 100)):
                 kind = "circulation"
             elif ctexts and src.search(cjoined) and not dept:
                 kind = "source_room"
@@ -482,10 +487,12 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
                 kind = "non_clinical"
             else:
                 kind = "unlabelled"
-            if ctexts is not texts:
+            if labelled_shaft and kind != "shaft":
                 tags = sorted({t.text.replace("\n", " ") for t in texts if shaft.search(t.text)})
-                notes.append(f"shaft label {', '.join(repr(x) for x in tags)} in a region of {area:.0f} m2, larger than a shaft "
-                             f"(shaft_max_area_m2 = {shaft_max:g}): kept as {kind}; the engineer confirms")
+                why = "circulation text" if circ_text else ("corridor shape" if elongated else "department text")
+                notes.append(f"{SHAFT_OVERRULED} {', '.join(repr(x) for x in tags)} in a region of {area:.0f} m2 "
+                             f"(shaft_max_area_m2 = {shaft_max:g}) that is {kind} by its {why}: kept as {kind}; "
+                             "listed for the engineer (plan item P-SHAFTLABEL)")
         if len({department_of_text(t.text, cfg)[0] for t in texts} - {None}) > 1:
             notes.append("region carries labels of more than one department: openings may have been closed too little")
         if kind == "circulation" and not (texts and circ.search(joined)):
@@ -498,6 +505,25 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
     sp = FloorSpace(floor.id, origin, cell, (ny, nx), barrier, structure, grown, regions, inside, room_texts)
     sp.xmarks = xmarks
     return sp
+
+
+SHAFT_OVERRULED = "shaft label overruled:"     # engine 4.0: note prefix read by shaft_label_items
+
+
+def shaft_label_items(spaces):
+    """engine 4.0: one plan item per region whose shaft label was overruled (see classify): floor, region, label and
+    area, for the engineer to confirm that the region is not a shaft. Sorted by floor and region id."""
+    items = []
+    for fid in sorted(spaces):
+        regs = spaces[fid].regions
+        for rid in sorted(regs, key=lambda k: (len(k), k)):
+            r = regs[rid]
+            note = next((n for n in getattr(r, "notes", None) or [] if n.startswith(SHAFT_OVERRULED)), None)
+            if note:
+                items.append({"id": f"P-SHAFTLABEL-{fid}-{rid}", "decision": "region labelled as a shaft but larger than a shaft",
+                              "proposal": f"floor {fid}, region {rid}: " + note[len(SHAFT_OVERRULED):].strip()
+                                          + ". Pipes may pass through it; if it is a shaft, answer the region as prohibited (no pipes) and run again."})
+    return items
 
 
 def _override_kind(texts):

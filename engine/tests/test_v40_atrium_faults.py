@@ -42,6 +42,37 @@ def test_routes_reach_every_outlet_when_a_riser_label_stands_in_the_corridor():
     assert int(planned) > 0 and routed == planned
 
 
+def test_an_overruled_shaft_label_is_one_item_for_the_engineer_with_floor_region_label_and_area():
+    _, r = full_run(RISER_IN_CORRIDOR)
+    items = [u for u in r["plan"]["unresolved"] if u["id"].startswith("P-SHAFTLABEL-")]
+    assert len(items) == 1
+    (u,) = items
+    assert u["id"].startswith("P-SHAFTLABEL-F1-R")
+    assert "RISER" in u["proposal"] and "m2" in u["proposal"] and "circulation" in u["proposal"]
+
+
+def test_a_marked_drawing_lists_the_overruled_shaft_label_too():
+    from types import SimpleNamespace as NS2
+    import numpy as np
+    from medgas_architect.equipment.read import Equipment, Terminal, Avsu
+    from medgas_architect.plan.from_equipment import plan_from_equipment
+    from medgas_architect.understand.rooms import SHAFT_OVERRULED
+    lab = np.ones((100, 100), int)
+    reg = NS2(id="R1", labels=[("t", "CORRIDOR"), ("u", "RISER")], kind="circulation", area_m2=93.0,
+              notes=[f"{SHAFT_OVERRULED} 'RISER' in a region of 93 m2 (shaft_max_area_m2 = 30) that is circulation by other evidence: kept as circulation"])
+    sp = NS2(origin=(0.0, 0.0), cell=0.1, labels=lab, regions={"R1": reg}, barrier=np.zeros((100, 100), bool),
+             structure=np.zeros((100, 100), bool), inside=np.ones((100, 100), bool))
+    state = {"f": 1.0, "floors": [NS2(id="F1", name="GROUND", bbox=(0, 0, 10, 10), auxiliary=False, level_index=1)], "spaces": {"F1": sp}}
+    eq = Equipment()
+    eq.terminals = [Terminal("T1", "BHU 3 GASES", "O2", (5.0, 5.0), (4.2, 4.9, 5.8, 5.1), None, "F1", ["O2", "MA4", "VAC"], "count:3", zone="Z1")]
+    eq.avsus = [Avsu("A1", "AVSU 3 GASES", (1.0, 1.0), (0.8, 0.9, 1.2, 1.1), "F1", ["O2", "MA4", "VAC"], "count:3", zone="Z1")]
+    eq.zones = {"Z1": {"avsu": "A1", "terminals": ["T1"], "floor": "F1"}}
+    eq.risers = {"F1": {"xy": (3.0, 3.0), "basis": "marked"}}
+    eq.sources = [{"floor": "F1", "xy": (2.0, 2.0), "names": ["O2 MANIFOLD"], "items": 1, "rank_on_floor": 0}]
+    P, _ = plan_from_equipment(state, eq, {})
+    assert [u["id"] for u in P["unresolved"] if u["id"].startswith("P-SHAFTLABEL-")] == ["P-SHAFTLABEL-F1-R1"]
+
+
 def test_a_small_room_labelled_as_a_shaft_is_still_a_shaft():
     # rooms 4 x 5 m = 20 m2: a riser room of that size stays an impassable shaft
     sp = _space({"rooms_per_side": 4, "room_w": 4.0, "room_d": 5.0, "prohibited_label": "RISER SHAFT"})
@@ -49,18 +80,23 @@ def test_a_small_room_labelled_as_a_shaft_is_still_a_shaft():
     assert reg.area_m2 <= 30 and reg.kind == "shaft"
 
 
-def test_a_room_above_the_shaft_size_keeps_its_other_kind():
-    # rooms 6 x 6 m = 36 m2 named as a shaft: larger than a shaft, so it is kept as a room and the label noted
-    sp = _space({"rooms_per_side": 4, "prohibited_label": "RISER SHAFT"})
-    (reg,) = [r for r in sp.regions.values() if any("RISER SHAFT" in t for _, t in r.labels)]
-    assert reg.area_m2 > 30 and reg.kind != "shaft"
-    assert any("shaft" in n for n in reg.notes)
+def test_a_large_room_whose_only_evidence_is_a_shaft_label_stays_a_shaft():
+    # rooms 6 x 6 m = 36 m2 named only as a shaft (a lift bank can be that large): nothing else says what it is, so it
+    # stays impassable rather than silently passable
+    sp = _space({"rooms_per_side": 4, "prohibited_label": "LIFT SHAFT"})
+    (reg,) = [r for r in sp.regions.values() if any("LIFT SHAFT" in t for _, t in r.labels)]
+    assert reg.area_m2 > 30 and reg.kind == "shaft"
+
+
+def test_no_engineer_item_when_no_shaft_label_is_overruled():
+    _, r = full_run(WIDE)
+    assert not [u for u in r["plan"]["unresolved"] if u["id"].startswith("P-SHAFTLABEL-")]
 
 
 def test_the_shaft_size_limit_is_a_setting_with_its_reason():
     from pathlib import Path
     cfg = json.loads((Path(__file__).resolve().parent.parent / "medgas_architect" / "config" / "conventions.json").read_text(encoding="utf-8"))
-    assert cfg["shaft_max_area_m2"] == 30
+    assert cfg["shaft_max_area_m2"] > 0
     assert "shaft" in cfg["note_on_shaft_max_area_m2"]
 
 

@@ -524,6 +524,8 @@ def plan(state, project, *, zone_link_m=30.0, max_zone_positions=16):
     for z in zones:
         if z["department"] == "unknown":
             unresolved.append({"id": f"P-ZONE-{z['id']}", "decision": "department of zone", "proposal": "unknown"})
+    from ..understand.rooms import shaft_label_items
+    unresolved += shaft_label_items(state["spaces"])          # engine 4.0: shaft labels overruled by size and evidence
     return {"version": "architect-2.1", "alignment": align_basis, "source": {"floor": src_floor, "xy": sxy, "basis": src_basis},
             "floor_alignment": {k: {"dx": v[0], "dy": v[1], "column_votes": v[2]} for k, v in offsets.items()},
             "risers": riser_by_floor, "zones": zones, "circuits": circuits, "served_floors": served,
