@@ -1,0 +1,11 @@
+{
+  "name": "medgas-desktop",
+  "productName": "MedGas",
+  "version": "0.3.8",
+  "description": "Desktop shell for the MedGas engine bundles (medical gas network routing and calculation).",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  }
+}

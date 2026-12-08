@@ -1,0 +1,186 @@
+"""Run one job of one stage, then stamp the outputs.
+
+    python job.py <spec.json>
+
+spec = {"kind": "check" | "draw" | "repair" | "edit" | "recalc", "bundle_dir", "drawing", "out", "unit", "beds" (or null),
+        "agent" ("none" | "anthropic"), "cache_dir", "app_version", "run_id",
+        and for the helper stages: "helper_dir", "from_out" (the run folder the stage starts from),
+        "edited" (recalc: the drawing the engineer edited), "edit_name" (edit: file name to write), "max_calls" (repair)}
+
+Stages hand a run folder to each other; nothing is saved or uploaded by hand between them.
+The agent key and model come from the environment only (ANTHROPIC_API_KEY, MEDGAS_AGENT_MODEL), set by the
+application for this process. They are never written to a file. The last line of stdout is the result JSON; the
+same record is in <out>/job-result.json with a "stamp" entry added.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import time
+import traceback
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+STAGE_NAME = {"check": "0 check the drawing", "draw": "1 draw", "repair": "2 complete connections", "edit": "3 edit file", "recalc": "3 recalculate"}
+
+
+def _draw(spec, out):
+    from medgas_architect.api import run_job
+    return run_job(spec["drawing"], out, unit=spec["unit"], hospital_beds=spec.get("beds") or None,
+                   agent=spec.get("agent") or "none", cache_dir=spec.get("cache_dir") or None)
+
+
+def _check(spec, out):
+    import check
+    return check.run_check(spec, out)
+
+
+def _project(spec):
+    return {"hospital_beds": int(spec["beds"])} if spec.get("beds") else {}
+
+
+def _repair(spec, out):
+    import summary
+    from medgas_repair.api import repair
+    work = out / "_work"
+    rep = repair(spec["from_out"], spec["drawing"], work, model=os.environ.get("MEDGAS_AGENT_MODEL") or "claude-opus-5-5",
+                 max_calls=int(spec.get("max_calls") or 50), project=_project(spec))
+    oc = rep.get("outcomes") or {}
+    acc = rep.get("acceptance") or {}
+    info = {"connected": oc.get("connected", 0), "to_engineer": oc.get("to engineer", 0), "not_attempted": oc.get("not attempted", 0),
+            "unconnected_before": rep.get("unconnected_before"), "model_calls": rep.get("agent_calls"), "tokens": rep.get("agent_tokens"),
+            "accepted": acc.get("accepted"), "worse": acc.get("worse_than_first_run") or [],
+            "units": [{k: u.get(k) for k in ("ref", "floor", "zone", "outcome", "confidence", "detail", "why")} for u in rep.get("units", [])]}
+    if (work / "repair").exists():
+        shutil.move(str(work / "repair"), str(out / "repair"))
+        info["report"] = str(out / "repair" / "repair-report.md")
+    run2 = work / "run2"
+    if info["connected"] and acc.get("accepted") and run2.exists():
+        for f in run2.iterdir():
+            shutil.move(str(f), str(out / f.name))
+        res = summary.result_from_out(out)
+        res["agent"] = {"used": True, "calls": rep.get("agent_calls") or 0, "pending_requests": 0}
+        res["message"] = f"{info['connected']} unit(s) connected and proven, {info['to_engineer']} left to the engineer. " + res["message"]
+    else:
+        why = ("no connection could be proven" if not info["connected"] else "the repaired run was not better than the run it started from: " + "; ".join(info["worse"]))
+        res = {"status": "nothing", "message": f"Nothing was changed: {why}. The run it started from stands. {info['to_engineer']} unit(s) are left to the engineer.",
+               "agent": {"used": True, "calls": rep.get("agent_calls") or 0, "pending_requests": 0}}
+    shutil.rmtree(work, ignore_errors=True)
+    res["repair"] = info
+    return res
+
+
+def _edit(spec, out):
+    from medgas_recalc.api import export_edit
+    name = spec.get("edit_name") or "MedGas-EDIT.dxf"
+    dest = out / name
+    counts = export_edit(spec["from_out"], spec["drawing"], dest, project=_project(spec))
+    return {"status": "edit-ready", "files": {"edit": str(dest)}, "edit": counts,
+            "message": f"Edit file written: {counts.get('route_lines')} route lines, {counts.get('outlets')} outlets, {counts.get('todo')} still without a pipe."}
+
+
+def _recalc(spec, out):
+    import summary
+    from medgas_recalc.api import recalc
+    rep = recalc(spec["from_out"], spec["drawing"], spec["edited"], out, project=_project(spec))
+    keep = ("code", "floor", "xy", "ref", "refs", "gap_m", "to", "text", "what", "layer", "missing", "not_expected", "pieces", "zone", "through")
+    info = {k: rep.get(k) for k in ("status", "route_pieces_read", "outlets", "outlets_with_pipe", "outlets_without_pipe", "connected_by_the_engineer",
+                                    "disconnected_by_the_engineer", "joining_tolerance_m", "blocking_counts", "notice_counts")}
+    info["blocking"] = [{k: x.get(k) for k in keep if x.get(k) is not None} for x in rep.get("blocking", [])][:200]
+    info["notices"] = [{k: x.get(k) for k in keep if x.get(k) is not None} for x in rep.get("notices", [])][:300]
+    info["report"] = str(out / "recalc-report.md")
+    info["edited"] = spec["edited"]
+    if rep.get("status") == "done":
+        res = summary.result_from_out(out)
+        res["message"] = (f"Recalculated on the engineer's routes: {info['outlets_with_pipe']} of {info['outlets']} outlets have a pipe "
+                          f"({info['connected_by_the_engineer']} connected by hand, {info['disconnected_by_the_engineer']} disconnected). " + res["message"])
+    else:
+        res = {"status": "problems", "message": f"Not calculated: the drawing has {len(rep.get('blocking', []))} problem(s) to fix first. No route was changed.",
+               "agent": {"used": False, "calls": 0, "pending_requests": 0}}
+    res["recalc"] = info
+    return res
+
+
+def _preview_ready(spec, out, kind):
+    """What "show on the drawing" needs from this run: the index of the drawing the engine read (shared by every run of
+    that file) and, for a recalculation, the route lines the engineer drew. A failure here never changes the result."""
+    try:
+        import geomindex
+        geomindex.ensure_index(out, spec["drawing"], spec["geom_dir"])
+        if kind == "recalc" and spec.get("edited") and Path(spec["edited"]).is_file():
+            geomindex.route_lines(spec["edited"], out)
+    except Exception as ex:
+        try:
+            (out / "geom-error.txt").write_text(f"{type(ex).__name__}: {ex}", encoding="utf-8")
+        except OSError:
+            pass
+
+
+def main(argv):
+    spec = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+    kind = spec.get("kind") or "draw"
+    out = Path(spec["out"])
+    out.mkdir(parents=True, exist_ok=True)
+    bundle_dir = Path(spec["bundle_dir"])
+    info = json.loads((bundle_dir / "bundle.json").read_text(encoding="utf-8"))
+    helper = None
+    if spec.get("helper_dir"):
+        helper = json.loads((Path(spec["helper_dir"]) / "bundle.json").read_text(encoding="utf-8"))
+        sys.path.insert(0, str(spec["helper_dir"]))
+    sys.path.insert(0, str(bundle_dir))
+    try:
+        res = {"check": _check, "draw": _draw, "repair": _repair, "edit": _edit, "recalc": _recalc}[kind](spec, out)
+    except Exception as ex:                       # the stage itself could not be loaded or called
+        (out / "job-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
+        res = {"status": "error", "message": f"the stage could not be completed: {type(ex).__name__}: {ex}"}
+    res["stage"] = kind
+    if kind in ("draw", "repair", "recalc") and spec.get("geom_dir"):
+        _preview_ready(spec, out, kind)
+    import bundle as B
+    import stamp as S
+    files = res.get("files") or {}
+    outlets = res.get("outlets") or {}
+    agent = res.get("agent") or {}
+    record = {
+        "application": f"MedGas Desktop {spec.get('app_version', '?')}",
+        "stage": STAGE_NAME.get(kind, kind),
+        "bundle": f"{info['name']} {info['version']}",
+        "helper": f"{helper['name']} {helper['version']}" if helper else None,
+        "bundle_sha256": info.get("sha256"),
+        "rules_sha256": info.get("rules_sha256"),
+        "input_file": Path(spec["drawing"]).name,
+        "input_sha256": B.sha256_file(spec["drawing"]) if Path(spec["drawing"]).is_file() else None,
+        "run_id": spec.get("run_id"),
+        "date_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "drawing_unit": spec["unit"],
+        "hospital_beds": spec.get("beds") or "not given",
+        "agent": "used" if agent.get("used") else "not used",
+        "agent_model": os.environ.get("MEDGAS_AGENT_MODEL") if agent.get("used") else None,
+        "outlets_routed": outlets.get("routed"),
+        "outlets_marked": outlets.get("marked"),
+        "result_status": res.get("status"),
+    }
+    # what the agent actually did: answers recorded by the engine for this run, and requests left unanswered
+    dec = out / "agent-decisions.json"
+    try:
+        d = json.loads(dec.read_text(encoding="utf-8")) if dec.exists() else None
+        res.setdefault("agent", {})["decisions_recorded"] = len(d) if isinstance(d, (list, dict)) else 0
+    except (OSError, ValueError):
+        res.setdefault("agent", {})["decisions_recorded"] = None
+    if res.get("status") == "done":
+        record["written"] = S.apply(record, xlsx=files.get("xlsx"), dxf=files.get("dxf"))
+    res["stamp"] = record
+    try:
+        (out / "job-result.json").write_text(json.dumps(res, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
+    except OSError:
+        pass
+    sys.stdout.write("\nMEDGAS-RESULT " + json.dumps(res, ensure_ascii=False, default=str) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

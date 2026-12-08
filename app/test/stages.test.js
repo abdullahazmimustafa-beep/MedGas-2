@@ -1,0 +1,178 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const S = require('../renderer/stages.js');
+
+const run = (id, kind, result, extra) => ({ id, meta: Object.assign({ kind, started: `2026-12-07T0${id.length}:00:00Z` }, extra || {}), result });
+const drawDone = (routed, marked, more) => Object.assign({ status: 'done', stage: 'draw', outlets: { routed, marked, not_routed: [] }, rules: { PASS: 20, FAIL: 0 },
+  pressure_within_limit: { O2: true, VAC: true }, for_engineer: [], files: { dxf: '/o/a.dxf', xlsx: '/o/a.xlsx' } }, more || {});
+const checkOk = { status: 'checked', check: { ready: true, counts: { units: 10 }, items: [] } };
+
+test('edit and recalc are one station', () => {
+  assert.strictEqual(S.stationOf('edit'), 'edit3');
+  assert.strictEqual(S.stationOf('recalc'), 'edit3');
+  assert.strictEqual(S.stationOf('check'), 'check');
+});
+
+test('kind of an old run without meta.kind comes from its result', () => {
+  assert.strictEqual(S.kindOf({ id: 'R1', meta: {}, result: { stage: 'draw', status: 'done' } }), 'draw');
+  assert.strictEqual(S.kindOf({ id: 'R1', meta: {}, result: null }), 'unknown');
+});
+
+test('no runs: the check is current and every station is idle', () => {
+  const st = S.stationStates([]);
+  assert.deepStrictEqual(Object.values(st).map((x) => x.state), ['idle', 'idle', 'idle', 'idle']);
+  assert.strictEqual(S.currentStation([]), 'check');
+});
+
+test('after a good check the draw is current', () => {
+  assert.strictEqual(S.currentStation([run('R1', 'check', checkOk)]), 'draw');
+});
+
+test('after a draw with missing outlets: repair is current with a key, edit without', () => {
+  const runs = [run('R2', 'draw', drawDone(170, 173)), run('R1', 'check', checkOk)];
+  assert.strictEqual(S.currentStation(runs, { hasKey: true }), 'repair');
+  assert.strictEqual(S.currentStation(runs, { hasKey: false }), 'edit3');
+  assert.strictEqual(S.summary(runs[0], { hasKey: false }).next.primary.action, 'edit');
+  assert.strictEqual(S.summary(runs[0], { hasKey: true }).next.primary.action, 'repair');
+});
+
+test('a draw with every outlet connected goes straight to the edit stage', () => {
+  assert.strictEqual(S.currentStation([run('R2', 'draw', drawDone(5, 5))], { hasKey: true }), 'edit3');
+});
+
+test('a stopped latest draw makes the draw station failed and current', () => {
+  const runs = [run('R3', 'draw', { status: 'stopped', stage: 'draw', message: 'No AVSU group can be routed' }), run('R2', 'draw', drawDone(5, 5))];
+  const st = S.stationStates(runs);
+  assert.strictEqual(st.draw.state, 'failed');
+  assert.strictEqual(st.draw.run.id, 'R3');
+  assert.strictEqual(S.currentStation(runs), 'draw');
+});
+
+test('a check the engine could not finish fails the check station', () => {
+  const runs = [run('R1', 'check', { status: 'checked', check: { ready: false, stopped: 'No riser is marked', items: [] } })];
+  assert.strictEqual(S.stationStates(runs).check.state, 'failed');
+  assert.strictEqual(S.currentStation(runs), 'check');
+});
+
+test('recalc with blocking problems fails the edit station', () => {
+  const runs = [run('R5', 'recalc', { status: 'problems', stage: 'recalc', recalc: { blocking: [{ code: 'LOOP' }] } }), run('R4', 'edit', { status: 'edit-ready', edit: { todo: 3 } })];
+  assert.strictEqual(S.stationStates(runs).edit3.state, 'failed');
+  assert.strictEqual(S.currentStation(runs), 'edit3');
+});
+
+test('draw summary: four figures, red attention before amber, missing values shown as unknown', () => {
+  const r = drawDone(170, 173, { rules: { PASS: 20, FAIL: 1, REVIEW: 2 }, pressure_within_limit: { O2: true, VAC: false }, for_engineer: [{ id: 'X' }],
+    outlets: { routed: 170, marked: 173, not_routed: [{ id: 'a', floor: 'F1', reason: 'no route' }] } });
+  const s = S.summary(run('R2', 'draw', r), {});
+  assert.strictEqual(s.figures.length, 4);
+  assert.deepStrictEqual(s.figures[0], { value: '170', of: '173', label: 'مخرج موصول', level: 'warn' });
+  const levels = s.attention.map((a) => a.level);
+  assert.deepStrictEqual(levels, [...levels].sort((a, b) => ['bad', 'warn'].indexOf(a) - ['bad', 'warn'].indexOf(b)));
+  assert.ok(s.attention.some((a) => a.text.includes('VAC')));
+  const blank = S.summary(run('R9', 'draw', { status: 'done', stage: 'draw' }), {});
+  assert.strictEqual(blank.figures[0].value, '؟');
+});
+
+test('check summary puts the things to fix first and offers to draw only when ready', () => {
+  const r = { status: 'checked', check: { ready: false, counts: { units: 9, groups_usable: 2, groups: 3, floors_with_riser: 1, source_found: true },
+    items: [{ code: 'mixed_departments', level: 'confirm', n: 2, where: [] }, { code: 'no_zone', level: 'fix', n: 3, where: [] }] } };
+  const s = S.summary(run('R1', 'check', r), {});
+  assert.strictEqual(s.attention[0].level, 'bad');
+  assert.strictEqual(s.next.primary.action, 'check');
+  const ok = S.summary(run('R1', 'check', checkOk), {});
+  assert.strictEqual(ok.next.primary.action, 'draw');
+});
+
+test('rule counts are given in Arabic words, not PASS/FAIL', () => {
+  const s = S.summary(run('R2', 'draw', drawDone(5, 5, { rules: { PASS: 3, FAIL: 1, REVIEW: 1, UNVERIFIED: 1 } })), {});
+  assert.deepStrictEqual(s.rules, { met: 3, failed: 1, review: 2 });
+  assert.ok(!JSON.stringify(s.figures).match(/PASS|FAIL|REVIEW/));
+});
+
+// ---- one status for the project, used by the start page, the projects list and the project page
+const runNow = { id: 'R9', meta: { kind: 'draw', started: '2026-12-07T09:00:00Z' }, result: null };
+const checkDone = { id: 'R1', meta: { kind: 'check', started: '2026-12-07T08:00:00Z', finished: '2026-12-07T08:01:00Z' }, result: { status: 'checked', check: { ready: true, items: [] } } };
+
+test('a job running on a project with no result yet: running, and no "nothing run yet"', () => {
+  const st = S.projectStatus([runNow], { projectId: 'P1', runId: 'R9', kind: 'draw' }, 'P1');
+  assert.strictEqual(st.running, 'draw');
+  assert.strictEqual(st.latest, null);
+  assert.strictEqual(st.text, 'يعمل الآن: الرسم والحساب');
+});
+
+test('the running station is marked even when the project has older results', () => {
+  const st = S.projectStatus([runNow, checkDone], { projectId: 'P1', runId: 'R9', kind: 'draw' }, 'P1');
+  assert.strictEqual(st.states.draw.state, 'running');
+  assert.strictEqual(st.states.check.state, 'done');
+  assert.strictEqual(st.latest.id, 'R1');
+});
+
+test('a job on another project does not change this one', () => {
+  const st = S.projectStatus([checkDone], { projectId: 'P2', runId: 'R5', kind: 'draw' }, 'P1');
+  assert.strictEqual(st.running, null);
+  assert.strictEqual(st.states.draw.state, 'idle');
+  assert.strictEqual(st.text, 'فحص الرسمة: جاهزة');
+});
+
+test('the result shown by default is the newest finished run, never a run still in progress', () => {
+  const recalc = { id: 'R5', meta: { kind: 'recalc', started: '2026-12-07T10:00:00Z', finished: '2026-12-07T10:04:00Z' }, result: { status: 'done', outlets: { routed: 3, marked: 3 } } };
+  const draw = { id: 'R3', meta: { kind: 'draw', started: '2026-12-07T09:00:00Z', finished: '2026-12-07T09:30:00Z' }, result: { status: 'done', outlets: { routed: 3, marked: 3 } } };
+  assert.strictEqual(S.latestRun([runNow, recalc, draw]).id, 'R5');
+  assert.strictEqual(S.latestRun([runNow]), null);
+});
+
+test('a check with units outside the groups names the cost of drawing anyway', () => {
+  const r = { id: 'R1', meta: { kind: 'check' }, result: { status: 'checked', check: { ready: false, counts: { units: 532, units_in_groups: 527 }, items: [{ code: 'no_zone', level: 'fix', n: 5, where: [] }] } } };
+  const s = S.summary(r, {});
+  assert.strictEqual(s.next.secondary.label, 'ارسم مع استبعاد 5 وحدات');
+  assert.strictEqual(s.figures[0].value, '527');
+  assert.strictEqual(s.figures[0].of, '532');
+});
+
+test('while a job runs, its station is the current one (not the step before it)', () => {
+  const st = S.projectStatus([runNow], { projectId: 'P1', runId: 'R9', kind: 'draw' }, 'P1');
+  assert.strictEqual(st.current, 'draw');
+});
+
+// ---- time under each step, and the total
+const timed = (id, kind, start, mins, result) => ({ id, meta: { kind, started: start, finished: new Date(Date.parse(start) + mins * 60000).toISOString() }, result });
+test('each step shows the time of the run it shows, and the edit step adds its edit file and recalculation', () => {
+  const runs = [timed('R5', 'recalc', '2026-12-07T10:00:00Z', 4, { status: 'done', outlets: { routed: 3, marked: 3 } }),
+    timed('R4', 'edit', '2026-12-07T09:50:00Z', 1.5, { status: 'edit-ready' }),
+    timed('R3', 'repair', '2026-12-07T09:00:00Z', 50, { status: 'done', outlets: { routed: 3, marked: 3 } }),
+    timed('R2', 'draw', '2026-12-07T08:20:00Z', 38, { status: 'done', outlets: { routed: 2, marked: 3 } }),
+    timed('R1', 'check', '2026-12-07T08:18:00Z', 0.75, { status: 'checked', check: { ready: true, items: [] } })];
+  const t = S.times(runs);
+  assert.deepStrictEqual(t.station, { check: 45, draw: 2280, repair: 3000, edit3: 330 });
+  assert.strictEqual(t.total, 45 + 2280 + 3000 + 330);
+});
+test('a step not run has no time, and unknown is not zero', () => {
+  const t = S.times([timed('R1', 'check', '2026-12-07T08:18:00Z', 1, { status: 'checked', check: { ready: true, items: [] } })]);
+  assert.strictEqual(t.station.draw, null);
+  assert.strictEqual(t.total, 60);
+  assert.strictEqual(S.times([{ id: 'R1', meta: { kind: 'check', started: 'x' }, result: { status: 'checked' } }]).station.check, null);
+});
+test('durations are written short, in hours, minutes and seconds', () => {
+  assert.strictEqual(S.duration(45), '45 ث');
+  assert.strictEqual(S.duration(2280), '38 د');
+  assert.strictEqual(S.duration(5655), '1 س 34 د');
+  assert.strictEqual(S.duration(null), '');
+});
+
+// ---- who does the work, shown under each step and button
+test('who does each step: Python alone, or Python with the agent and rough shares', () => {
+  assert.strictEqual(S.who('check'), 'Python only');
+  assert.strictEqual(S.who('draw', { agent: false }), 'Python only');
+  assert.strictEqual(S.who('draw', { agent: true }), 'Python ≈95% + AI agent ≈5%');
+  assert.strictEqual(S.who('repair'), 'Python ≈80% + AI agent ≈20%');
+  assert.strictEqual(S.who('edit3'), 'Engineer + Python');
+  assert.strictEqual(S.who('recalc'), 'Python only');
+  assert.strictEqual(S.who('preview'), 'Python only');
+});
+
+test('the recalculation of the same edit file keeps one clear name on every screen', () => {
+  const bad = S.summary(run('R5', 'recalc', { status: 'problems', stage: 'recalc', recalc: { blocking: [{ code: 'LOOP' }] } }), {});
+  assert.strictEqual(bad.next.primary.action, 'recalc-again');
+  assert.strictEqual(bad.next.primary.label, 'أعد الحساب على ملف التعديل بعد حفظه');
+});

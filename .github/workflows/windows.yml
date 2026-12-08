@@ -1,0 +1,181 @@
+# Windows build of MedGas Desktop: the same application code, the same engine packages (bundles/*.zip) and the same
+# pinned Python libraries as the macOS build (app/build/requirements-runtime.txt), on Windows x64.
+#
+# On every push to main that touches the application or the packages:
+#   1. assemble Electron + embedded Python + libraries + app + packages,
+#   2. test on this Windows machine: libraries load, node and runner tests, silent install, the installer's package
+#      step, then the installed app starts, shows its page and draws a small drawing from a folder with an Arabic name,
+#   3. when this app version has no Windows release yet: publish MedGas-Setup-<version>-win-x64.exe as release
+#      win-v<version> and record it in updates.json (installers.win32-x64), so the app on Windows offers it in
+#      "Update all". Package updates need no new installer: the app takes them from updates.json as on macOS.
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'bundles/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-build
+  cancel-in-progress: false
+
+env:
+  ELECTRON_VERSION: '45.6.1'
+  PBS_TAG: '20261201'
+  PY_VERSION: '3.13.18'
+  RCEDIT_VERSION: 'v2.0.0'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: v
+        run: |
+          $v = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "MedGas $v"
+
+      - name: Download Electron, Python and rcedit
+        run: |
+          $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+          New-Item -ItemType Directory -Force dl | Out-Null
+          Invoke-WebRequest "https://github.com/electron/electron/releases/download/v$env:ELECTRON_VERSION/electron-v$env:ELECTRON_VERSION-win32-x64.zip" -OutFile dl/electron.zip
+          Invoke-WebRequest "https://github.com/astral-sh/python-build-standalone/releases/download/$env:PBS_TAG/cpython-$env:PY_VERSION%2B$env:PBS_TAG-x86_64-pc-windows-msvc-install_only.tar.gz" -OutFile dl/python.tar.gz
+          Invoke-WebRequest "https://github.com/electron/rcedit/releases/download/$env:RCEDIT_VERSION/rcedit-x64.exe" -OutFile dl/rcedit.exe
+          Get-ChildItem dl | Format-Table Name, Length
+
+      - name: Assemble
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          $v = '${{ steps.v.outputs.version }}'
+          $S = Join-Path $PWD 'stage\MedGas'
+          Expand-Archive dl/electron.zip -DestinationPath $S
+          Rename-Item "$S\electron.exe" 'MedGas.exe'
+          Remove-Item "$S\resources\default_app.asar"
+          tar -xzf dl/python.tar.gz -C "$S\resources"
+          $PY = "$S\resources\python\python.exe"
+          & $PY -m pip install --no-deps --only-binary ':all:' --no-compile --disable-pip-version-check -r app\build\requirements-runtime.txt
+          & $PY -m pip check
+          # test tools in a separate folder, never inside the application
+          & $PY -m pip install --only-binary ':all:' --disable-pip-version-check --target "$env:RUNNER_TEMP\testlibs" pytest==9.1.1
+          & $PY -m pip uninstall -y pip
+          # Microsoft C++ runtime beside python.exe, so the libraries load on a PC that never installed it
+          foreach ($d in 'msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','concrt140.dll','vcruntime140.dll','vcruntime140_1.dll') {
+            if (-not (Test-Path "$S\resources\python\$d")) { Copy-Item "$env:SystemRoot\System32\$d" "$S\resources\python\" }
+          }
+          $L = "$S\resources\python\Lib"
+          foreach ($x in 'test','idlelib','tkinter','turtledemo','ensurepip') { if (Test-Path "$L\$x") { Remove-Item -Recurse -Force "$L\$x" } }
+          foreach ($x in 'tcl','tcl8.6','tk8.6') { if (Test-Path "$S\resources\python\$x") { Remove-Item -Recurse -Force "$S\resources\python\$x" } }
+          Get-ChildItem "$S\resources\python" -Recurse -Include *.pdb | Remove-Item -Force
+          Get-ChildItem "$S\resources\python" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+          # the application and the engine packages, exactly as in the repository
+          New-Item -ItemType Directory -Force "$S\resources\app", "$S\resources\bundles" | Out-Null
+          foreach ($x in 'package.json','main.js','preload.js','renderer','runner','lib','templates','docs') { Copy-Item -Recurse "app\$x" "$S\resources\app\" }
+          Get-ChildItem "$S\resources\app" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+          Remove-Item -Recurse -Force "$S\resources\app\runner\tests"
+          Copy-Item bundles\*.zip "$S\resources\bundles\"
+          Copy-Item app\build\icon\medgas.ico "$S\MedGas.ico"
+          & dl\rcedit.exe "$S\MedGas.exe" --set-icon "$S\MedGas.ico" --set-file-version $v --set-product-version $v `
+            --set-version-string ProductName MedGas --set-version-string FileDescription MedGas `
+            --set-version-string CompanyName MedGas --set-version-string OriginalFilename MedGas.exe --set-version-string InternalName MedGas
+          "{0:N0} MB" -f ((Get-ChildItem $S -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+
+      - name: Test the libraries and the code on Windows
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          $S = Join-Path $PWD 'stage\MedGas'; $PY = "$S\resources\python\python.exe"
+          & $PY -B -c "import ezdxf, shapely, networkx, numpy, scipy, matplotlib, openpyxl, jsonschema, PIL, anthropic; print('libraries OK: numpy', numpy.__version__, 'ezdxf', ezdxf.__version__, 'anthropic', anthropic.__version__)"
+          # the longest path once installed for a user with a long name must stay under the Windows limit (260)
+          $base = 'C:\Users\Mohammed-Rabee-PC\AppData\Local\Programs\MedGas\'
+          $max = (Get-ChildItem $S -Recurse -File | ForEach-Object { $_.FullName.Substring($S.Length + 1).Length } | Measure-Object -Maximum).Maximum
+          Write-Host "longest installed path: $($base.Length + $max) characters"
+          if ($base.Length + $max -ge 250) { throw "installed paths would be too long ($($base.Length + $max))" }
+          node --version
+          node --test "app/test/*.test.js"
+          $env:PYTHONPATH = "$env:RUNNER_TEMP\testlibs"; $env:PYTHONUTF8 = '1'
+          & $PY -B -m pytest -q -p no:cacheprovider app\runner\tests
+          Remove-Item Env:PYTHONPATH
+
+      - name: Install Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Build the installer
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          $v = '${{ steps.v.outputs.version }}'
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$v" "/DStageDir=$PWD\stage\MedGas" "/DOutDir=$PWD\out" app\build\windows\medgas.iss
+          Get-ChildItem out | Format-Table Name, Length
+
+      - name: Install it as a user would, then start it and draw a drawing
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = '${{ steps.v.outputs.version }}'
+          $setup = "$PWD\out\MedGas-Setup-$v-win-x64.exe"
+          foreach ($round in 1, 2) {                       # first install, then the same installer again (upgrade path)
+            $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install.log' -PassThru -Wait
+            if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 40; throw "installer exit code $($p.ExitCode) (round $round)" }
+          }
+          $app = "$env:LOCALAPPDATA\Programs\MedGas\MedGas.exe"
+          if (-not (Test-Path $app)) { throw 'MedGas.exe is not where the installer should put it' }
+          $have = Get-ChildItem "$env:APPDATA\MedGas\bundles" -Directory | ForEach-Object { $_.Name }
+          Write-Host "packages installed by the installer: $($have -join ', ')"
+          foreach ($n in 'medgas-architect','medgas-repair','medgas-recalc') { if ($have -notcontains $n) { throw "the installer did not install $n" } }
+          # a drawing in a folder with an Arabic name, as on an Arabic Windows desktop
+          $dir = Join-Path $env:USERPROFILE 'مشروع تجربة'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item app\build\ci\sample-8-outlets.dxf (Join-Path $dir 'رسمة.dxf')
+          $env:MEDGAS_SMOKE_OUT = "$env:RUNNER_TEMP\smoke.json"
+          $env:MEDGAS_SMOKE_DXF = (Join-Path $dir 'رسمة.dxf')
+          $env:MEDGAS_SMOKE_UNIT = 'm'
+          $p = Start-Process $app -PassThru
+          if (-not $p.WaitForExit(900000)) { $p.Kill(); throw 'the application did not finish its start-up check in 15 minutes' }
+          if (-not (Test-Path $env:MEDGAS_SMOKE_OUT)) { throw 'the application wrote no start-up record' }
+          $r = Get-Content $env:MEDGAS_SMOKE_OUT -Raw -Encoding utf8
+          Write-Host $r
+          if (-not ($r | ConvertFrom-Json).ok) { throw 'the installed application failed its start-up check' }
+
+      - name: Keep the installer with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: MedGas-Setup-${{ steps.v.outputs.version }}-win-x64
+          path: out/*.exe
+          retention-days: 30
+
+      - name: Publish the release and record it in updates.json
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = '${{ steps.v.outputs.version }}'; $tag = "win-v$v"; $asset = "MedGas-Setup-$v-win-x64.exe"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) { Write-Host "release $tag exists: nothing to publish (raise the version in app/package.json to publish a new one)"; exit 0 }
+          $global:LASTEXITCODE = 0
+          $sha = (Get-FileHash "out\$asset" -Algorithm SHA256).Hash.ToLower()
+          gh release create $tag "out\$asset" --title "MedGas $v for Windows" --notes "MedGas $v for Windows x64. SHA-256 $sha. Built by the Windows build workflow from commit ${{ github.sha }}."
+          if ($LASTEXITCODE -ne 0) { throw 'release failed' }
+          git config user.name 'medgas-windows-build'
+          git config user.email 'medgas-windows-build@users.noreply.github.com'
+          for ($i = 0; $i -lt 5; $i++) {
+            git pull --rebase origin main
+            python app\build\windows\record_installer.py updates.json $v $tag $asset $sha
+            git add updates.json
+            git diff --cached --quiet
+            if ($LASTEXITCODE -eq 0) { break }
+            git commit -m "updates.json: Windows installer $v [skip ci]"
+            git push origin HEAD:main
+            if ($LASTEXITCODE -eq 0) { break }
+            git reset --hard HEAD~1
+          }

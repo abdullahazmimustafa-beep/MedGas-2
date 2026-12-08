@@ -1,0 +1,40 @@
+// The only bridge between the page and the main process. The page gets named actions, never Node or the key.
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+const call = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
+const on = (ch) => (fn) => { ipcRenderer.on(ch, (e, payload) => fn(payload)); };
+contextBridge.exposeInMainWorld('medgas', {
+  info: call('app:info'),
+  reloadWindow: call('window:reload'),
+  settings: call('settings:get'),
+  setSettings: call('settings:set'),
+  setKey: call('key:set'),
+  clearKey: call('key:clear'),
+  setToken: call('token:set'),
+  clearToken: call('token:clear'),
+  checkUpdates: call('updates:check'),
+  downloadAppUpdate: call('updates:downloadApp'),
+  bundles: call('bundles:list'),
+  installBundle: call('bundles:install'),
+  exportBundle: call('bundles:export'),
+  removeBundle: call('bundles:remove'),
+  bundleDoc: call('bundles:doc'),
+  pickDxf: call('dialog:pickDxf'),
+  projects: call('projects:list'),
+  project: call('projects:get'),
+  createProject: call('projects:create'),
+  startJob: call('job:start'),
+  cancelJob: call('job:cancel'),
+  openFile: call('file:open'),
+  revealFile: call('file:reveal'),
+  saveCopy: call('file:saveCopy'),
+  runDetails: call('run:details'),
+  showPreview: call('preview:show'),
+  problemsPdf: call('problems:pdf'),
+  revealSaved: call('file:revealSaved'),
+  saveTemplate: call('template:save'),
+  createReport: call('report:create'),
+  onProgress: on('job:progress'),
+  onDone: on('job:done'),
+  onBundlesChanged: on('bundles:changed'),
+});

@@ -1,0 +1,74 @@
+{
+  "format": "medgas-updates/1",
+  "app": {
+    "latest": "0.3.8",
+    "notes": "0.3.8: the interface of 0.3.6 back as it was (buttons, rules tabs, step 4 and its problem pictures), with these kept or added: who does the work as a small line under each step of the stage bar and at the bottom left of each panel, without repeated internet/API text; one internet note only, in Settings under the agent; the running step shown by the yellow colour and pulse only, no 'running now' text; each finished step shows its time and the total shows under the steps; the real heartbeat sound while a step runs; the engine's notes in readable Arabic tables, with groups that mix departments as their own table (group, departments with counts, what the app assumed) and ids kept left to right; the same-file recalculation button back on every screen as 'Recalculate the edit file after you save it'.",
+    "installers": {
+      "win32-x64": {
+        "version": "0.3.8",
+        "tag": "win-v0.3.8",
+        "asset": "MedGas-Setup-0.3.8-win-x64.exe",
+        "sha256": "6c3617548e28dde9292a33e55a052a7ca22b9ee8606e2a061ffcb409bdee265d"
+      }
+    }
+  },
+  "bundles": [
+    {
+      "name": "medgas-architect",
+      "version": "3.1",
+      "file": "bundles/medgas-architect-v3.1.zip",
+      "sha256": "bb31a65d80447f1cc966569202c0a64fad4d187e88323ddbc506d52655947635",
+      "bytes": 254527,
+      "notes": "Runtime bundle of MedGas-Architect 3.1 (release ZIP sha256 283f836ebc85d870d7a2c450088606f970f71dc7bb62ce42ee217f227ed8c5f5)."
+    },
+    {
+      "name": "medgas-architect",
+      "version": "3.2",
+      "file": "bundles/medgas-architect-v3.2.zip",
+      "sha256": "b8a3694fa4c86e3483cb77b1427928d7c4ee12542a0423bf2a9e9c62d027ce2a",
+      "bytes": 260242,
+      "notes": "3.2: pipes end on the drawn riser circles; last piece at a unit stays inside the wall; ICU columns no longer read as theatre; MG-ZONES and label layers accepted; workbook says when the outlet drop is not included. Release ZIP sha256 a192af091fba391cd4a1794ea7150604350fa292d73da0cb4ac90ff1304dde17. 3.1 stays installed beside it."
+    },
+    {
+      "name": "medgas-architect",
+      "version": "3.3",
+      "file": "bundles/medgas-architect-v3.3.zip",
+      "sha256": "60fdc22eece71a0d83d3167044d0fc95ab6a662e5d41d68fe3e0d56258ae07c4",
+      "bytes": 265546,
+      "notes": "3.3: gases of a unit and of a valve box are read from the labels inside the block definition (before: from the name only); a number in a terminal's name is its outlet count; labelled blocks with unknown names are units; sized line valves are never units; a group gas the valve box does not list is reported; no riser mark anywhere stops the run with the reason. Release ZIP sha256 b9c8fa3f41c8600953e2653b2213c35650f5a0c1d75ce57bbfc284fa42cc738f. 3.1 and 3.2 stay installed beside it."
+    }
+  ],
+  "more_bundles": [
+    {
+      "name": "medgas-repair",
+      "version": "0.2",
+      "file": "bundles/medgas-repair-0.2.zip",
+      "sha256": "40de5fba16afb09c7719ecc65924967f8e9842a786b64442076f79084248583f",
+      "bytes": 26859,
+      "min_app": "0.3.0",
+      "needs": "medgas-architect 3.1",
+      "notes": "Stage 2 (optional): connects units the first pass left unconnected, only where the connection is proven; the agent chooses among proven candidates. Experiment."
+    },
+    {
+      "name": "medgas-recalc",
+      "version": "0.1",
+      "file": "bundles/medgas-recalc-0.1.zip",
+      "sha256": "010b1629baeeec6ea9db35206f5b65fa779ede08c362f49b79a0ee508719b7af",
+      "bytes": 37318,
+      "min_app": "0.3.0",
+      "needs": "medgas-architect 3.1",
+      "notes": "Stage 3: recalculates and redraws a network whose routes the engineer completed or changed by hand. Python only. Experiment."
+    },
+    {
+      "name": "medgas-recalc",
+      "version": "0.2",
+      "file": "bundles/medgas-recalc-0.2.zip",
+      "sha256": "29c7d3852ea548cbb4b3323d33757c84f4837907b0fa4636e49b66e9e32c43e2",
+      "bytes": 39418,
+      "min_app": "0.3.0",
+      "needs": "medgas-architect 3.1",
+      "notes": "Stage 3: as 0.1; the edit file writes the current routes in cyan so that magenta means only what the engineer draws, and greys magenta in the architecture of the copy. Reading and calculation unchanged."
+    }
+  ],
+  "more_bundles_note": "Helper packages used by application 0.3.0 and later; application 0.2.0 reads only 'bundles' and ignores this list."
+}

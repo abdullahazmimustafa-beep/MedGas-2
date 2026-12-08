@@ -1,0 +1,309 @@
+// What a project's runs mean for the engineer: which stage each run belongs to, which stage is next, and the ordered
+// summary of one run (figures, what needs attention, files, next step). Pure functions: no DOM, so they run in the page
+// (window.MGStages) and under `node --test`. Every result field is read defensively: runs written by older versions of
+// the app miss some of them.
+'use strict';
+(function (root) {
+  // Interface text: the page's translator when there is one (i18n.js), else the Arabic source text as it is.
+  const tr = (s, a) => (root.tr ? root.tr(s, a) : (a ? String(s).replace(/\{(\d+)\}/g, (m, i) => (a[i] === undefined || a[i] === null ? '' : String(a[i]))) : String(s)));
+  const STATIONS = [
+    { key: 'check', name: tr('فحص الرسمة') },
+    { key: 'draw', name: tr('الرسم والحساب') },
+    { key: 'repair', name: tr('إكمال الوصل'), optional: true },
+    { key: 'edit3', name: tr('التعديل وإعادة الحساب') },
+  ];
+  const KINDS = ['check', 'draw', 'repair', 'edit', 'recalc'];
+  const RUN_NAME = { check: tr('فحص الرسمة'), draw: tr('الرسم والحساب'), repair: tr('إكمال الوصل'), edit: tr('ملف التعديل'), recalc: tr('إعادة الحساب'), unknown: tr('تشغيل') };
+  const UNKNOWN = tr('؟');
+  const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+  const show = (v) => (num(v) === null ? UNKNOWN : String(num(v)));
+  const gas = (g) => (g === 'SA7' ? 'MA7' : g);
+
+  function kindOf(run) {
+    const k = (run && run.meta && run.meta.kind) || (run && run.result && run.result.stage);
+    return KINDS.includes(k) ? k : 'unknown';
+  }
+  function stationOf(kind) { return kind === 'edit' || kind === 'recalc' ? 'edit3' : kind; }
+  function failed(run) {
+    const r = run && run.result;
+    return !r || ['stopped', 'error', 'problems'].includes(r.status) || !!(r.check && r.check.stopped);
+  }
+  function missing(run) {
+    const o = (run && run.result && run.result.outlets) || {};
+    return num(o.marked) !== null && num(o.routed) !== null ? num(o.marked) - num(o.routed) : null;
+  }
+
+  // runs: newest first, as the main process lists them. A run still in progress (no result, not finished) is ignored here.
+  function stationStates(runs) {
+    const out = {};
+    for (const s of STATIONS) out[s.key] = { state: 'idle', run: null, figure: '' };
+    for (const run of runs || []) {
+      const key = stationOf(kindOf(run));
+      if (!out[key] || out[key].run) continue;
+      if (!run.result && !(run.meta && run.meta.finished)) continue;
+      out[key] = { state: failed(run) ? 'failed' : 'done', run, figure: headline(run).text };
+    }
+    return out;
+  }
+  function currentStation(runs, opts) {
+    const st = stationStates(runs);
+    const hasKey = !!(opts && opts.hasKey);
+    // the newest finished run decides: if it failed, its stage is where the engineer is
+    const latest = (runs || []).find((r) => r.result || (r.meta && r.meta.finished));
+    if (latest && failed(latest) && st[stationOf(kindOf(latest))]) return stationOf(kindOf(latest));
+    if (st.edit3.run) return 'edit3';
+    if (st.repair.state === 'done') return 'edit3';
+    if (st.draw.state === 'done') return hasKey && (missing(st.draw.run) || 0) > 0 ? 'repair' : 'edit3';
+    if (st.check.state === 'done') return 'draw';
+    return 'check';
+  }
+
+  // Who does the work of a step or a button. Shares are rough, by the decisions each makes: in a draw the agent only
+  // names symbols and rooms Python could not read; in complete connections Python finds and proves every candidate and
+  // the agent chooses among proven ones. Everything else is Python; the manual edit is the engineer's.
+  // written the same in both languages (technical names, left to right)
+  const WHO = { python: 'Python only', drawAgent: 'Python ≈95% + AI agent ≈5%', repair: 'Python ≈80% + AI agent ≈20%', engineer: 'Engineer + Python', chain: 'Python · AI agent in step 3 only' };
+  // Steps that call the agent need the internet and use some of the API balance.
+  function usesApi(kind, opts) { return kind === 'repair' || ((kind === 'draw' || kind === 'chain') && !!(opts && opts.agent)); }
+  function who(kind, opts) {
+    if (kind === 'draw') return opts && opts.agent ? WHO.drawAgent : WHO.python;
+    if (kind === 'repair') return WHO.repair;
+    if (kind === 'edit3') return WHO.engineer;
+    if (kind === 'chain') return opts && opts.agent ? WHO.chain : WHO.python;
+    return WHO.python;
+  }
+
+  // Time of a run in seconds (from its own start and finish), or null when either is missing.
+  function seconds(run) {
+    const m = run && run.meta;
+    const a = m && Date.parse(m.started), b = m && Date.parse(m.finished);
+    return Number.isFinite(a) && Number.isFinite(b) && b >= a ? Math.round((b - a) / 1000) : null;
+  }
+  // Time under each step: the run the step shows; the edit step adds its newest edit file and newest recalculation.
+  function times(runs) {
+    const st = stationStates(runs);
+    const station = {};
+    for (const s of STATIONS) station[s.key] = st[s.key].run ? seconds(st[s.key].run) : null;
+    const done = (runs || []).filter((r) => r.result || (r.meta && r.meta.finished));
+    const lastEdit = done.find((r) => kindOf(r) === 'edit'), lastRecalc = done.find((r) => kindOf(r) === 'recalc');
+    const parts = [lastEdit, lastRecalc].filter(Boolean).map(seconds);
+    station.edit3 = parts.length && parts.every((v) => v !== null) ? parts.reduce((a, b) => a + b, 0) : (parts.length ? null : null);
+    const known = Object.values(station).filter((v) => v !== null);
+    return { station, total: known.length ? known.reduce((a, b) => a + b, 0) : null };
+  }
+  function duration(sec) {
+    if (sec === null || sec === undefined || !Number.isFinite(sec)) return '';
+    if (sec < 60) return tr('{0} ث', [sec]);
+    const m = Math.round(sec / 60);
+    if (m < 60) return tr('{0} د', [m]);
+    return tr('{0} س {1} د', [Math.floor(m / 60), m % 60]);
+  }
+
+  // The newest finished run of a project: the result a page shows unless the engineer picks another one.
+  function latestRun(runs) { return (runs || []).find((r) => r.result || (r.meta && r.meta.finished)) || null; }
+
+  // One status of a project for every place that shows it (start page, projects list, project page): the stations, the
+  // running job if it belongs to this project, the newest finished run, and a one-line text.
+  function projectStatus(runs, job, projectId, opts) {
+    const mine = job && job.projectId === projectId ? job : null;
+    const states = stationStates(runs);
+    const running = mine ? (KINDS.includes(mine.kind) ? mine.kind : 'unknown') : null;
+    if (running && states[stationOf(running)]) states[stationOf(running)] = Object.assign({}, states[stationOf(running)], { state: 'running' });
+    const latest = latestRun(runs);
+    const text = running ? tr('يعمل الآن: {0}', [RUN_NAME[running]]) : latest ? RUN_NAME[kindOf(latest)] + ': ' + headline(latest).text : tr('لم يُشغَّل بعد');
+    return { states, running, latest, current: running ? stationOf(running) : currentStation(runs, opts), text };
+  }
+
+  // The one figure shown under a station and in the history.
+  function headline(run) {
+    const r = run && run.result;
+    if (!r) return { text: run && run.meta && run.meta.cancelled ? tr('أُوقف') : tr('بلا نتيجة'), level: 'bad' };
+    if (r.status === 'stopped') return { text: tr('توقّف'), level: 'bad' };
+    if (r.status === 'error') return { text: tr('خطأ'), level: 'bad' };
+    const k = kindOf(run);
+    if (k === 'check') {
+      const items = (r.check && r.check.items) || [];
+      const fix = items.filter((i) => i.level === 'fix').length;
+      if (r.check && r.check.stopped) return { text: tr('لا تُرسم كما هي'), level: 'bad' };
+      return fix ? { text: tr('{0} للتصحيح', [fix]), level: 'bad' } : { text: items.length ? tr('جاهزة · {0} للتأكيد', [items.length]) : tr('جاهزة'), level: 'ok' };
+    }
+    if (k === 'edit') { const t = num(r.edit && r.edit.todo); return { text: t ? tr('{0} مخرج بلا أنبوب', [t]) : tr('ملف التعديل جاهز'), level: t ? 'warn' : 'ok' }; }
+    if (k === 'recalc') {
+      const q = r.recalc || {};
+      if (r.status === 'problems') return { text: tr('{0} مشكلة تمنع الحساب', [((q.blocking || []).length) || UNKNOWN]), level: 'bad' };
+      return { text: tr('{0} من {1} لها أنبوب', [show(q.outlets_with_pipe), show(q.outlets)]), level: num(q.outlets_with_pipe) === num(q.outlets) ? 'ok' : 'warn' };
+    }
+    if (r.status === 'nothing') return { text: tr('لم يتغيّر شيء'), level: 'warn' };
+    const o = r.outlets || {};
+    const m = missing(run);
+    return { text: tr('{0} من {1} موصولة', [show(o.routed), show(o.marked)]), level: m === 0 ? 'ok' : 'warn' };
+  }
+
+
+  // Texts of the drawing check and of the stage-3 findings, in the engineer's words.
+  const CHECK = {
+    no_zone: tr('وحدات خارج كل مضلّع MG-ZONE: لن تُرسم. أدخلها في مضلّع مجموعتها.'),
+    zone_avsu_count: tr('مجموعة ليس فيها صندوق صمامات واحد بالضبط: لن تُرسم.'),
+    zone_label_conflict: tr('مضلّع فيه اسمان: لن يُستعمل.'),
+    zone_overlap: tr('مضلّعان متداخلان: تأكد أيّ مجموعة يتبعها الصندوق.'),
+    unknown_block: tr('بلوك على طبقة غاز باسم غير معروف وخارج كل مضلّع: أُهمل.'),
+    outside_floor: tr('وحدة خارج حدود كل الطوابق: لن تُرسم.'),
+    not_on_gas_layer: tr('بلوكات باسم يشبه المخارج أو الصناديق على طبقة ليست طبقة غاز: لم تُقرأ. إن كانت مخارج فانقلها إلى طبقة غاز.'),
+    no_riser: tr('طابق بلا دوائر صاعد: لن يُرسم فيه شيء.'),
+    unit_on_other_floor: tr('وحدة في طابق غير طابق صندوقها: لن تُرسم.'),
+    pendant_gas_no_riser: tr('غاز يحتاجه pendant وليس له دائرة صاعد في الطابق: لن يُرسم ذلك الغاز.'),
+    plant_outside_floors: tr('بلوكات المحطة خارج كل الطوابق: لا مصدر.'),
+    extra_riser_circles: tr('دوائر صاعد خارج الصف الرئيسي: لن تُستعمل (صاعد ثانٍ؟).'),
+    repeated_riser_gas: tr('أكثر من دائرة لنفس الغاز في صف الصاعد: تُستعمل الأولى.'),
+    extra_plant_group: tr('أكثر من مجموعة بلوكات محطة: يُعتمد الأكبر مصدرًا.'),
+    mixed_departments: tr('مجموعة تجمع أقسامًا مختلفة: يُحسب تدفقها كلها على قسم واحد.'),
+    source: tr('موضع المصدر مستنتج: تأكد منه.'),
+    assumed_gases: tr('غازات هذه البلوكات غير مكتوبة لا في أسمائها ولا داخلها: التطبيق افترضها. تأكد منها.'),
+    gas_name_vs_labels: tr('اسم البلوك يذكر غازات غير المكتوبة داخله: اعتُمد الاسم. تأكد أيهما الصحيح.'),
+    box_gas_gap: tr('مجموعة تحتاج غازًا لا يذكره صندوق صماماتها: يُرسم الأنبوب مارًّا بجانب الصندوق. تأكد من طريقة عزله.'),
+    other: tr('ملاحظة من المحرّك (نصّه كما هو)'),
+  };
+  const CODE = {
+    NOT_JOINED_TO_RISER: (x) => tr('خطوط لا تتصل بالصاعد{0}. صِلها بالشبكة.', [x.refs && x.refs.length ? tr('، وعليها ') + x.refs.length + tr(' مخرج') : '']),
+    NOTHING_AT_RISER: () => tr('لا يوجد خط يبدأ من الصاعد. ارسم الخط الخارج من علامة الصاعد.'),
+    LOOP: () => tr('الخطوط تشكّل حلقة مغلقة. اقطع الحلقة: الشبكة شجرة.'),
+    NEAR_MISS: (x) => tr('نهاية خط قريبة مما بعدها ولا تلمسه (فجوة {0} م). مدّ الخط حتى يلمس.', [x.gap_m]),
+    NOT_THROUGH_OWN_BOX: (x) => tr('المخرج {0} لا يمرّ خطه بصندوق منطقته {1}.', [x.ref || '', x.zone || '']),
+    THROUGH_ANOTHER_BOX: (x) => tr('المخرج {0} يمرّ خطه بصندوق منطقة أخرى{1}.', [x.ref || '', x.through ? ' (' + [].concat(x.through).join(tr('، ')) + ')' : '']),
+    NOT_A_STRAIGHT_LINE: (x) => tr('عنصر غير مستقيم على MG-ROUTE ({0}). استعمل Line أو Polyline بلا أقواس.', [x.what || '']),
+    NOT_THE_EDIT_FILE: () => tr('هذا ليس ملف التعديل الذي أخرجه التطبيق. افتح ملف التعديل نفسه وعدّل فيه.'),
+    MARKERS_CHANGED: (x) => tr('علامات مقفلة تغيّرت على {0}: ناقصة {1}، زائدة {2}. لا تحرّك العلامات ولا تحذفها.', [x.layer || '', x.missing || 0, x.not_expected || 0]),
+    OUTSIDE_EVERY_FLOOR: (x) => tr('{0} خط خارج إطار كل الطوابق: أُهمل.', [x.pieces || '']),
+    GAP_JOINED: (x) => tr('فجوة {0} م أُغلقت تلقائيًا.', [x.gap_m]),
+    DEAD_END: () => tr('خط ينتهي عند لا شيء: لا يحمل غازًا وحُذف من النتيجة.'),
+    LOOSE_PIECE: (x) => tr('{0} خط منفصل لا يغذي مخرجًا: أُهمل.', [x.pieces || '']),
+    OUTLET_WITHOUT_PIPE: (x) => tr('المخرج {0} بلا أنبوب: خارج الحساب.', [x.ref || '']),
+    OUTLETS_ON_ONE_POINT: (x) => tr('مخارج على نقطة واحدة: {0}.', [(x.refs || []).join(tr('، '))]),
+  };
+  const ATT = {
+    not_routed: (a) => tr('{0} مخرج لم يُوصَل', [a.count]),
+    pressure: (a) => tr('فقد الضغط فوق الحد في {0}', [a.gases.join(tr(' و'))]),
+    rules_failed: (a) => tr('{0} من قواعد المهندس لم تتحقّق', [a.count]),
+    rules_review: (a) => tr('{0} من القواعد تحتاج مراجعتك', [a.count]),
+    for_engineer: (a) => tr('{0} بند لا يحسمه إلا المهندس', [a.count]),
+    repair_left: (a) => tr('{0} مخرج تُرك لك لتصله بيدك', [a.count]),
+    recalc_notices: (a) => tr('{0} ملاحظة من قراءة خطوطك', [a.count]),
+  };
+  function textOf(a) {
+    if (ATT[a.code]) return ATT[a.code](a);
+    if (a.item) return CODE[a.code] ? CODE[a.code](a.item) : (a.item.text || a.code);
+    return CHECK[a.code] || a.code;
+  }
+
+  const ORDER = ['bad', 'warn'];
+  const byLevel = (a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level);
+  const CHECK_LEVEL = { fix: 'bad', confirm: 'warn' };
+
+  // Everything one run has to say, in the fixed order of the result panel.
+  function summary(run, opts) { return withText(summary0(run, opts)); }
+  function summary0(run, opts) {
+    const hasKey = !!(opts && opts.hasKey);
+    const r = (run && run.result) || {};
+    const k = kindOf(run);
+    const hl = headline(run);
+    const s = { kind: k, title: tr('نتيجة ') + RUN_NAME[k], badge: hl, figures: [], attention: [], files: [], next: null, rules: null, stopped: null };
+    if (!run || !run.result) { s.stopped = { reason: 'none' }; return s; }
+    if (r.status === 'stopped' || r.status === 'error') {
+      s.stopped = { reason: r.status, message: r.message || '' };
+      s.next = { text: r.status === 'error' ? tr('أرسل تقرير المشكلة للمطوّر، ثم أعد التشغيل.') : tr('صحّح الرسمة كما في السبب، ثم أعد التشغيل.'),
+        primary: { label: k === 'check' ? tr('أعد الفحص') : tr('أعد التشغيل'), action: k === 'unknown' ? 'draw' : k } };
+      return s;
+    }
+    if (k === 'check') {
+      const c = r.check || {}, n = c.counts || {};
+      s.figures = [
+        num(n.units_in_groups) !== null ? { value: show(n.units_in_groups), of: show(n.units), label: tr('وحدة تدخل الرسم من المقروءة'), level: num(n.units_in_groups) < num(n.units) ? 'warn' : 'ok' }
+          : { value: show(n.units), of: null, label: tr('وحدة مقروءة'), level: '' },
+        { value: show(n.groups_usable), of: show(n.groups), label: tr('مجموعة صالحة للرسم'), level: num(n.groups_usable) !== null && num(n.groups_usable) < num(n.groups) ? 'bad' : '' },
+        { value: show(n.floors_with_riser), of: null, label: tr('طابق فيه صاعد'), level: num(n.floors_with_riser) === 0 ? 'bad' : '' },
+        { value: n.source_found === undefined ? UNKNOWN : (n.source_found ? tr('موجود') : tr('غير موجود')), of: null, label: tr('المصدر'), level: n.source_found === false ? 'warn' : '' },
+      ];
+      s.attention = (c.items || []).map((i) => ({ level: CHECK_LEVEL[i.level] || 'warn', code: i.code, count: i.n, where: i.where || [], blocks: i.blocks || null })).sort(byLevel);
+      if (c.stopped) s.stopped = { reason: 'stopped', message: c.stopped };
+      const ready = !!c.ready && !c.stopped;
+      const left = num(n.units) !== null && num(n.units_in_groups) !== null ? num(n.units) - num(n.units_in_groups) : null;
+      const anyway = !left ? tr('ارسم رغم ذلك') : left === 1 ? tr('ارسم مع استبعاد وحدة واحدة') : left === 2 ? tr('ارسم مع استبعاد وحدتين')
+        : left <= 10 ? tr('ارسم مع استبعاد {0} وحدات', [left]) : tr('ارسم مع استبعاد {0} وحدة', [left]);
+      s.next = ready
+        ? { text: tr('الرسمة جاهزة. الخطوة التالية: الرسم والحساب.'), primary: { label: tr('ارسم'), action: 'draw' }, secondary: { label: tr('أعد الفحص'), action: 'check' } }
+        : { text: tr('صحّح ما في القائمة الحمراء في ملفك الأصلي واحفظه، ثم أعد الفحص.'), hint: tr('التطبيق يقرأ ملفك من جديد إن تغيّر.'), primary: { label: tr('أعد الفحص'), action: 'check' }, secondary: { label: anyway, action: 'draw' } };
+      return s;
+    }
+    if (k === 'edit') {
+      const e = r.edit || {};
+      s.figures = [
+        { value: show(e.outlets), of: null, label: tr('مخرج'), level: '' },
+        { value: show(e.route_lines), of: null, label: tr('خط مسار على MG-ROUTE'), level: '' },
+        { value: show(e.todo), of: null, label: tr('مخرج بلا أنبوب (دائرة حمراء)'), level: num(e.todo) ? 'warn' : 'ok' },
+      ];
+      s.files = r.files && r.files.edit ? [{ kind: 'edit', path: r.files.edit }] : [];
+      s.next = { text: tr('افتح ملف التعديل في AutoCAD، ارسم وفق الشروط الأربعة، احفظ، ثم ارجع هنا.'), primary: { label: tr('أعد الحساب على ملف التعديل بعد حفظه'), action: 'recalc' }, secondary: { label: tr('أعد الحساب من ملف آخر…'), action: 'recalc-other' } };
+      return s;
+    }
+    if (k === 'recalc' && r.status === 'problems') {
+      const q = r.recalc || {};
+      s.figures = [
+        { value: show(q.outlets_with_pipe), of: show(q.outlets), label: tr('مخرج له أنبوب'), level: '' },
+        { value: show(q.connected_by_the_engineer), of: null, label: tr('وصلتَها بيدك'), level: '' },
+        { value: show(q.disconnected_by_the_engineer), of: null, label: tr('فصلتَها بيدك'), level: '' },
+        { value: String((q.blocking || []).length), of: null, label: tr('مشكلة تمنع الحساب'), level: 'bad' },
+      ];
+      s.attention = (q.blocking || []).map((x) => ({ level: 'bad', code: x.code, item: x, count: 1 }));
+      s.files = [q.edited ? { kind: 'edit', path: q.edited } : null, q.report ? { kind: 'report', path: q.report } : null].filter(Boolean);
+      s.next = { text: tr('صحّح هذه المواضع في ملف التعديل واحفظه، ثم أعد الحساب.'), primary: { label: tr('أعد الحساب على ملف التعديل بعد حفظه'), action: 'recalc-again' } };
+      return s;
+    }
+    // draw, repair, recalc done: the figures of a computed network
+    const o = r.outlets || {}, rules = r.rules || {}, press = r.pressure_within_limit || {};
+    const over = Object.entries(press).filter(([, ok]) => ok === false).map(([g]) => gas(g));
+    const m = missing(run);
+    s.rules = { met: num(rules.PASS) || 0, failed: num(rules.FAIL) || 0, review: (num(rules.REVIEW) || 0) + (num(rules.UNVERIFIED) || 0) };
+    const q = r.recalc || null;
+    s.figures = [
+      q ? { value: show(q.outlets_with_pipe), of: show(q.outlets), label: tr('مخرج له أنبوب'), level: num(q.outlets_with_pipe) === num(q.outlets) ? 'ok' : 'warn' }
+        : { value: show(o.routed), of: show(o.marked), label: tr('مخرج موصول'), level: m === 0 ? 'ok' : 'warn' },
+      { value: num(rules.FAIL) === null ? UNKNOWN : String(num(rules.FAIL)), of: null, label: tr('قاعدة لم تتحقّق'), level: num(rules.FAIL) ? 'bad' : 'ok' },
+      { value: Object.keys(press).length ? (over.length ? over.join(' ') : tr('ضمن الحد')) : UNKNOWN, of: null, label: over.length ? tr('فقد ضغط فوق الحد') : tr('فقد الضغط'), level: over.length ? 'bad' : (Object.keys(press).length ? 'ok' : '') },
+      { value: String((r.for_engineer || []).length), of: null, label: tr('بند ينتظر قرارك'), level: (r.for_engineer || []).length ? 'warn' : '' },
+    ];
+    if (k === 'repair' && r.repair) {
+      s.figures.splice(1, 0, { value: show(r.repair.connected), of: null, label: tr('وصلة أُضيفت وثبتت'), level: 'ok' });
+      s.figures.length = 4;
+    }
+    const att = [];
+    if (m) att.push({ level: 'bad', code: 'not_routed', count: m, list: o.not_routed || [] });
+    if (over.length) att.push({ level: 'bad', code: 'pressure', count: over.length, gases: over });
+    const failedRules = (rules.attention || []).filter((x) => x.status === 'FAIL');
+    if (num(rules.FAIL)) att.push({ level: 'bad', code: 'rules_failed', count: num(rules.FAIL), list: failedRules });
+    if ((r.for_engineer || []).length) att.push({ level: 'warn', code: 'for_engineer', count: r.for_engineer.length, list: r.for_engineer });
+    if (s.rules.review) att.push({ level: 'warn', code: 'rules_review', count: s.rules.review, list: (rules.attention || []).filter((x) => x.status !== 'FAIL') });
+    if (k === 'repair' && r.repair && num(r.repair.to_engineer)) att.push({ level: 'warn', code: 'repair_left', count: num(r.repair.to_engineer) });
+    if (q && (q.notices || []).length) att.push({ level: 'warn', code: 'recalc_notices', count: q.notices.length, list: q.notices });
+    s.attention = att.sort(byLevel);
+    const f = r.files || {};
+    s.files = [f.dxf ? { kind: 'dxf', path: f.dxf } : null, f.xlsx ? { kind: 'xlsx', path: f.xlsx } : null,
+      r.repair && r.repair.report ? { kind: 'report', path: r.repair.report } : null, q && q.report ? { kind: 'report', path: q.report } : null].filter(Boolean);
+    if (r.status === 'nothing') {
+      s.next = { text: tr('لم تثبت أي وصلة جديدة، فبقي التشغيل السابق كما هو. أكمل بيدك.'), primary: { label: tr('عدّل بيدك'), action: 'edit' } };
+    } else if (k === 'draw' && hasKey && (m || 0) > 0) {
+      s.next = { text: tr('الخطوة التالية: أكمل وصل {0} مخرج بالـ agent، أو عدّل بيدك مباشرة.', [m]), hint: tr('إكمال الوصل يحاول وصلها آليًا ويترك لك ما لم يستطعه.'),
+        primary: { label: tr('أكمل الوصل'), action: 'repair' }, secondary: { label: tr('عدّل بيدك'), action: 'edit' } };
+    } else if (k === 'recalc') {
+      s.next = { text: tr('اكتمل الحساب على خطوطك. لتغيير شيء: عدّل الملف نفسه وأعد الحساب.'), primary: { label: tr('افتح ملف التعديل'), action: 'open-edit' }, secondary: { label: tr('أعد الحساب على ملف التعديل بعد حفظه'), action: 'recalc-again' } };
+    } else {
+      s.next = { text: m ? tr('الخطوة التالية: صِل المخارج الباقية ({0}) أو غيّر أي مسار بيدك في ملف التعديل.', [m]) : tr('الخطوة التالية: راجع المسارات، وغيّر ما تريد بيدك في ملف التعديل.'),
+        hint: hasKey || k !== 'draw' ? '' : tr('إكمال الوصل الآلي يحتاج مفتاح API في الإعدادات.'), primary: { label: tr('عدّل بيدك'), action: 'edit' } };
+    }
+    return s;
+  }
+  function withText(s) { s.attention.forEach((x) => { x.text = textOf(x); }); return s; }
+
+  const api = { STATIONS, RUN_NAME, UNKNOWN, CHECK, CODE, textOf, kindOf, stationOf, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.MGStages = api;
+})(typeof window !== 'undefined' ? window : globalThis);

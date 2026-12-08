@@ -1,0 +1,117 @@
+"""Drawing pre-check: read a marked drawing with the engine's own reading stage and say what must be fixed.
+
+Nothing is routed, sized or written to a drawing. The engine is run up to its plan stage (the same code a full run
+starts with), and what it reports is sorted into things the engineer must fix (outlets would be lost) and things he
+should confirm (the package filled a value in). No agent is called. An item the app has no text for keeps the
+engine's own sentence, so nothing is hidden.
+"""
+from __future__ import annotations
+
+import json
+from collections import OrderedDict
+from pathlib import Path
+
+# engine issue kind -> (code shown by the app, level)
+KINDS = {
+    "no_zone": ("no_zone", "fix"),
+    "zone_avsu_count": ("zone_avsu_count", "fix"),
+    "zone_label_conflict": ("zone_label_conflict", "fix"),
+    "zone_overlap": ("zone_overlap", "confirm"),
+    "unknown_equipment": ("unknown_block", "fix"),
+    "floor": ("outside_floor", "fix"),
+    "extra_riser_circles": ("extra_riser_circles", "confirm"),
+    "repeated_riser_gas": ("repeated_riser_gas", "confirm"),
+    "extra_plant_group": ("extra_plant_group", "confirm"),
+    "plant_outside_floors": ("plant_outside_floors", "fix"),
+    "gas_name_vs_labels": ("gas_name_vs_labels", "confirm"),      # engine 3.3
+}
+# plan item id prefix -> (code, level); E-* items repeat the equipment issues and are skipped
+PLAN_IDS = [("P-RISER-", "no_riser", "fix"), ("P-ZONEFLOOR-", "unit_on_other_floor", "fix"), ("P-PENDANTGAS-", "pendant_gas_no_riser", "fix"),
+            ("P-ZONEDEPT-", "mixed_departments", "confirm"), ("P-AVSUGAS-", "box_gas_gap", "confirm"), ("P-SOURCE", "source", "confirm")]
+LEVELS = ["fix", "confirm"]
+MAX_WHERE = 60
+
+
+def _add(items, code, level, where=None, n=1):
+    it = items.setdefault(code, {"code": code, "level": level, "n": 0, "where": []})
+    it["n"] += n
+    if where and len(it["where"]) < MAX_WHERE:
+        it["where"].append(where)
+
+
+def build_report(equipment, plan, registry):
+    items = OrderedDict()
+    for i in equipment.get("issues") or []:
+        code, level = KINDS.get(i.get("kind"), ("other", "confirm"))
+        w = {"floor": i.get("floor"), "xy": i.get("xy"), "name": i.get("name") or i.get("id"), "id": i.get("id")}
+        if code in ("other", "zone_avsu_count", "zone_label_conflict", "extra_riser_circles", "repeated_riser_gas", "gas_name_vs_labels"):
+            w["detail"] = i.get("detail")
+        _add(items, code, level, w)
+    for what, n in (equipment.get("ignored") or {}).items():
+        if "non-gas layer" in what and n:
+            _add(items, "not_on_gas_layer", "confirm", {"detail": what}, n)
+    for u in (plan or {}).get("unresolved") or []:
+        uid = str(u.get("id") or "")
+        if uid.startswith("E-"):
+            continue
+        for prefix, code, level in PLAN_IDS:
+            if uid.startswith(prefix):
+                _add(items, code, level, {"floor": uid[len(prefix):] if code == "no_riser" else None, "name": uid[len(prefix):] or None,
+                                          "detail": u.get("proposal")})
+                break
+        else:
+            _add(items, "other", "confirm", {"name": uid, "detail": f"{u.get('decision')}: {u.get('proposal')}"})
+    blocks = OrderedDict()
+    for d in registry or []:
+        basis = str(d.get("gases_basis") or "")
+        if basis.startswith("name") or basis.startswith("engineer rule") or basis == "block labels":   # written, not assumed
+            continue
+        rep = (d.get("representations") or [{}])[0]
+        key = (rep.get("family") or "?", tuple(d.get("gases") or []), basis)
+        blocks[key] = blocks.get(key, 0) + 1
+    if blocks:
+        items["assumed_gases"] = {"code": "assumed_gases", "level": "confirm", "n": sum(blocks.values()), "where": [],
+                                  "blocks": [{"name": k[0], "units": n, "gases": list(k[1]), "basis": k[2]} for k, n in blocks.items()]}
+    ordered = sorted(items.values(), key=lambda it: LEVELS.index(it["level"]))
+    risers = equipment.get("risers") or {}
+    counts = {"units": equipment.get("terminals", 0), "units_in_groups": len(registry or []), "avsus": equipment.get("avsus", 0),
+              "groups": equipment.get("zones", 0), "groups_usable": equipment.get("routable_zones", 0),
+              "floors_with_riser": len(risers), "source_found": bool(equipment.get("sources"))}
+    return {"ready": not any(it["level"] == "fix" for it in ordered), "counts": counts, "items": ordered}
+
+
+def _load(p):
+    try:
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def run_check(spec, out):
+    from medgas_architect.pipeline import run
+    out = Path(out)
+    project = {"hospital_beds": int(spec["beds"])} if spec.get("beds") else {}
+    r = run(str(spec["drawing"]), out, unit=spec["unit"], project=project, provider=None, stop_after="plan", maps=False, equipment=True)
+    eq = _load(out / "equipment.json") or {}
+    if r.get("stopped"):
+        rep = build_report(eq, {}, [])
+        rep["ready"] = False
+        rep["stopped"] = str((r["stopped"] or {}).get("reason") or "").strip()[:1500]
+        msg = "The drawing cannot be run as it is."
+    else:
+        rep = build_report(eq, r.get("plan") or {}, _load(out / "demand-registry.json") or [])
+        fix = sum(1 for i in rep["items"] if i["level"] == "fix")
+        msg = (f"Read {rep['counts']['units']} units in {rep['counts']['groups']} groups; "
+               f"{fix} kind(s) of problem to fix, {len(rep['items']) - fix} to confirm. Nothing was routed.")
+    if spec.get("geom_dir"):                      # keep what a preview needs of the drawing, before the state goes
+        try:
+            import geomindex
+            geomindex.ensure_index(out, spec["drawing"], spec["geom_dir"])
+        except Exception as ex:                   # a preview is a convenience: the check result stands without it
+            (out / "geom-error.txt").write_text(f"{type(ex).__name__}: {ex}", encoding="utf-8")
+    for name in ("state.pkl",):                   # the check keeps its report only, not the engine's working state
+        try:
+            (out / name).unlink()
+        except OSError:
+            pass
+    return {"status": "checked", "message": msg, "check": rep, "agent": {"used": False, "calls": 0, "pending_requests": 0}}

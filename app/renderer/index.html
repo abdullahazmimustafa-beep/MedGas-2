@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; media-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedGas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top" id="top" hidden>
+  <button class="back" id="back" aria-label="رجوع" title="رجوع" data-tr-title>‹ <span data-tr>رجوع</span></button>
+  <button class="link" id="home">MedGas</button>
+  <button class="pulse" id="pulse" hidden>♥</button>
+  <nav id="nav">
+    <button data-go="new" data-tr>مشروع جديد</button>
+    <button data-go="projects" data-tr>المشاريع</button>
+    <button data-go="rules" data-tr>القواعد</button>
+    <button data-go="settings" data-tr>الإعدادات</button>
+  </nav>
+  <button class="jobpill" id="jobPill" hidden></button>
+</header>
+<main id="view"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="i18n.js"></script>
+<script src="rules-ar.js"></script>
+<script src="rules-en.js"></script>
+<script src="start-anim.js"></script>
+<script src="newproject.js"></script>
+<script src="heart.js"></script>
+<script src="engtext.js"></script>
+<script src="stages.js"></script>
+<script src="details.js"></script>
+<script src="viewer.js"></script>
+<script src="problems.js"></script>
+<script src="project.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

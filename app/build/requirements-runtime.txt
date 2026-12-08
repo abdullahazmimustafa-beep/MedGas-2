@@ -1,0 +1,41 @@
+# Python libraries inside the application (macOS and Windows alike), Python 3.13.18 (python-build-standalone 20261201).
+# Exactly the set of the macOS build: the engine's production requirements (bundles/medgas-architect-*/requirements.txt)
+# plus the agent client and their dependencies, every version pinned.
+ezdxf==1.4.5
+shapely==2.2.0
+networkx==3.7
+numpy==2.5.3
+scipy==1.18.1
+matplotlib==3.11.2
+openpyxl==3.1.5
+jsonschema==4.26.0
+pillow==12.3.0
+anthropic==2.17.0
+annotated_types==0.8.0
+anyio==4.16.0
+attrs==26.1.0
+contourpy==1.4.0
+cycler==0.12.1
+docstring_parser==0.18.0
+et_xmlfile==2.0.0
+fonttools==4.69.1
+h11==0.16.0
+httpcore2==2.18.0
+httpx2==2.18.0
+idna==3.21
+jiter==0.19.0
+jsonschema_specifications==2025.9.1
+kiwisolver==1.5.1
+opentelemetry_api==1.46.1
+packaging==26.4
+pydantic==2.14.4
+pydantic_core==2.50.5
+pyparsing==3.3.3
+python_dateutil==4.0.0
+referencing==0.37.0
+rpds_py==2026.9.1
+sniffio==1.3.1
+truststore==0.10.5
+typing_extensions==4.16.0
+typing_inspection==0.4.5
+tzdata==2026.6

@@ -1,0 +1,1032 @@
+{
+ "template": "MedGas block template 1.0",
+ "units": "mm",
+ "source": "engineer's block library (unchanged geometry and names)",
+ "blocks": [
+  {
+   "name": "2 GASES",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 937.5,
+   "app_reads": [
+    "O2",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 8,
+    "sets": [
+     [
+      [
+       "O2",
+       "VAC"
+      ],
+      8
+     ]
+    ],
+    "per_drawing": {
+     "warith": 8
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    1500,
+    322
+   ]
+  },
+  {
+   "name": "BHU  G MD+",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1000.0,
+   "app_reads": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": null,
+   "status": "agrees",
+   "size_mm": [
+    1500,
+    381
+   ]
+  },
+  {
+   "name": "bhu 5 gasess",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1000.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "evidence": null,
+   "status": "agrees",
+   "size_mm": [
+    1500,
+    381
+   ]
+  },
+  {
+   "name": "bhu 6 gases",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1000.0,
+   "app_reads": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 7,
+    "sets": [
+     [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      7
+     ]
+    ],
+    "per_drawing": {
+     "warith": 7
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    1500,
+    381
+   ]
+  },
+  {
+   "name": "BR",
+   "role": "terminal",
+   "layer": "Medical Gases Sofuh",
+   "scale": 0.943,
+   "app_reads": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 24,
+    "sets": [
+     [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      24
+     ]
+    ],
+    "per_drawing": {
+     "warith": 19,
+     "royal": 5
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    368,
+    2500
+   ]
+  },
+  {
+   "name": "Bridge 10 GAses",
+   "role": "terminal",
+   "layer": "Medical Gases Sofuh",
+   "scale": 1000.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "evidence": null,
+   "status": "agrees",
+   "size_mm": [
+    2789,
+    268
+   ]
+  },
+  {
+   "name": "Bridge 3 gases",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": null,
+   "status": "agrees",
+   "size_mm": [
+    2500,
+    232
+   ]
+  },
+  {
+   "name": "Column 6 gases",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 12,
+    "sets": [
+     [
+      [
+       "MA4",
+       "MA7",
+       "VAC"
+      ],
+      12
+     ]
+    ],
+    "per_drawing": {
+     "royal": 12
+    }
+   },
+   "status": "confirm",
+   "size_mm": [
+    434,
+    247
+   ]
+  },
+  {
+   "name": "hb1-doğum",
+   "role": "terminal",
+   "layer": "med-gaz",
+   "scale": 9.375,
+   "app_reads": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 158,
+    "sets": [
+     [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      158
+     ]
+    ],
+    "per_drawing": {
+     "warith": 112,
+     "royal": 46
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    1500,
+    322
+   ]
+  },
+  {
+   "name": "LDRP BHU 4 GASES",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 937.5,
+   "app_reads": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 6,
+    "sets": [
+     [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      6
+     ]
+    ],
+    "per_drawing": {
+     "warith": 3,
+     "karbala": 3
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    1500,
+    322
+   ]
+  },
+  {
+   "name": "NICU Column 6 GASES",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1000.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "MA7",
+    "VAC",
+    "AGSS"
+   ],
+   "basis": "type:theatre pendant",
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "confirm",
+   "size_mm": [
+    803,
+    445
+   ]
+  },
+  {
+   "name": "WALL OUTLET 2 GASES-",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 4,
+    "sets": [
+     [
+      [
+       "O2",
+       "VAC"
+      ],
+      4
+     ]
+    ],
+    "per_drawing": {
+     "warith": 4
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    300,
+    175
+   ]
+  },
+  {
+   "name": "WALL OUTLET 3 GASES.",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 4,
+    "sets": [
+     [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      4
+     ]
+    ],
+    "per_drawing": {
+     "warith": 4
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    570,
+    175
+   ]
+  },
+  {
+   "name": "WALL OUTLET 5 GASES.",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 4,
+    "sets": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS"
+      ],
+      4
+     ]
+    ],
+    "per_drawing": {
+     "warith": 4
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    840,
+    175
+   ]
+  },
+  {
+   "name": "Wall outlet 6 gases MA7",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "MA7",
+    "VAC",
+    "AGSS"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "N2O",
+    "MA4",
+    "MA7",
+    "VAC",
+    "AGSS"
+   ],
+   "evidence": null,
+   "status": "agrees",
+   "size_mm": [
+    975,
+    175
+   ]
+  },
+  {
+   "name": "WALLOUTLET 6 GASES CO2",
+   "role": "terminal",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS",
+    "CO2"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS",
+    "CO2"
+   ],
+   "evidence": {
+    "kind": "terminal",
+    "n": 2,
+    "sets": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS",
+       "CO2"
+      ],
+      2
+     ]
+    ],
+    "per_drawing": {
+     "warith": 2
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    975,
+    175
+   ]
+  },
+  {
+   "name": "pen1",
+   "role": "unknown",
+   "layer": "med-gaz",
+   "scale": -15.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": {
+    "kind": "terminal",
+    "n": 12,
+    "sets": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS"
+      ],
+      6
+     ],
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "MA7",
+       "VAC",
+       "AGSS",
+       "CO2"
+      ],
+      4
+     ],
+     [
+      [
+       "O2",
+       "MA4",
+       "MA7",
+       "VAC",
+       "CO2"
+      ],
+      2
+     ]
+    ],
+    "per_drawing": {
+     "warith": 12
+    }
+   },
+   "status": "confirm",
+   "size_mm": [
+    1625,
+    1596
+   ]
+  },
+  {
+   "name": "ABSU 2 GASES 2026",
+   "role": "avsu",
+   "layer": "O2",
+   "scale": 1000.0,
+   "app_reads": [
+    "O2",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "avsu",
+    "n": 4,
+    "sets": [
+     [
+      [
+       "O2",
+       "VAC"
+      ],
+      4
+     ]
+    ],
+    "per_drawing": {
+     "warith": 4
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    479,
+    225
+   ]
+  },
+  {
+   "name": "AVSU 1 GASES 2026",
+   "role": "avsu",
+   "layer": "O2",
+   "scale": 1000.0,
+   "app_reads": [
+    "O2"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2"
+   ],
+   "evidence": null,
+   "status": "agrees",
+   "size_mm": [
+    479,
+    229
+   ]
+  },
+  {
+   "name": "AVSU 1-3 GASES 2026",
+   "role": "avsu",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "avsu",
+    "n": 24,
+    "sets": [
+     [
+      [
+       "O2",
+       "MA4",
+       "VAC"
+      ],
+      24
+     ]
+    ],
+    "per_drawing": {
+     "warith": 24
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    479,
+    220
+   ]
+  },
+  {
+   "name": "AVSU 4 GASES -2026",
+   "role": "avsu",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC"
+   ],
+   "evidence": {
+    "kind": "avsu",
+    "n": 3,
+    "sets": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC"
+      ],
+      2
+     ],
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS"
+      ],
+      1
+     ]
+    ],
+    "per_drawing": {
+     "warith": 3
+    }
+   },
+   "status": "confirm",
+   "size_mm": [
+    580,
+    221
+   ]
+  },
+  {
+   "name": "AVSU 5 GASES 2026",
+   "role": "avsu",
+   "layer": "O2",
+   "scale": 1000.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "MA7",
+    "VAC"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "N2O",
+    "MA4",
+    "MA7",
+    "VAC"
+   ],
+   "evidence": null,
+   "status": "agrees",
+   "size_mm": [
+    770,
+    246
+   ]
+  },
+  {
+   "name": "AVSU 5 GASES CO2",
+   "role": "avsu",
+   "layer": "O2",
+   "scale": 1000.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "CO2"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "CO2"
+   ],
+   "evidence": {
+    "kind": "avsu",
+    "n": 2,
+    "sets": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "VAC",
+       "AGSS",
+       "CO2"
+      ],
+      2
+     ]
+    ],
+    "per_drawing": {
+     "warith": 2
+    }
+   },
+   "status": "confirm",
+   "size_mm": [
+    770,
+    5526
+   ]
+  },
+  {
+   "name": "AVSU 5-6 GASES-2026",
+   "role": "avsu",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": [
+    "O2",
+    "N2O",
+    "MA4",
+    "MA7",
+    "VAC",
+    "CO2"
+   ],
+   "basis": "block labels",
+   "written_inside_block": [
+    "O2",
+    "N2O",
+    "MA4",
+    "MA7",
+    "VAC",
+    "CO2"
+   ],
+   "evidence": {
+    "kind": "avsu",
+    "n": 6,
+    "sets": [
+     [
+      [
+       "O2",
+       "N2O",
+       "MA4",
+       "MA7",
+       "VAC",
+       "CO2"
+      ],
+      6
+     ]
+    ],
+    "per_drawing": {
+     "warith": 6
+    }
+   },
+   "status": "agrees",
+   "size_mm": [
+    770,
+    224
+   ]
+  },
+  {
+   "name": "MANIFOLD 25",
+   "role": "plant",
+   "layer": "PDF_Geometry",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    458,
+    225
+   ]
+  },
+  {
+   "name": "VIE Control Panel",
+   "role": "plant",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    770,
+    187
+   ]
+  },
+  {
+   "name": "LV 108 mm",
+   "role": "line valve",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    110,
+    36
+   ]
+  },
+  {
+   "name": "LV 15 mm",
+   "role": "line valve",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    110,
+    36
+   ]
+  },
+  {
+   "name": "LV 22 mm",
+   "role": "line valve",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    110,
+    35
+   ]
+  },
+  {
+   "name": "LV 28 mm",
+   "role": "line valve",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    110,
+    37
+   ]
+  },
+  {
+   "name": "LV 35 MM",
+   "role": "line valve",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    110,
+    37
+   ]
+  },
+  {
+   "name": "LV 42 mm",
+   "role": "line valve",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    110,
+    35
+   ]
+  },
+  {
+   "name": "LV 54 mm",
+   "role": "line valve",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    110,
+    35
+   ]
+  },
+  {
+   "name": "LV 76 mm",
+   "role": "line valve",
+   "layer": "O2",
+   "scale": 1.0,
+   "app_reads": null,
+   "basis": null,
+   "written_inside_block": null,
+   "evidence": null,
+   "status": "info",
+   "size_mm": [
+    110,
+    36
+   ]
+  }
+ ]
+}
