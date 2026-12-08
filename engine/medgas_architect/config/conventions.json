@@ -427,6 +427,8 @@
   "DUCT",
   "شفت"
  ],
+ "shaft_max_area_m2": 30,
+ "note_on_shaft_max_area_m2": "engine 4.0: a label matching shaft_vocabulary (SHAFT, RISER, DUCT...) makes a region larger than this a shaft too, unless the region has other evidence of another kind (a circulation text, the long-and-narrow corridor shape, or a department text); then it keeps that kind and the overruled label is listed for the engineer (plan item P-SHAFTLABEL with floor, region, label, area). A region whose only evidence is a shaft label stays a shaft whatever its size. Sizes: a service riser or duct is a few m2; a passenger lift shaft is about 2 x 2.5 m per car; a bed lift (about 2,000-2,500 kg, car about 1.4-1.5 x 2.4-2.7 m) needs a shaft of roughly 2.4-2.7 x 2.9-3.1 m, about 7-8 m2, so a bank of four bed lifts in one shaft is about 30 m2 or more (approximate figures from common lift-planning tables; they are why size alone never opens a region). 30 m2 is the size above which a shaft label meeting other evidence is not trusted to close a region. On the three learning drawings the regions taken as shafts by their drawn cross were 1.2-17 m2 (35 regions; one further crossed region of 654 m2 is a void, outside this rule). The drawn-cross shaft rule is not limited by this value.",
  "source_room_vocabulary": [
   "MEDICAL\\s*GAS",
   "GAS\\s*PLANT",

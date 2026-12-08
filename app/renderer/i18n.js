@@ -246,6 +246,7 @@
  "بلوك على طبقة غاز باسم غير معروف وخارج كل مضلّع: أُهمل.": "A block on a gas layer with an unknown name, outside every polyline: ignored.",
  "وحدة خارج حدود كل الطوابق: لن تُرسم.": "A unit outside every floor: it will not be drawn.",
  "بلوكات باسم يشبه المخارج أو الصناديق على طبقة ليست طبقة غاز: لم تُقرأ. إن كانت مخارج فانقلها إلى طبقة غاز.": "Blocks named like outlets or boxes on a non-gas layer: not read. If they are outlets, move them to a gas layer.",
+ "مخارج داخل مضلّع MG-ZONE على طبقة ليست طبقة غاز: لن يصلها غاز. انقلها إلى طبقة غاز.": "Outlets inside an MG-ZONE polygon on a non-gas layer: they get no gas. Move them to a gas layer.",
  "طابق بلا دوائر صاعد: لن يُرسم فيه شيء.": "A floor without riser circles: nothing will be drawn on it.",
  "وحدة في طابق غير طابق صندوقها: لن تُرسم.": "A unit on a different floor from its box: it will not be drawn.",
  "غاز يحتاجه pendant وليس له دائرة صاعد في الطابق: لن يُرسم ذلك الغاز.": "A gas a pendant needs has no riser circle on the floor: that gas will not be drawn.",

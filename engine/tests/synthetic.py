@@ -76,7 +76,7 @@ def make_floor(path, spec=None, doc=None):
             ya, yb = (0, y0c) if side == 0 else (y1c, H)
             poly = [T(x0, ya), T(x0 + room_w, ya), T(x0 + room_w, yb), T(x0, yb)]
             if side == 0 and i == prohibited_idx:
-                label, dept = "WC", None
+                label, dept = spec.get("prohibited_label", "WC"), None
                 truth["prohibited"].append(poly)
             else:
                 dept = depts[side % len(depts)]
@@ -105,6 +105,8 @@ def make_floor(path, spec=None, doc=None):
         truth["columns"].append([T(*p) for p in sq])
     ents.append(("text", "CORRIDOR", T(W / 2, y0c + corr / 2), 0.25))
     ents.append(("text", "MEDICAL GAS PLANT", T(0.3, y0c + 0.3), 0.2))
+    for txt, x, y in spec.get("extra_texts", []):            # further labels in plan metres, e.g. a riser tag in the corridor
+        ents.append(("text", txt, T(x, y), 0.2))
     if spec.get("shuffle"):
         random.Random(spec["shuffle"]).shuffle(ents)
     for e in ents:

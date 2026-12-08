@@ -24,6 +24,7 @@ KINDS = {
     "extra_plant_group": ("extra_plant_group", "confirm"),
     "plant_outside_floors": ("plant_outside_floors", "fix"),
     "gas_name_vs_labels": ("gas_name_vs_labels", "confirm"),      # engine 3.3
+    "terminal_off_gas_layer": ("terminal_off_gas_layer", "fix"),  # engine 4.0: inside a group, it gets no gas
 }
 # plan item id prefix -> (code, level); E-* items repeat the equipment issues and are skipped
 PLAN_IDS = [("P-RISER-", "no_riser", "fix"), ("P-ZONEFLOOR-", "unit_on_other_floor", "fix"), ("P-PENDANTGAS-", "pendant_gas_no_riser", "fix"),
@@ -44,10 +45,15 @@ def build_report(equipment, plan, registry):
     for i in equipment.get("issues") or []:
         code, level = KINDS.get(i.get("kind"), ("other", "confirm"))
         w = {"floor": i.get("floor"), "xy": i.get("xy"), "name": i.get("name") or i.get("id"), "id": i.get("id")}
-        if code in ("other", "zone_avsu_count", "zone_label_conflict", "extra_riser_circles", "repeated_riser_gas", "gas_name_vs_labels"):
+        if code in ("other", "zone_avsu_count", "zone_label_conflict", "extra_riser_circles", "repeated_riser_gas", "gas_name_vs_labels",
+                    "terminal_off_gas_layer"):
             w["detail"] = i.get("detail")
         _add(items, code, level, w)
+    # blocks off the gas layers: those inside a group are already a "fix" item above (engine 4.0); the rest stay a question
+    in_group = sum(1 for i in equipment.get("issues") or [] if i.get("kind") == "terminal_off_gas_layer")
     for what, n in (equipment.get("ignored") or {}).items():
+        if "non-gas layer" in what and what.startswith("terminal"):
+            n -= min(in_group, n)
         if "non-gas layer" in what and n:
             _add(items, "not_on_gas_layer", "confirm", {"detail": what}, n)
     for u in (plan or {}).get("unresolved") or []:

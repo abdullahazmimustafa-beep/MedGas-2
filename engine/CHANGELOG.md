@@ -34,6 +34,24 @@
   and `auto-planned` force one. The mode is written to `job-result.json` (`"equipment"` | `"auto-planned"`). With
   `stop_after="plan"` an unmarked drawing returns after the reading. `understand.ask_pictures` asks the picture task for chosen
   regions outside `understand` (the crossing stage), with the same answer cache.
+- **Three general faults** (first seen on a large test drawing; fixed by general rules, tested on synthetic floors in
+  `tests/test_v40_atrium_faults.py`):
+  - *Shaft size* (`understand/rooms.py`, setting `shaft_max_area_m2` = 30 in `config/conventions.json` with its reason):
+    a label matching `shaft_vocabulary` makes a region a shaft when the region is at most 30 m2, or when nothing else
+    says what the region is. A larger region with other evidence of its kind (a circulation text, the long-and-narrow
+    corridor shape, or a department text) keeps that kind (a RISER tag in a corridor no longer closes the corridor); the
+    overruled label is written in the region's notes and listed for the engineer as plan item
+    `P-SHAFTLABEL-<floor>-<region>` (label, area, kept kind), in both planning modes. A large region labelled only as
+    a shaft (a lift bank) stays a shaft. The drawn-cross shaft rule is unchanged.
+  - *Zero routed is not done* (`api.run_job`): a run that routes 0 of its planned outlets (at least one) ends with status
+    `stopped`, the most frequent reasons in the message; outlets, files and the detail are still in the result.
+  - *Upsizing past a maxed section* (`calc/calculate.py` `_size`): the section to enlarge is chosen among the sections
+    that can still grow (same order and tie-breaks as before); the gas stops with "largest table diameter still
+    insufficient" only when none can. Results are unchanged wherever no section reached the largest table diameter.
+  - *Terminals off the gas layers inside a group* (`equipment/read.py`): a terminal-unit block (same name/definition
+    rules) on a non-gas layer inside an MG-ZONE group is reported as issue `terminal_off_gas_layer` with its place and
+    group (it gets no gas); the app's check shows it as a "fix" item. Such blocks outside every group stay counted in
+    `ignored` only.
 
 ## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own
