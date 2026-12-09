@@ -16,8 +16,9 @@ Statuses (never silently dropped):
                       from a verified room region + approved gas programme for that department
   proposed            any one of: role from geometry only, room by line of sight, department or programme
                       not approved
-  ambiguous           role confirmed but department unknown, or two departments in sight, or the room's name is
-                      in no vocabulary and undecided (B1: "room name not recognised")
+  ambiguous           role confirmed but department unknown, or two departments in sight; B1: also a confirmed
+                      patient role in a room whose name no vocabulary reads, or in a space read as circulation from
+                      its shape alone (both unanswered)
   excluded            role confirmed, but placed in a non-clinical/circulation/prohibited region
                       (e.g. a parked stretcher); kept with its reason
   unresolved          role unknown / visual-only detection without vector support
@@ -212,14 +213,22 @@ def _make(k, fl, role, reps, xy, xy_basis, reg, label, contain, programme, appro
         status = "proposed" if status == "confirmed_required" else status
         reasons.append("room label associated by line of sight, not by a closed room boundary")
     from . import rooms as _RM
-    unread = (not answered and rkind == "non_clinical"
-              and next((n for n in reg.notes if str(n).startswith(_RM.NAME_NOT_RECOGNISED)), None))
+    # B1: two readings are not evidence enough to drop a patient position whose role is confirmed (vocabulary,
+    # engineer or agent): a room name no vocabulary reads, and a corridor-like shape with no circulation text. Such a
+    # position stays open and the engineer is asked (spec 6.1 item 2); an answered region is never reopened, and a
+    # position of an unconfirmed role keeps the outcome it had before.
+    confirmed_patient = role_status == "confirmed" and role in PATIENT_ROLES and bool(reps)
+    has_note = lambda prefix: any(str(n).startswith(prefix) for n in (reg.notes if reg is not None else []))
+    unread = confirmed_patient and not answered and rkind == "non_clinical" and has_note(_RM.NAME_NOT_RECOGNISED)
+    by_shape = confirmed_patient and not answered and rkind == "circulation" and has_note(_RM.CIRC_BY_SHAPE)
     if dept is None and unread:
-        # B1: a room name no vocabulary reads is not evidence of a non-clinical room: the position stays open and
-        # the engineer is asked about the label (spec 6.1 item 2)
-        status = "ambiguous" if role_status == "confirmed" else "unresolved"
+        status = "ambiguous"
         reasons.append(f"room name not recognised ('{label or '-'}'): no vocabulary reads it and neither the engineer "
                        "nor the agent decided it; the engineer is asked what the room is")
+    elif dept is None and by_shape:
+        status = "ambiguous"
+        reasons.append(f"{_RM.BEDDED_NOT_CIRCULATION} the space was read as circulation from its shape alone (no "
+                       "circulation text); a confirmed patient position stands in it, so the engineer is asked what it is")
     elif dept is None:
         if rkind in ("circulation", "non_clinical", "prohibited", "source_room", "shaft") or (answered and rkind == "exterior"):
             status = "excluded"

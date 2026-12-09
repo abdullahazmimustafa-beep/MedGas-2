@@ -2,11 +2,12 @@
 
 1. Room shape measures do not depend on how the drawing is turned: the same plan drawn at any angle gives the same
    region kinds and the same reading questions. A room holding a patient position is never read as circulation by
-   its shape alone.
+   its shape alone: a position of a confirmed patient role in a space read as circulation from its shape only stays
+   open and is asked (the space keeps its routing kind); an answered region is never reopened.
 2. Every planned outlet that is not routed is listed with its reason (never an empty list when routed < planned);
    on a turned drawing the outlets are routed as on the upright one.
 3. A room whose name no vocabulary reads, and that neither the engineer nor the agent decided, keeps its patient
-   positions unsettled ("room name not recognised"), so the engineer is asked about the label. A recognised
+   positions of a confirmed role unsettled ("room name not recognised"), so the engineer is asked about the label. A recognised
    non-clinical name is unchanged. Marked (equipment-mode) drawings give the same results as before.
 All drawings are synthetic (tests/synthetic.py) or copies of the CI sample changed in the test.
 """
@@ -92,34 +93,65 @@ def test_oriented_extents_are_rotation_invariant():
         assert L == pytest.approx(75, abs=2.5) and B == pytest.approx(60, abs=2.5)
 
 
-def test_a_bedded_room_is_never_circulation_by_its_shape_alone():
-    # two unnamed rooms 10 x 3 m: long and narrow like a corridor, but each holds beds
-    spec = {"rooms_per_side": 2, "room_w": 10.0, "room_d": 3.0, "corridor_w": 2.0, "room_labels": {"1,0": None, "1,1": None}}
-    truth, S, model = _reading(spec)
-    kinds = {_kind_at(S, p["connection"]) for p in truth["positions"]}
-    assert "circulation" not in kinds
+BEDDED_LONG = {"rooms_per_side": 2, "room_w": 10.0, "room_d": 3.0, "corridor_w": 2.0, "room_labels": {"1,0": None, "1,1": None}}
+
+
+def test_a_bedded_space_is_never_settled_as_circulation_by_its_shape_alone():
+    # two unnamed rooms 10 x 3 m: long and narrow like a corridor, but each holds beds of a confirmed role
+    _, S, model = _reading(BEDDED_LONG)
     sp = next(iter(S["spaces"].values()))
     open_ = [d for d in S["demands"] if d.status in ("ambiguous", "unresolved")]
-    assert open_, "positions in the unnamed bedded rooms must stay open"
+    assert open_ and not [d for d in S["demands"] if d.status == "excluded"]
     for d in open_:
         reg = sp.regions[d.region]
-        assert reg.kind == "unlabelled"
-        assert any("patient position" in n for n in reg.notes), reg.notes
+        assert reg.kind == "circulation"                                 # routing kind unchanged
+        assert any(n.startswith(RM.BEDDED_NOT_CIRCULATION) for n in reg.notes), reg.notes
+        assert any(r.startswith(RM.BEDDED_NOT_CIRCULATION) for r in d.reasons)
+    # the full card set of this floor: one unnamed-room card for the two bedded regions, nothing else. The bed that
+    # sees "WC" through an opening is asked in its own region's card, not under that other room's label.
     cards = Q.build_cards("reading", S, model)
-    assert [c["kind"] for c in cards].count("room_kind_unnamed") == 1
+    assert [(c["kind"], len(c["subjects"]), sum(x["positions"] for x in c["subjects"])) for c in cards] == \
+        [("room_kind_unnamed", 2, len(open_))]
+    assert {x["region"] for x in cards[0]["subjects"]} == {d.region for d in open_}
 
 
-def test_equipment_mode_gets_the_shape_circulation_back():
-    """The demotion only keeps positions open for questions; a marked drawing routes on the kinds read before."""
-    spec = {"rooms_per_side": 2, "room_w": 10.0, "room_d": 3.0, "corridor_w": 2.0, "room_labels": {"1,0": None, "1,1": None}}
-    _, S, _ = _reading(spec)
-    demoted = [r for sp in S["spaces"].values() for r in sp.regions.values() if hasattr(r, "before_b1")]
-    assert demoted and all(r.kind == "unlabelled" for r in demoted)
-    assert RM.restore_shape_circulation(S["spaces"]) == len(demoted)
-    for r in demoted:
-        assert r.kind == "circulation" and not hasattr(r, "before_b1")
-        assert any(n.startswith(RM.CIRC_BY_SHAPE) for n in r.notes)
-        assert not any(n.startswith(RM.BEDDED_NOT_CIRCULATION) for n in r.notes)
+def test_an_answered_corridor_is_not_reopened_by_the_shape_rule():
+    from medgas_architect import answers as AN
+    _, S, model = _reading(BEDDED_LONG)
+    (card,) = [c for c in Q.build_cards("reading", S, model) if c["kind"] == "room_kind_unnamed"]
+    regions = [dict(floor=x["floor"], region=x["region"], signature=x["signature"], kind="corridor", by="engineer")
+               for x in card["subjects"]]
+    project = AN.to_project({"format": "medgas-answers/1.0", "regions": regions}, {})
+    _, S2, model2 = _reading(BEDDED_LONG, project=project)
+    assert model2["answers"]["applied"] == len(regions) and not model2["answers"]["orphans"]
+    sp = next(iter(S2["spaces"].values()))
+    for x in card["subjects"]:
+        reg = sp.regions[x["region"]]
+        assert reg.kind == "circulation"
+        assert not any(n.startswith((RM.CIRC_BY_SHAPE, RM.BEDDED_NOT_CIRCULATION)) for n in reg.notes)
+        mine = [d for d in S2["demands"] if d.region == x["region"]]
+        assert mine and not any(d.status in ("ambiguous", "unresolved") for d in mine)
+        assert all(d.status == "excluded" for d in mine if d.department is None)
+    assert Q.build_cards("reading", S2, model2) == []
+
+
+def test_a_position_of_an_unconfirmed_role_keeps_the_old_outcome_in_a_shape_corridor():
+    # the same floor with a bed symbol no vocabulary names: its role is only a geometry candidate
+    _, S, _ = _reading(dict(BEDDED_LONG, bed_block="XQ17"))
+    sp = next(iter(S["spaces"].values()))
+    in_shape = [d for d in S["demands"] if d.region and d.department is None
+                and any(n.startswith(RM.CIRC_BY_SHAPE) for n in sp.regions[d.region].notes)]
+    assert in_shape and all(d.status == "excluded" for d in in_shape)
+    assert not any(n.startswith(RM.BEDDED_NOT_CIRCULATION) for r in sp.regions.values() for n in r.notes)
+
+
+def test_envelope_clearance_does_not_change_an_upright_floor():
+    """M5: on an upright floor the clearance changes nothing in the routed network."""
+    from medgas_architect.generate.router import network_json
+    spec = {"rooms_per_side": 4, "room_w": 7.5, "room_d": 6.0, "corridor_w": 2.0}
+    _, on = full_run(spec)
+    _, off = full_run(spec, project={"routing_preferences": {"envelope_clearance": False}})
+    assert json.dumps(network_json(on["network"]), sort_keys=True) == json.dumps(network_json(off["network"]), sort_keys=True)
 
 
 def test_an_empty_long_narrow_unnamed_space_is_still_circulation():
@@ -173,6 +205,13 @@ def test_a_bedded_room_with_an_unknown_name_is_asked_not_dropped(name):
     cards = Q.build_cards("reading", S, model)
     lab = [c for c in cards if c["kind"] == "room_kind_label"]
     assert [c["subjects"][0]["label"] for c in lab] == [name]
+
+
+def test_an_unknown_name_with_positions_of_an_unconfirmed_role_keeps_the_old_outcome():
+    _, S, _ = _reading({"rooms_per_side": 4, "room_labels": {"1,2": "Zorvex"}, "bed_block": "XQ17"})
+    mine = [d for d in S["demands"] if d.room_label == "Zorvex"]
+    assert mine and all(d.status == "excluded" for d in mine)
+    assert not any("room name not recognised" in r for d in mine for r in d.reasons)
 
 
 def test_an_unknown_name_answered_as_a_ward_settles_its_positions():

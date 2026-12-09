@@ -142,8 +142,7 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
     programme = project.get("programme", {}).get("by_department") or DM.default_programme()
     approved = bool(project.get("programme", {}).get("approved"))
     demands = DM.build_registry(d, f, plan_floors, spaces, classes, programme, approved_programme=approved)
-    if RM.keep_bedded_rooms_open(spaces, demands, CL.PATIENT_ROLES):   # B1: a bedded room is not a corridor by shape alone
-        demands = DM.build_registry(d, f, plan_floors, spaces, classes, programme, approved_programme=approved)
+    RM.note_bedded_shape_circulation(spaces, demands)     # B1: notes only; kinds and routing unchanged
     pictures = _picture_task(ex, {"drawing": d, "f": f, "floors": plan_floors, "spaces": spaces, "classes": classes},
                              demands, out, project)
     if pictures["applied"]:                                # exactly one extra demand pass, with the answers in
@@ -192,7 +191,8 @@ def _picture_task(ex, state, demands, out, project):
     for fl in state["floors"]:
         sp = state["spaces"][fl.id]
         ids = [rid for rid, r in sp.regions.items()
-               if r.kind == "unlabelled" and r.area_m2 >= cfg["min_region_area_m2"] and (fl.id, rid) in unsettled]
+               if (r.kind == "unlabelled" or any(str(n).startswith(RM.BEDDED_NOT_CIRCULATION) for n in r.notes))
+               and r.area_m2 >= cfg["min_region_area_m2"] and (fl.id, rid) in unsettled]
         if ids:
             ask[fl.id] = sorted(ids)
     return _ask_pictures(ex, state, ask, out, project)

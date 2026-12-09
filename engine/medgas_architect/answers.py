@@ -109,6 +109,7 @@ def apply_region_overrides(spaces, overrides, f, floor_names=None):
             else:
                 reg.kind, reg.department = KIND_STATE[kind][0], None
             reg.department_basis = f"answers: region override ({e.get('by', 'engineer')})"
+            reg.notes = [n for n in reg.notes if not str(n).startswith((RM.CIRC_BY_SHAPE, RM.BEDDED_NOT_CIRCULATION))]
             reg.notes.append(f"answers: region answered as {kind} by {e.get('by', 'engineer')}")
     return orphans
 

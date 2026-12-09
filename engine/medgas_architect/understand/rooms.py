@@ -18,8 +18,8 @@ test on the medial width and the long side of the minimum-area rectangle, both i
 rotation); ``prohibited`` when a label matches the prohibited vocabulary; ``shaft`` / ``source``
 from their vocabularies; ``clinical`` when a label gives a department; ``non_clinical``; ``unlabelled``.
 B1: a ``non_clinical`` region whose names no vocabulary reads and nobody decided carries the note
-``room name not recognised`` (its patient positions stay open); a region that is circulation by shape alone and holds
-a drawn patient position is turned ``unlabelled`` by ``keep_bedded_rooms_open``.
+``room name not recognised``; a region that is circulation by shape alone keeps that kind. In both, a position whose
+patient role is confirmed stays open (demand registry) and the engineer is asked; the kind used for routing is unchanged.
 """
 from __future__ import annotations
 
@@ -505,7 +505,7 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
         if unread:
             notes.append(f"{NAME_NOT_RECOGNISED} " + ", ".join(repr(x) for x in unread)
                          + " is in no room vocabulary and was not decided by the engineer or the agent: kept as a room; "
-                         "its patient positions stay open for the engineer")
+                         "its patient positions with a confirmed role stay open for the engineer")
         if len({department_of_text(t.text, cfg)[0] for t in texts} - {None}) > 1:
             notes.append("region carries labels of more than one department: openings may have been closed too little")
         if kind == "circulation" and not (texts and circ.search(joined)):
@@ -521,9 +521,9 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
 
 
 SHAFT_OVERRULED = "shaft label overruled:"     # engine 4.0: note prefix read by shaft_label_items
-CIRC_BY_SHAPE = "circulation inferred from shape:"          # B1: note prefix read by keep_bedded_rooms_open
+CIRC_BY_SHAPE = "circulation inferred from shape:"          # B1: note prefix read by the demand registry
 NAME_NOT_RECOGNISED = "room name not recognised:"           # B1: note prefix read by the demand registry
-BEDDED_NOT_CIRCULATION = "holds a patient position:"        # B1: note of a region demoted from shape circulation
+BEDDED_NOT_CIRCULATION = "holds a patient position:"        # B1: reason / note prefix: shape circulation kept open
 
 
 def oriented_extents(rr, cc):
@@ -531,16 +531,12 @@ def oriented_extents(rr, cc):
     (each cell a unit square). Independent of how the drawing is turned, unlike the axis-aligned bounding box.
     Rotating calipers over the edges of the convex hull of the cell corners; the first edge of least area wins (the
     hull's vertex order is fixed by its input, so the result is deterministic)."""
-    import numpy as np
+    from scipy.spatial import ConvexHull
     rr = np.asarray(rr, float); cc = np.asarray(cc, float)
     if rr.size == 0:
         return 0.0, 0.0
     pts = np.unique(np.concatenate([np.stack([cc + dx, rr + dy], 1) for dx in (0, 1) for dy in (0, 1)]), axis=0)
-    try:
-        from scipy.spatial import ConvexHull
-        hull = pts[ConvexHull(pts).vertices]
-    except Exception:                                   # all corners on one line (cannot happen for cell corners)
-        hull = pts
+    hull = pts[ConvexHull(pts).vertices]               # cell corners always span an area: never degenerate
     best = None
     for i in range(len(hull)):
         e = hull[(i + 1) % len(hull)] - hull[i]
@@ -554,22 +550,6 @@ def oriented_extents(rr, cc):
         if best is None or w * h < best[0] - 1e-9:
             best = (w * h, max(w, h), min(w, h))
     return (best[1], best[2]) if best else (0.0, 0.0)
-
-
-def restore_shape_circulation(spaces):
-    """B1: undo ``keep_bedded_rooms_open`` (kind, width and notes as read before). Used in equipment mode, where the
-    engineer's marks, not the reading of patient positions, decide what is served: the demotion only keeps positions
-    open for the engineer's questions, and the routing of a marked drawing stays as it was. Returns the number of
-    regions restored."""
-    n = 0
-    for sp in spaces.values():
-        for reg in sp.regions.values():
-            before = getattr(reg, "before_b1", None)
-            if before is not None:
-                reg.kind, reg.corridor_width_m, reg.notes = before[0], before[1], list(before[2])
-                del reg.before_b1
-                n += 1
-    return n
 
 
 def unrecognised_names(texts, cfg=None):
@@ -587,26 +567,21 @@ def unrecognised_names(texts, cfg=None):
     return sorted(set(names)) or None
 
 
-def keep_bedded_rooms_open(spaces, demands, patient_roles):
-    """B1: a region read as circulation from its shape alone (no circulation text, not answered) that holds a drawn
-    patient position is not a corridor: it becomes ``unlabelled`` (its positions stay open and the engineer is
-    asked about the room). Returns the number of regions changed; the caller rebuilds the registry when > 0."""
-    n = 0
+def note_bedded_shape_circulation(spaces, demands):
+    """B1: write on each region read as circulation by its shape alone the positions kept open in it because their
+    patient role is confirmed (the demand registry decides that, see demand._make). Notes only: the region keeps its
+    kind, so routing is unchanged. Returns the number of regions noted."""
+    held = {}
     for x in demands:
-        if x.position_type not in patient_roles or not x.representations or not x.region:
-            continue
-        sp = spaces.get(x.floor)
-        reg = sp.regions.get(x.region) if sp is not None else None
-        if reg is None or reg.kind != "circulation" or not any(str(t).startswith(CIRC_BY_SHAPE) for t in reg.notes):
-            continue
-        reg.before_b1 = (reg.kind, reg.corridor_width_m, list(reg.notes))      # for restore_shape_circulation
-        reg.kind = "unlabelled"
-        reg.corridor_width_m = None
-        reg.notes = [t for t in reg.notes if not str(t).startswith(CIRC_BY_SHAPE)]
-        reg.notes.append(f"{BEDDED_NOT_CIRCULATION} {x.position_type} {x.id} stands in it, so its corridor-like shape "
-                         "does not make it circulation: kept unlabelled for the engineer")
-        n += 1
-    return n
+        if any(str(r).startswith(BEDDED_NOT_CIRCULATION) for r in x.reasons):
+            held.setdefault((x.floor, x.region), []).append(x.id)
+    for (fid, rid), ids in sorted(held.items()):
+        reg = spaces[fid].regions[rid]
+        reg.notes = [n for n in reg.notes if not str(n).startswith(BEDDED_NOT_CIRCULATION)]
+        reg.notes.append(f"{BEDDED_NOT_CIRCULATION} {', '.join(sorted(ids))} (confirmed patient role) stand in it: its "
+                         "corridor-like shape alone does not settle what it is; it stays circulation for routing and the "
+                         "engineer is asked about it as an unnamed room")
+    return len(held)
 
 
 def shaft_label_items(spaces):

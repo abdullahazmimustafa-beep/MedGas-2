@@ -187,12 +187,22 @@ def _symbol_cards(state, model, open_):
     return cards
 
 
+def _own_label(d):
+    """B1: the normalised room label a position is asked under, or "" when it is asked as an unnamed room. A position
+    standing in a region of its own whose label was reached by line of sight (from another region, through an
+    opening: the engine associates by line of sight only when the position's region carries no name) is asked in the
+    unnamed card of its own region: an answer to that other room's label must not decide it."""
+    if d.get("containment") == "line_of_sight" and d.get("region"):
+        return ""
+    return RM._norm(str(d.get("room_label") or ""))
+
+
 def _label_cards(state, model, open_):
     agent = (model.get("agent") or {}).get("accepted_room_label_decisions") or {}
     by_key = {RM._norm(k): v for k, v in agent.items()}          # the engine's own key for a room text
     groups = {}
     for d in open_:
-        n = RM._norm(str(d.get("room_label") or ""))
+        n = _own_label(d)
         if n:
             groups.setdefault(n, []).append(d)
     cards = []
@@ -224,7 +234,7 @@ def _unnamed_cards(state, model, open_):
     pictures, names = _pictures(model), _floor_names(state)
     rows = {}
     for d in open_:
-        if not RM._norm(str(d.get("room_label") or "")) and d.get("region") and not _confident(pictures, (d["floor"], d["region"])):
+        if not _own_label(d) and d.get("region") and not _confident(pictures, (d["floor"], d["region"])):
             rows.setdefault(d["floor"], {}).setdefault(d["region"], []).append(d["id"])
     cards = []
     for floor in sorted(rows):

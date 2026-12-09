@@ -109,7 +109,7 @@ class RoutingGrid:
         # route allowed into its own room (``passable(allow_regions=...)``)
         self.bundle_fits = np.ones((ny, nx), bool)
         if prefs.envelope_clearance and prefs.bundle_half_width_m > 0:
-            self.bundle_fits = ~self._bundle_leaves_building(occ, prefs.bundle_half_width_m / f)
+            self.bundle_fits = ~self._bundle_leaves_building(np.isin(space.labels, out_ids), prefs.bundle_half_width_m / f)
             self.inside &= self.bundle_fits
         self.wall = pool(space.barrier & ~space.structure, np.any)
         lab = space.labels[:ny * k, :nx * k].reshape(ny, k, nx, k)[:, k // 2, :, k // 2]
@@ -182,11 +182,12 @@ class RoutingGrid:
         self.axis = np.zeros((ny, nx), np.int8)
 
     # coordinates
-    def _bundle_leaves_building(self, occ, h):
+    def _bundle_leaves_building(self, outside, h):
         """B1: True at the cells where the parallel gas bundle drawn at the cell centre would leave the building.
         The generator offsets gas i by (k_i * s, -k_i * s), so the bundle at a node is the diagonal piece from
         (x - h, y + h) to (x + h, y - h), ``h`` its half-width per axis (drawing units). It is sampled every half
-        fine cell against ``occ`` (the building: rooms, walls and other inside space; not outside or exterior). A
+        fine cell against ``outside`` (fine cells of regions read as outside or exterior, the same test the
+        independent check applies; beyond the raster counts as outside). A
         centre line that keeps clear of the envelope does not keep the offset pipes inside it: on a drawing turned
         at an angle a cell centre can stand closer to an oblique outer wall than the bundle reaches."""
         sp = self.space
@@ -198,10 +199,10 @@ class RoutingGrid:
         for t in np.linspace(-1.0, 1.0, m):
             fr = np.floor((cy - t * h - sp.origin[1]) / sp.cell).astype(int)
             fc = np.floor((cx + t * h - sp.origin[0]) / sp.cell).astype(int)
-            okr = (fr >= 0) & (fr < occ.shape[0]); okc = (fc >= 0) & (fc < occ.shape[1])
-            hit = np.zeros((ny, nx), bool)
-            hit[np.ix_(okr, okc)] = occ[np.ix_(fr[okr], fc[okc])]
-            out |= ~hit
+            okr = (fr >= 0) & (fr < outside.shape[0]); okc = (fc >= 0) & (fc < outside.shape[1])
+            hit = np.ones((ny, nx), bool)
+            hit[np.ix_(okr, okc)] = outside[np.ix_(fr[okr], fc[okc])]
+            out |= hit
         return out
 
     def rc(self, x, y):
