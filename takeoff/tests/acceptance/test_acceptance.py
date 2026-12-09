@@ -1,0 +1,54 @@
+"""Acceptance test on the reviewer's organised drawing (organised_fixture.py, expected.py: his, not derived from the
+bundle). The bundle's sections, flows, design lengths, used diameters, drops and path totals must equal the values he
+computed with direct engine calls. Same comparison as his compare.py."""
+import pytest
+
+import expected as X
+import organised_fixture as F
+from medgas_takeoff import api, calc, reader
+
+
+def run(tmp_path, variant=None, extra=None):
+    path = str(tmp_path / ("organised_%s.dxf" % (variant or "base")))
+    F.build(path, variant)
+    ans = F.answers(variant)
+    ans.update(extra or {})
+    model, nets = api.read_drawing(path, F.UNIT_M, answers=ans)
+    return model, nets, calc.calculate(model, nets, ans)
+
+
+def mismatches(variant, nets, res):
+    out = []
+    for gas in F.GASES:
+        e = X.expected(gas, variant)
+        rows = res["gases"][gas]["rows"]
+        nodes = nets[gas]["nodes"]
+        xy = lambda nid: tuple(round(c * F.UNIT_M, 3) for c in nodes[nid]["xy"])
+        got = {(xy(r["from_node"]), xy(r["to_node"])): r for r in rows}
+        want = {(tuple(round(c, 3) for c in r["from"]), tuple(round(c, 3) for c in r["to"])): r for r in e["rows"]}
+        if set(got) != set(want):
+            out.append((gas, "section sets differ", sorted(set(got) ^ set(want))))
+        for k in sorted(set(got) & set(want)):
+            g, w = got[k], want[k]
+            if abs(g["drawn_m"] - w["drawn_m"]) > 0.011 or g["floors_crossed"] != w["floors"] or g["flow_lpm"] is None \
+                    or abs(g["flow_lpm"] - w["flow_lpm"]) > 0.01 or g["design_m"] != w["design_m"] or g["used_mm"] != w["mm"] \
+                    or g["size_source"] != "written" or (g["drop"] is None) != (w["drop"] is None) \
+                    or (g["drop"] is not None and abs(g["drop"] - w["drop"]) > 1e-4):
+                out.append((gas, k, g["drawn_m"], g["flow_lpm"], g["design_m"], g["used_mm"], g["drop"], w))
+        term_xy = {t["unit"]: xy(t["node"]) for t in nets[gas]["terminals"]}
+        gp = {term_xy[t["demand"]]: t for t in res["gases"][gas]["terminals"]}
+        for p in e["paths"]:
+            t = gp.get(tuple(round(c, 3) for c in p["terminal"]))
+            if t is None or abs(t["total"] - p["total"]) > 1e-3 or abs(t["length_m"] - p["length_m"]) > 0.05 \
+                    or t["verdict"] != ("within limit" if p["within"] else "over limit"):
+                out.append((gas, "path", p, t and (t["total"], t["length_m"], t["verdict"])))
+        if abs(res["gases"][gas]["source_flow_lpm"] - e["source_flow"]) > 0.01:
+            out.append((gas, "source flow", res["gases"][gas]["source_flow_lpm"], e["source_flow"]))
+    return out
+
+
+def test_clean_organised_drawing_has_zero_mismatches(tmp_path):
+    model, nets, res = run(tmp_path)
+    assert mismatches(None, nets, res) == []
+    assert res["status"] == "COMPLETE" and res["questions"] == []
+    assert sum(len(X.expected(g)["rows"]) for g in F.GASES) == sum(len(res["gases"][g]["rows"]) for g in F.GASES)
