@@ -79,6 +79,26 @@ def run_questions(spec, out):
     agent = {"used": provider is not None, "calls": calls, "pending_requests": _pending(out)}
     if note:
         agent["note"] = note
-    return {"status": "questions" if cards else "none", "stage": stage, "cards": len(cards), "file": "questions.json",
-            "summary": doc["summary"], "agent": agent,
-            "message": f"{len(cards)} question(s) to answer." if cards else "Nothing to ask: every position could be settled from the drawing."}
+    res = {"status": "questions" if cards else "none", "stage": stage, "cards": len(cards), "file": "questions.json",
+           "summary": doc["summary"], "agent": agent,
+           "message": f"{len(cards)} question(s) to answer." if cards else "Nothing to ask: every position could be settled from the drawing."}
+    items = _answered_again(cards, spec)
+    if items is not None:
+        res["for_engineer"] = items
+        if items:
+            res["message"] += f" {len(items)} item(s) to check: a card asks again about something already answered."
+    return res
+
+
+def _answered_again(cards, spec):
+    """Engine 4.0 task M (I-ANSWERS): items for the cards that ask about a subject the answers file already answers.
+    None with an engine that has no such check (older bundles)."""
+    try:
+        from medgas_architect.validate.invariants import check_answers
+    except ImportError:
+        return None
+    answers = None
+    if spec.get("answers"):
+        from medgas_architect.answers import load_answers
+        answers = load_answers(spec["answers"])
+    return check_answers(cards, answers)
