@@ -292,7 +292,7 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
     model["symbols"] = syms
     circ_all = [e for e in ents if e["t"] == "CIRCLE" and e["r"] * s <= C.RISER_RADIUS_MAX_M]
     circ = [e for e in circ_all if e["l"] in table]
-    model["layers"] = L.add_touch_evidence(props, _touch(ents, syms, circ_all, s), s)
+    model["layers"] = L.add_touch_evidence(props, _touch(ents, syms, circ_all, s), s, _joins(ents, segs, table, s))
     for p in props.values():                       # the touch evidence can make a layer a candidate
         if p["state"] in ("unconfirmed", "not_candidate"):
             p["state"] = "unconfirmed" if p["candidate"] else "not_candidate"
@@ -409,6 +409,31 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
     _zones(model, vocab)
     model["_rejected_symbols"] = rejected
     return model
+
+
+def _joins(ents, segs, table, s):
+    """{layer: {gas: n}}: line ends of layers NOT confirmed that meet a confirmed gas pipe (end or run) within drafting
+    tolerance. A layer whose lines continue gas pipes is asked about even when its name says nothing."""
+    tol = C.HEAL_MAX_M / s
+    cell = max(tol * 20, C.SHEET_CELL_M / s)
+    grid = defaultdict(list)
+    for g, a, b, h in segs:
+        x0, x1 = sorted((a[0], b[0])); y0, y1 = sorted((a[1], b[1]))
+        for kx in range(int((x0 - tol) // cell), int((x1 + tol) // cell) + 1):
+            for ky in range(int((y0 - tol) // cell), int((y1 + tol) // cell) + 1):
+                grid[(kx, ky)].append((g, a, b))
+    out = defaultdict(Counter)
+    for e in ents:
+        if e["t"] not in PIPE_TYPES or not e.get("p") or e.get("closed") or e["l"] in table:
+            continue
+        runs = _runs(e)
+        if not runs:
+            continue
+        for p in (runs[0][0], runs[-1][1]):
+            hit = sorted({g for g, a, b in grid.get((int(p[0] // cell), int(p[1] // cell)), ()) if geom.point_seg_dist(p, a, b)[0] <= tol})
+            if len(hit) == 1:
+                out[e["l"]][hit[0]] += 1
+    return {k: dict(v) for k, v in out.items()}
 
 
 def _touch(ents, syms, circles, s):

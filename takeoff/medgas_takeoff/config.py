@@ -39,6 +39,7 @@ TUBE_MM = (12, 15, 22, 28, 35, 42, 54, 76, 108)
 CANDIDATE_MIN_ENDS = 4             # at least this many line ends at gas symbols ...
 CANDIDATE_MIN_END_SHARE = 0.20     # ... and at least this share of all its line ends
 CANDIDATE_MIN_M = 3.0              # ... and at least this much line
+CANDIDATE_MIN_JOINS = 2            # ... OR at least this many of its line ends meet confirmed pipes of a gas (within HEAL_MAX_M)
 # Line colours: ACI 0 = BYBLOCK, 256 = BYLAYER. A line on a gas layer whose own colour is the colour of another gas
 # layer (and not its own layer's) is a colour conflict: asked, those lines excluded, the gas blocked until answered.
 COLOUR_BYBLOCK, COLOUR_BYLAYER = 0, 256
@@ -210,6 +211,7 @@ EVIDENCE = {
                                 "an end at a symbol 0.001-0.839 (9 >= 0.20 become questions). Touch alone does not separate gas layers; it only "
                                 "selects layers to ASK about. Provisional"),
     "CANDIDATE_MIN_M": "provisional, unproven: equals STRAY_SHEET_M",
+    "CANDIDATE_MIN_JOINS": "provisional, unproven: a piece of pipe continuing a gas line meets it at both ends (reviewer's case: 2); one end alone may be a wall touching a pipe",
     "COLOUR_BYBLOCK": "DXF reference: ACI 0 = BYBLOCK", "COLOUR_BYLAYER": "DXF reference: ACI 256 = BYLAYER",
     "SCALE_CANDIDATES": "the four metric drawing units (mm, cm, dm, m)",
     "SHEET_SPAN_MIN_M": "measured, 4 drawings: largest sheet 60.8 to 120.1 m long; window inherited, provisional",

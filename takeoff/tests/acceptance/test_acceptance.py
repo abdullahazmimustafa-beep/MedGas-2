@@ -127,3 +127,13 @@ def test_f2_two_plant_symbols_on_one_gas_are_a_question(tmp_path):
     model2, nets2, res2 = run(tmp_path / "x" if (tmp_path / "x").mkdir() is None else tmp_path, "second_plant", {"sources": {"O2": main["id"]}})
     assert not [x for x in res2["questions"] if x["kind"] == "source_choice"]
     assert mismatches("second_plant", nets2, res2, paths=False) == []
+
+
+def test_f5_unnamed_layer_meeting_gas_pipes_is_a_layer_question(tmp_path):
+    # the ground O2 header between the two tees is drawn on 'MG-PIPE-X' (no gas word); both its ends meet O2 pipes
+    model, nets, res = run(tmp_path, "unconfirmed_unnamed")
+    q = [p for p in model["layer_questions"] if p["layer"] == "MG-PIPE-X"]
+    assert len(q) == 1
+    assert q[0]["joins"] == {"O2": 2} and q[0]["gas"] == "O2" and q[0]["state"] == "unconfirmed"
+    assert any(x["kind"] == "layer_gas" and x["layer"] == "MG-PIPE-X" for x in res["questions"])
+    assert res["status"] == "INCOMPLETE"

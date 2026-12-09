@@ -124,9 +124,12 @@ def propose_names(ents, layer_colours):
     return props
 
 
-def add_touch_evidence(props, touch, unit_m):
-    """Second pass: line ends at gas symbols. ``touch``: {layer: {"ends", "units", "plant", "risers", "boxes"}}."""
+def add_touch_evidence(props, touch, unit_m, joins=None):
+    """Second pass: line ends at gas symbols. ``touch``: {layer: {"ends", "units", "plant", "risers", "boxes"}}.
+    ``joins``: {layer: {gas: line ends that meet a confirmed pipe of that gas}} (layers not confirmed only)."""
+    joins = joins or {}
     for layer, p in props.items():
+        p["joins"] = dict(sorted(joins.get(layer, {}).items()))
         t = touch.get(layer, {"ends": 0, "units": 0, "plant": 0, "risers": 0, "boxes": 0})
         p["touch"] = t
         at = t["units"] + t["plant"] + t["risers"] + t["boxes"]
@@ -137,13 +140,17 @@ def add_touch_evidence(props, touch, unit_m):
             p["evidence"].append("%d of %d line ends at gas symbols (units %d, plant %d, riser marks %d, valve boxes %d)"
                                  % (at, t["ends"], t["units"], t["plant"], t["risers"], t["boxes"]))
         touches = at >= C.CANDIDATE_MIN_ENDS and share >= C.CANDIDATE_MIN_END_SHARE and p["length_m"] >= C.CANDIDATE_MIN_M
-        p["candidate"] = p["from_name"] or touches
+        joined = sum(p["joins"].values()) >= C.CANDIDATE_MIN_JOINS
+        if p["joins"]:
+            p["evidence"].append("line ends meet confirmed pipes: %s" % ", ".join("%s %d" % kv for kv in p["joins"].items()))
+        p["candidate"] = p["from_name"] or touches or joined
         if p["from_name"]:
             p["confidence"] = "high" if touches else "medium"
             if p.get("gas") and not p["diameter_mm"]:
                 p["evidence"].append("no diameter in the name: size texts beside the pipes are used")
-        elif touches:
-            p["gas"] = p.get("colour_gas")
+        elif touches or joined:
+            only = list(p["joins"]) if len(p["joins"]) == 1 else []
+            p["gas"] = p.get("colour_gas") or (only[0] if only else None)
             p["confidence"] = "low"
             p["evidence"].append("name gives no gas: the engineer says which gas, if any" + (" (colour suggests %s)" % p["gas"] if p["gas"] else ""))
     return props
