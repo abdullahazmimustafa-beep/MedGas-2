@@ -259,3 +259,29 @@ test('re-review N1 + m1: line texts name the marker layer; fix-level walls and e
   assert.match(S.CHECK.envelope_unproved, /MG-CHECK-ENVELOPE/);
   assert.match(S.CHECK.walls_against_policy, /MG-CHECK[^-]/);
 });
+
+test('task Z: units settled by a general rule are confirm items under the engineering decision, and the draw needs no exclusion', () => {
+  const where = (n, f) => Array.from({ length: n }, (_, k) => ({ floor: f, xy: [k, 0], id: 'H' + k, name: 'BHU O2 MA4 VAC', detail: 'd' }));
+  const c = { status: 'checked', check: { ready: true, counts: { units: 1000, units_in_groups: 1000, groups: 40, groups_usable: 40, floors_with_riser: 4, source_found: true },
+    items: [{ code: 'zone_assumed', level: 'confirm', n: 40, floors: { F1: 40 }, where: where(40, 'F1') },
+      { code: 'layer_assumed', level: 'confirm', n: 60, floors: { F1: 60 }, where: where(60, 'F1') }] } };
+  const s = S.summary(run('R1', 'check', c), {});
+  assert.deepStrictEqual(s.attention.map((a) => [a.code, a.level, a.count]), [['zone_assumed', 'warn', 40], ['layer_assumed', 'warn', 60]]);
+  assert.match(S.CHECK.zone_assumed, /MG-CHECK-ASSUMED/);
+  assert.match(S.CHECK.layer_assumed, /MG-CHECK-ASSUMED/);
+  assert.strictEqual(s.next.primary.action, 'draw');
+  assert.ok(!JSON.stringify(s.next).includes('استبعاد'), JSON.stringify(s.next));
+  assert.strictEqual(S.headline(run('R1', 'check', c)).level, 'ok');
+});
+
+test('task Z: the draw lists the I-ASSUMED items of each rule as one line to decide', () => {
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const win = { MGStages: S, MGViewer: { itemsOf: () => [] } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'problems.js'), 'utf8'), { window: win, tr: (s, a) => (a ? s.replace(/\{(\d)\}/g, (_, i) => a[i]) : s) });
+  const it = (id) => ({ id, code: 'I-ASSUMED', level: 'confirm', question: id, note: 'n' });
+  const r = drawDone(1000, 1000, { for_engineer: [it('I-ASSUMED-ZONE-F1'), it('I-ASSUMED-ZONE-F2'), it('I-ASSUMED-LAYER-F1')] });
+  const list = win.MGProblems.problemsOf(run('R2', 'draw', r), null).filter((x) => x.kind === 'decision');
+  assert.strictEqual(list.length, 2);
+  assert.ok(list.every((x) => x.group === 'decide'));
+  assert.ok(list[0].title.startsWith(S.CHECK.zone_assumed) && list[1].title.startsWith(S.CHECK.layer_assumed), list.map((x) => x.title).join(' | '));
+});

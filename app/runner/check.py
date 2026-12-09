@@ -30,6 +30,7 @@ KINDS = {
 PLAN_IDS = [("P-RISER-", "no_riser", "fix"), ("P-ZONEFLOOR-", "unit_on_other_floor", "fix"), ("P-PENDANTGAS-", "pendant_gas_no_riser", "fix"),
             ("P-ZONEDEPT-", "mixed_departments", "confirm"), ("P-AVSUGAS-", "box_gas_gap", "confirm"), ("P-SOURCE", "source", "confirm")]
 LEVELS = ["fix", "confirm"]
+ASSUMED_CODES = (("nearest_zone", "zone_assumed"), ("non_gas_layer", "layer_assumed"))      # engine 4.1
 MAX_WHERE = 60
 
 
@@ -67,6 +68,20 @@ def build_report(equipment, plan, registry):
                 break
         else:
             _add(items, "other", "confirm", {"name": uid, "detail": f"{u.get('decision')}: {u.get('proposal')}"})
+    # engine 4.1 (task Z): units a general rule settled are read and drawn; one confirm item per rule, every place listed
+    # (the same list the draw run turns into its I-ASSUMED items: plan["assumed_terminals"], from the engine's reader)
+    assumed = (plan or {}).get("assumed_terminals")
+    if assumed is None:
+        assumed = equipment.get("assumed") or []
+    for rule, code in ASSUMED_CODES:
+        xs = sorted((a for a in assumed if a.get("rule") == rule), key=lambda a: (str(a.get("floor")), str(a.get("id"))))
+        if xs:
+            floors = OrderedDict()
+            for a in xs:
+                floors[a.get("floor")] = floors.get(a.get("floor"), 0) + 1
+            items[code] = {"code": code, "level": "confirm", "n": len(xs), "floors": dict(floors),
+                           "where": [{"floor": a.get("floor"), "xy": a.get("xy"), "name": a.get("name") or a.get("id"), "id": a.get("id"),
+                                      "zone": a.get("zone"), "detail": a.get("detail")} for a in xs]}
     blocks = OrderedDict()
     for d in registry or []:
         basis = str(d.get("gases_basis") or "")

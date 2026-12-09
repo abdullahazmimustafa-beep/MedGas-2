@@ -23,7 +23,7 @@ from pathlib import Path
 
 PREVIEW_VERSION = "preview-1"
 REST = "_rest"
-ZONE_KINDS = {"no_zone", "zone_overlap", "unit_on_other_floor"}
+ZONE_KINDS = {"no_zone", "zone_overlap", "unit_on_other_floor", "zone_assumed"}     # 4.1: the group a unit was assigned to is shown
 MIN_HALF_M = 4.0          # smallest half-size of a frame, metres
 ZONE_SEARCH_M = 15.0      # how far the nearest group boundary is looked for, metres (shown, never used to assign)
 MAX_SEGS = 60000          # line work kept in one picture; block interiors go first when over

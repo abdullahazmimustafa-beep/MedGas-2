@@ -181,6 +181,9 @@
     walls_against_policy: tr('اختراقات جدران تخالف سياسة الاختراق: علامة WALL حمراء على طبقة MG-CHECK. غيّر مسار الأنبوب.'),
     envelope_outside: tr('أنبوب خارج المبنى: علامة ENVELOPE حمراء على طبقة MG-CHECK. أعد رسمه داخل المبنى ثم أعد الحساب.'),
     orphan_answer: tr('إجابة لم تعد تطابق الرسمة فلم تُطبَّق: أجب عن الغرفة مرة أخرى.'),
+    // engine 4.1 (task Z): slips settled by a general rule; drawn and calculated, listed for the engineer's decision
+    zone_assumed: tr('وحدات خارج مضلّعات MG-ZONE بمسافة قصيرة أُسندت إلى أقرب مجموعة: رُسمت وحُسبت ضمنها. علامة ASSUMED على طبقة MG-CHECK-ASSUMED (رمادية). تأكد من المجموعة.'),
+    layer_assumed: tr('وحدات على طبقة ليست طبقة غاز داخل مجموعة، قُرئت بالغازات المكتوبة في البلوك نفسه: رُسمت وحُسبت. علامة ASSUMED على طبقة MG-CHECK-ASSUMED (رمادية). تأكد منها.'),
     other: tr('ملاحظة من المحرّك (نصّه كما هو)'),
   };
   const CODE = {
