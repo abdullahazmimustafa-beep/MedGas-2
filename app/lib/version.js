@@ -2,7 +2,7 @@
 // (2.0.0-alpha.4 < 2.0.0; alpha.3 < alpha.4 < beta.1; numeric identifiers compare as numbers, below text ones).
 'use strict';
 function parts(v) {
-  const s = String(v || '').trim();
+  const s = String(v || '').trim().replace(/^v/i, '').replace(/\+.*$/, '');     // a leading v and build metadata do not order
   const i = s.indexOf('-');
   const core = (i < 0 ? s : s.slice(0, i)).split('.').map((x) => Number(x) || 0);
   const pre = i < 0 ? [] : s.slice(i + 1).split('.');

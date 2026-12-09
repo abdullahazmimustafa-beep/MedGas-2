@@ -22,6 +22,12 @@ test('plain dotted versions keep their order (bundles, min_app)', () => {
   assert.ok(newer('2.0.0-alpha.4', '0.3.0'));
 });
 
+test('a leading v and build metadata are ignored', () => {
+  assert.strictEqual(compare('v2.0.0', '2.0.0'), 0);
+  assert.strictEqual(compare('2.0.0-alpha.4+build.7', '2.0.0-alpha.4'), 0);
+  assert.ok(newer('v2.0.0+exp.sha.5114f85', 'v2.0.0-alpha.4'));
+});
+
 test('main.js uses this comparison', () => {
   const main = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /require\('\.\/lib\/version'\)/);

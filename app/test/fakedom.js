@@ -27,6 +27,8 @@ class Node0 {
   getBoundingClientRect() { return { width: 600, height: 120 }; }
   // all descendants with a class (enough for the assertions here)
   byClass(c) { const out = []; const walk = (n) => { for (const k of n.children || []) { if (k.classList && k.classList.contains(c)) out.push(k); walk(k); } }; walk(this); return out; }
+  byTag(t) { const out = []; const T = t.toUpperCase(); const walk = (n) => { for (const k of n.children || []) { if (k.tagName === T) out.push(k); walk(k); } }; walk(this); return out; }
+  dispatch(type) { for (const f of this.listeners[type] || []) f({ type, target: this, currentTarget: this, preventDefault() {}, stopPropagation() {} }); }
   querySelectorAll(sel) { return sel.startsWith('.') ? this.byClass(sel.slice(1)) : []; }
   scrollIntoView() {}
   focus() {}

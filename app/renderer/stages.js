@@ -338,7 +338,7 @@
       if (orphans.length) s.attention.push({ level: 'warn', code: 'orphan_answers', count: orphans.length, list: orphans });
       // opts.continued: a draw has already started from this run's answers (the engineer pressed Continue)
       s.next = n && opts && opts.continued
-        ? { text: tr('أجبت وتابعت: بدأ الرسم من هذه الأجوبة.'), hint: tr('لتغيير جواب: افتح الأسئلة، عدّله، ثم اضغط «تابع» مرة أخرى.'), primary: { label: tr('افتح الأسئلة'), action: 'questions' } }
+        ? { text: tr('بدأ رسمٌ من هذه الأسئلة.'), hint: tr('لتغيير جواب: افتح الأسئلة، عدّله، ثم اضغط «تابع» مرة أخرى.'), primary: { label: tr('افتح الأسئلة'), action: 'questions' } }
         : n
         ? { text: tr('أجب عن الأسئلة، ثم اضغط «تابع» في صفحة الأسئلة.'), hint: tr('ما لا تجيب عنه يبقى على افتراضه.'), primary: { label: tr('افتح الأسئلة'), action: 'questions' } }
         : { text: tr('لا شيء يُسأل عنه: كل ما في الرسمة حُسم منها.') };

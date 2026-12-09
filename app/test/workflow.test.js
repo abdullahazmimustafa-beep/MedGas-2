@@ -109,7 +109,7 @@ function newProject(lang, engine) {
   for (const f of ['i18n.js', 'rules-ar.js', 'rules-en.js', 'steps.js', 'stages.js', 'newproject.js']) p.load(f);
   const view = p.h('div', {});
   const state = { draft: {}, settings: { hasKey: false }, info: { units: ['mm', 'cm', 'm'], memoryGb: 16 },
-    bundles: [engine || { name: 'medgas-architect', version: '4.1', asks: true }, { name: 'medgas-recalc', version: '0.3' }, { name: 'medgas-repair', version: '0.2' }] };
+    bundles: [].concat(engine || { name: 'medgas-architect', version: '4.1', asks: true }, { name: 'medgas-recalc', version: '0.3' }, { name: 'medgas-repair', version: '0.2' }) };
   p.win.viewNewProject({ h: p.h, api: {}, state, go() {}, toast() {}, errText: String, ERR: {}, view,
     architect: () => state.bundles.filter((b) => b.name === 'medgas-architect'), defaultBundle: () => state.bundles[0] });
   return { p, view };
@@ -306,7 +306,10 @@ test('a continued questions run says so instead of asking to answer again', () =
   assert.match(S.summary(q, {}).next.text, /ثم اضغط «تابع»/);
   const done = S.summary(q, { continued: true });
   assert.ok(!/ثم اضغط «تابع»/.test(done.next.text));
-  assert.match(done.next.text, /تابعت/);
+  assert.strictEqual(done.next.text, 'بدأ رسمٌ من هذه الأسئلة.');
+  assert.match(done.next.hint, /لتغيير جواب/);
+  const p = page('en'); for (const f of ['i18n.js', 'steps.js', 'stages.js']) p.load(f);
+  assert.strictEqual(p.win.MGStages.summary(q, { continued: true }).next.text, 'A draw started from these questions.');
 });
 
 test('the new-project screen follows the selected engine and numbers the steps as steps', () => {
@@ -338,4 +341,44 @@ test('no first-application wording in ANY translation entry, used or not', () =>
   const more = [/قواعد تجهيز الرسمة/, /القواعد قبل إدخال الرسمة/, /أكّد قراءة القواعد/, /قراءتها تمنع أغلب الأخطاء/];
   const hits = Object.entries(EN).filter(([a, e]) => DENY.concat(more).some((re) => re.test(a) || re.test(e)));
   assert.deepStrictEqual(hits, []);
+});
+
+// ---- final fix round
+test('switching the engine on the new-project screen repaints the questions card and the start button', () => {
+  const v41 = { name: 'medgas-architect', version: '4.1', asks: true }, v33 = { name: 'medgas-architect', version: '3.3', asks: false };
+  for (const lang of ['ar', 'en']) {
+    const { view } = newProject(lang, [v41, v33]);
+    const sel = view.byTag('select')[0];
+    const card = () => view.byClass('np-stage')[1];
+    const kind = () => card().byClass('np-kind')[0].textContent;
+    const go = () => view.byClass('np-go')[0].textContent;
+    if (lang === 'ar') assert.match(kind(), /بيدك · عند الحاجة/); else assert.match(kind(), /by hand · when needed/);
+    sel.value = '3.3'; sel.dispatch('change');
+    if (lang === 'ar') {
+      assert.strictEqual(go(), 'ابدأ: الفحص ثم الرسم والحساب');
+      assert.strictEqual(kind(), 'الخطوة 2 · لا تعمل مع هذا المحرّك');
+      assert.match(card().textContent, /لا يسأل المحرّك المختار \(قبل 4\.0\)/);
+    } else {
+      assert.strictEqual(go(), 'Start: check, then draw and calculate');
+      assert.strictEqual(kind(), 'Step 2 · does not run with this engine');
+    }
+    sel.value = '4.1'; sel.dispatch('change');
+    assert.ok(!/لا تعمل|does not run/.test(kind()), 'the 4.1 card came back');
+    assert.match(go(), lang === 'ar' ? /الأسئلة/ : /questions/);
+  }
+});
+
+test('error texts name a step, not a stage', () => {
+  const p = page('en'); p.load('i18n.js');
+  const app = R('app.js');
+  assert.match(app, /tr\('حزمة هذه الخطوة غير منصَّبة\. اضغط «حدّث الكل» من الإعدادات\.'\)/);
+  assert.match(app, /tr\('خطوة غير معروفة\.'\)/);
+  assert.ok(!/المرحلة|مرحلة غير/.test(app));
+  assert.strictEqual(p.win.tr('خطوة غير معروفة.'), 'Unknown step.');
+  assert.strictEqual(p.win.tr('حزمة هذه الخطوة غير منصَّبة. اضغط «حدّث الكل» من الإعدادات.'), 'The package for this step is not installed. Press “Update all” in Settings.');
+});
+
+test('the feed note names the stamps as written', () => {
+  const feed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'updates.json'), 'utf8'));
+  assert.match(feed.app.notes, /5 edit file \/ 5 recalculate/);
 });

@@ -44,9 +44,11 @@ def stage_name(kind, path=STEPS_JS):
     """The stamp's stage of a kind of run; the kind alone when the list cannot be read (never a second list)."""
     try:
         for n, step in enumerate(load_steps(path), start=1):
-            if kind in (step.get("kinds") or {}):
-                return f"{n} {step['kinds'][kind]}"
-    except (OSError, ValueError):
+            kinds = step.get("kinds") or {}
+            if kind in kinds:
+                name = kinds[kind]
+                return f"{n} {name}" if isinstance(name, str) and name else kind
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):   # unreadable, or JSON of the wrong shape
         pass
     return kind
 

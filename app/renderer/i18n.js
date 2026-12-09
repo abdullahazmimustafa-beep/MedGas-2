@@ -57,9 +57,9 @@
  "لا يوجد رمز قراءة للمستودع. أدخله من الإعدادات.": "No read token for the repository. Enter it in Settings.",
  "GitHub رفض الرمز: منتهٍ أو خاطئ. أنشئ رمزاً جديداً والصقه في الإعدادات.": "GitHub refused the token: expired or wrong. Create a new one and paste it in Settings.",
  "الرمز لا يملك صلاحية قراءة مستودع التحديثات. تأكد أن الرمز يشمل المستودع بصلاحية Contents: Read-only.": "The token cannot read the updates repository. Make sure it covers the repository with Contents: Read-only.",
- "حزمة هذه المرحلة غير منصَّبة. اضغط «حدّث الكل» من الإعدادات.": "The package for this stage is not installed. Press “Update all” in Settings.",
+ "حزمة هذه الخطوة غير منصَّبة. اضغط «حدّث الكل» من الإعدادات.": "The package for this step is not installed. Press “Update all” in Settings.",
  "هذا التشغيل لا يصلح نقطة بداية: ملفاته ناقصة.": "This run cannot be a starting point: its files are missing.",
- "مرحلة غير معروفة.": "Unknown stage.",
+ "خطوة غير معروفة.": "Unknown step.",
  "تعذّر الاتصال بـ GitHub. تحقق من الإنترنت.": "Could not reach GitHub. Check the internet connection.",
  "ملف التحديثات في المستودع غير صالح.": "The updates file in the repository is not valid.",
  "خطأ من خادم التحديثات.": "Error from the updates server.",
@@ -836,10 +836,11 @@
  "قُرئت الرسمة. الخطوة التالية: الأسئلة إن وُجدت، ثم الرسم والحساب.": "The drawing was read. Next: the questions if any, then draw and calculate.",
  "لا ينطبق على رسمة خُطّطت آليًا: صِل الباقي بيدك": "Does not apply to a planned drawing: connect the rest by hand",
  "لم يعمل: لا يوجد مفتاح API": "Not run: no API key",
- "أجبت وتابعت: بدأ الرسم من هذه الأجوبة.": "You answered and continued: a draw started from these answers.",
+ "بدأ رسمٌ من هذه الأسئلة.": "A draw started from these questions.",
  "لتغيير جواب: افتح الأسئلة، عدّله، ثم اضغط «تابع» مرة أخرى.": "To change an answer: open the questions, change it, then press “Continue” again.",
  "ابدأ: الفحص ثم الرسم والحساب": "Start: check, then draw and calculate",
  "لا يسأل المحرّك المختار (قبل 4.0)": "The selected engine asks nothing (before 4.0)",
+ "لا تعمل مع هذا المحرّك": "does not run with this engine",
 };
   const KEY = 'medgas.lang';
   let lang = 'ar';

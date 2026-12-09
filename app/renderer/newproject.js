@@ -116,9 +116,12 @@
     const cards = window.MGStages.STATIONS.map((s, i) => stage(i + 1, s.mode, s.name, s.about, !s.helper || !!helpers(s.helper), s.key));
     const qCard = cards[window.MGStages.STATIONS.findIndex((s) => s.key === 'questions')];
     const qAbout = qCard ? Array.from(qCard.children).find((c) => c.tagName === 'SPAN' && c.className === 'muted') : null;
+    const qKind = qCard ? Array.from(qCard.children).find((c) => c.tagName === 'SPAN' && c.className === 'np-kind') : null;
+    const qN = window.MGStages.STATIONS.findIndex((s) => s.key === 'questions') + 1;
     const asks = () => { const v = bundle.value || (def && def.version); const b = list.find((x) => x.version === v); return !b || (b.asks !== undefined ? !!b.asks : parseInt(b.version, 10) >= 4); };
     const paintEngine = () => {
       startBtn.textContent = asks() ? tr('ابدأ: الفحص والأسئلة ثم الرسم والحساب') : tr('ابدأ: الفحص ثم الرسم والحساب');
+      if (qKind) qKind.textContent = tr('الخطوة {0} · {1}', [qN, asks() ? window.MGStages.STATIONS.find((s) => s.key === 'questions').mode : tr('لا تعمل مع هذا المحرّك')]);
       if (qAbout) qAbout.textContent = asks() ? window.MGStages.STATIONS.find((s) => s.key === 'questions').about : tr('لا يسأل المحرّك المختار (قبل 4.0)');
     };
     bundle.addEventListener('change', paintEngine);
