@@ -137,7 +137,16 @@ def check_marks(check, plan_items=None):
     marks = [(i["code"], i["where_m"]) for i in check.get("items") or [] if i.get("where_m")]
     marks += [(f"NOT ROUTED {x['id']}", x["where_m"]) for x in check.get("not_routed") or [] if x.get("where_m")]
     marks += [(_plan_code(u["id"], u.get("floor")), u["where_m"]) for u in plan_items or [] if u.get("where_m")]
+    # fix wave: the places of the aggregated items (one per open position, wall crossing or run of unproved pipe)
+    marks += [(_marker_text(m), m["where_m"]) for m in check.get("markers") or [] if m.get("where_m")]
     return marks
+
+
+MARKER_TEXT = {"I-POSITIONS": "OPEN {id}", "I-WALLS": "WALL", "I-ENVELOPE": "ENVELOPE"}
+
+
+def _marker_text(m):
+    return MARKER_TEXT.get(m.get("code"), "{code}").format(id=m.get("id"), code=m.get("code"))
 
 
 def _plan_code(uid, floor):

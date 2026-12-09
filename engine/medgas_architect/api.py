@@ -130,8 +130,11 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
         # engine 4.0: a run that connects none of its outlets has produced no design: never report it as done
         why = Counter(str(x.get("reason") or "no reason given") for x in not_routed_).most_common(3)
         reasons = "; ".join(f"{n} x {w}" for w, n in why) or "no reason was recorded"
-        return done(status="stopped", message=f"No outlet could be routed (0 of {marked} planned outlets). Most frequent reasons: "
-                                              f"{reasons}. Check the room kinds and walls read on the drawing (understanding.json).")
+        causes = [x["message"] for x in chk.get("items") or [] if x.get("code") == "I-STOPPED"]
+        return done(status="stopped", message=(f"No outlet could be routed (0 of {marked} planned outlets). "
+                                               + (" ".join(causes[:3]) + (f" (and {len(causes) - 3} more floor(s))" if len(causes) > 3 else "")
+                                                  if causes else f"Most frequent reasons: {reasons}.")
+                                               + " Each floor's cause is an item for the engineer (I-STOPPED).")[:1500])
     n_items = len(not_routed_) + len(res["for_engineer"])
     return done(status="done", message=f"Done with {n_items} items to check: {routed} of {marked} marked outlets routed; {n_fail} engineer rules failed, "
                                        f"{count.get('REVIEW', 0) + count.get('UNVERIFIED', 0)} need review; {len(res['for_engineer'])} open items for the engineer.")

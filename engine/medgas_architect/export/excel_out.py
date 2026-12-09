@@ -141,6 +141,11 @@ def export_excel(path, state, plan, net, calc, validation, meta):
                   f"outlet {x['id']}: {x.get('reason')}"] for x in chk.get("not_routed") or []]
         sc = chk.get("state_counts") or {}
         rows += [[], ["Position states", "", "", "", "", ", ".join(f"{k} {v}" for k, v in sc.items())]] if sc else []
+        from .dxf_out import _marker_text
+        mk = [m for m in chk.get("markers") or [] if m.get("where_m")]
+        if mk:                              # fix wave: every place marked on MG-CHECK for an aggregated item above
+            rows += [[], ["Marked places", "", "", "", "", "each place below is a marker on layer MG-CHECK of the output drawing"]]
+            rows += [[m["code"], "", "", m.get("floor") or "", ", ".join(f"{v:g}" for v in m["where_m"]), _marker_text(m)] for m in mk]
         ws = _sheet(wb, "Items to check", ["Code", "Level", "Gas", "Floor", "Where (m)", "Message"],
                     rows or [["(none)", "", "", "", "", "Every invariant of this run holds: no item to check."]], [14, 8, 6, 8, 16, 120])
         for row in ws.iter_rows(min_row=2):

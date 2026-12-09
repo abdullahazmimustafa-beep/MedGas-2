@@ -138,3 +138,115 @@ def test_the_cap_is_a_setting_justified_on_more_than_one_drawing():
     note = cfg["note_on_shaft_max_area_m2"]
     assert cfg["shaft_max_area_m2"] == 30
     assert "only when" in note and "whatever its size" not in note
+
+
+# ---- Task 7t F1-F3 and the stopped-run cause: what was silent becomes items (per floor) and markers -----------------
+from medgas_architect.validate import invariants as INV  # noqa: E402
+
+FLOORS = [{"id": "F1", "bbox": (0, 0, 100, 100)}, {"id": "F2", "bbox": (200, 0, 300, 100)}]
+NET = NS(floors={"F1": {"edges": [], "failures": []}, "F2": {"edges": [], "failures": []}})
+
+
+def _V(finals, planned=None):
+    dem = [{"demand": d, "final": f, "detail": f} for d, f in finals]
+    ok = sum(1 for _, f in finals if f == "correctly connected")
+    n = planned if planned is not None else sum(1 for _, f in finals if f != "awaiting engineering clarification")
+    return {"summary": {"connection_rate": f"{ok}/{n}", "violations_by_type": {}}, "demands": dem, "violations": []}
+
+
+def _reg(i, xy, status="confirmed_required", floor="F1"):
+    return {"id": i, "floor": floor, "xy": list(xy), "status": status}
+
+
+def _IV(g7=(), g1=()):
+    return {"summary": {}, "items": {"G7_wall_crossing": list(g7), "G1_exterior": list(g1)}}
+
+
+def test_open_positions_are_one_item_per_floor_and_one_marker_each():
+    V = _V([("D1", "correctly connected"), ("D2", "awaiting engineering clarification"), ("D3", "awaiting engineering clarification")])
+    reg = [_reg("D1", (10, 10)), _reg("D2", (20, 10), "ambiguous"), _reg("D3", (30, 10), "unresolved"), _reg("D4", (210, 10), "unresolved", "F2"),
+           _reg("D5", (220, 10), "excluded", "F2")]
+    out = INV.check_run(V, {"zones": [{"floor": "F1", "demands": ["D1"]}]}, NET, {"gases": {}}, reg, FLOORS, 1.0)
+    it = [i for i in out["items"] if i["code"] == "I-POSITIONS"]
+    assert [i["floor"] for i in it] == ["F1", "F2"]
+    assert "2 position(s)" in it[0]["message"] and "D2" in it[0]["message"] and "D3" in it[0]["message"]
+    assert it[0]["level"] == "confirm" and it[0]["where_m"] is None
+    marks = [m for m in out["markers"] if m["code"] == "I-POSITIONS"]
+    assert [(m["id"], m["where_m"]) for m in marks] == [("D2", [20.0, 10.0]), ("D3", [30.0, 10.0]), ("D4", [210.0, 10.0])]
+
+
+def test_wall_penetrations_needing_approval_are_items_per_floor_with_a_marker_per_crossing():
+    V = _V([("D1", "correctly connected")])
+    reg = [_reg("D1", (10, 10))]
+    g7 = [{"status": "UNVERIFIED", "floor": "F1", "xy": [5.0, 6.0], "gases": ["O2"], "why": "partition penetration: needs engineer authorisation (policy conditional)"},
+          {"status": "UNVERIFIED", "floor": "F1", "xy": [7.0, 6.0], "gases": ["VAC"], "why": "partition penetration: needs engineer authorisation (policy conditional)"},
+          {"status": "PASS", "floor": "F1", "xy": [9.0, 6.0], "gases": ["O2"]},
+          {"status": "FAIL", "floor": "F2", "xy": [205.0, 6.0], "gases": ["O2"], "why": "wall penetration forbidden by policy"}]
+    out = INV.check_run(V, {"zones": [{"floor": "F1", "demands": ["D1"]}]}, NET, {"gases": {}}, reg, FLOORS, 0.5, IV=_IV(g7=g7))
+    it = [i for i in out["items"] if i["code"] == "I-WALLS"]
+    assert [(i["floor"], i["level"]) for i in it] == [("F1", "confirm"), ("F2", "fix")]
+    assert "2 wall crossing(s)" in it[0]["message"] and "authorisation" in it[0]["message"]
+    marks = [m["where_m"] for m in out["markers"] if m["code"] == "I-WALLS"]
+    assert marks == [[2.5, 3.0], [3.5, 3.0], [102.5, 3.0]]
+
+
+def test_pipe_the_verifier_cannot_prove_inside_is_an_item_per_floor():
+    V = _V([("D1", "correctly connected")])
+    reg = [_reg("D1", (10, 10))]
+    why = "the drawing does not close this floor's perimeter: inside/outside not provable (within the structural grid)"
+    g1 = [{"status": "UNVERIFIED", "gas": "O2", "floor": "F1", "seg": [[0, 0], [10, 0]], "len_m": 10.0, "why": why},
+          {"status": "UNVERIFIED", "gas": "O2", "floor": "F1", "seg": [[10, 0], [10, 5]], "len_m": 5.0, "why": why},
+          {"status": "UNVERIFIED", "gas": "VAC", "floor": "F1", "seg": [[50, 50], [60, 50]], "len_m": 10.0, "why": why}]
+    out = INV.check_run(V, {"zones": [{"floor": "F1", "demands": ["D1"]}]}, NET, {"gases": {}}, reg, FLOORS, 1.0, IV=_IV(g1=g1))
+    it = [i for i in out["items"] if i["code"] == "I-ENVELOPE"]
+    assert len(it) == 1 and it[0]["floor"] == "F1" and it[0]["level"] == "confirm"
+    assert "25.0 m" in it[0]["message"] and "O2" in it[0]["message"] and "VAC" in it[0]["message"] and "not provable" in it[0]["message"]
+    marks = [m for m in out["markers"] if m["code"] == "I-ENVELOPE"]
+    assert len(marks) == 2                                         # one per connected run of segments
+
+
+def test_a_floor_with_nothing_routed_names_its_cause():
+    from medgas_architect.understand.rooms import Region
+    import numpy as np
+    big = Region("R9", "F1", "shaft", [("t", "RISER")], None, "", 4700.0, (0, 0, 100, 100), (50.0, 50.0), None, [])
+    sp = NS(regions={"R9": big}, region_at=lambda x, y: big)
+    V = _V([("D1", "unconnected"), ("D2", "unconnected")])
+    reg = [_reg("D1", (10, 10)), _reg("D2", (20, 10))]
+    net = NS(floors={"F1": {"edges": [], "failures": [{"demand": "D1", "floor": "F1", "reason": "no passable route"},
+                                                        {"demand": "D2", "floor": "F1", "reason": "no passable route"}]}})
+    P = {"zones": [{"floor": "F1", "demands": ["D1", "D2"]}], "risers": {"F1": {"xy": [40.0, 40.0]}}, "source": {"floor": "F1", "xy": [41.0, 40.0]}}
+    out = INV.check_run(V, P, net, {"gases": {}}, reg, FLOORS, 1.0, spaces={"F1": sp})
+    it = [i for i in out["items"] if i["code"] == "I-STOPPED"]
+    assert len(it) == 1 and it[0]["floor"] == "F1" and it[0]["level"] == "fix" and it[0]["where_m"] == [40.0, 40.0]
+    assert "none of its 2 planned outlet(s)" in it[0]["message"] and "R9" in it[0]["message"] and "shaft" in it[0]["message"]
+    # a floor that routes some of its outlets has no such item
+    V2 = _V([("D1", "correctly connected"), ("D2", "unconnected")])
+    out2 = INV.check_run(V2, P, net, {"gases": {}}, reg, FLOORS, 1.0, spaces={"F1": sp})
+    assert not [i for i in out2["items"] if i["code"] == "I-STOPPED"]
+
+
+def test_markers_are_drawn_for_the_new_items(tmp_path):
+    from medgas_architect.export.dxf_out import check_marks
+    chk = {"items": [], "not_routed": [], "markers": [{"code": "I-WALLS", "id": "F1-1", "floor": "F1", "where_m": [1.0, 2.0]},
+                                                      {"code": "I-POSITIONS", "id": "D7", "floor": "F1", "where_m": [3.0, 4.0]}]}
+    assert check_marks(chk) == [("WALL", [1.0, 2.0]), ("OPEN D7", [3.0, 4.0])]
+
+
+def test_a_stopped_run_names_the_cause_in_its_message(monkeypatch, tmp_path):
+    import medgas_architect.pipeline as PL
+    from medgas_architect.api import run_job
+    cause = {"id": "I-STOPPED-F1", "code": "I-STOPPED", "level": "fix", "floor": "F1", "where_m": [1.0, 2.0], "question": "nothing routed on this floor",
+             "note": "x", "gas": None,
+             "message": "floor F1: none of its 3 planned outlet(s) is routed. Cause: no route from the riser: it stands in region R99, read as shaft."}
+
+    def run(drawing, out, **k):
+        out = Path(out); out.mkdir(parents=True, exist_ok=True)
+        return {"mode": "auto-planned", "dxf": out / "x.dxf", "xlsx": out / "x.xlsx",
+                "validation": {"summary": {"connection_rate": "0/3", "pressure_within_limit": {}}},
+                "plan": {"unresolved": []}, "network": NS(floors={"F1": {"failures": []}}),
+                "check": {"items": [cause], "not_routed": [{"id": "D1", "floor": "F1", "reason": "no passable route"}], "state_counts": {}}}
+    monkeypatch.setattr(PL, "run", run)
+    p = tmp_path / "a.dxf"; p.write_text("0\nEOF\n")
+    res = run_job(p, tmp_path / "job", unit="m")
+    assert res["status"] == "stopped" and "region R99" in res["message"] and "I-STOPPED" in res["message"]
+    assert any(x["code"] == "I-STOPPED" for x in res["for_engineer"])

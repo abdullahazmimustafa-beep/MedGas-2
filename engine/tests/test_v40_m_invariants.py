@@ -231,17 +231,24 @@ def _markers(dxf):
             [t.dxf.text for t in msp.query("TEXT[layer=='MG-CHECK']")], "MG-CHECK" in doc.layers)
 
 
-def test_a_clean_run_has_no_check_item_and_no_marker(tmp_path):
+def _check_markers(tmp_path):
+    return json.loads((tmp_path / "run" / "check-items.json").read_text(encoding="utf-8")).get("markers") or []
+
+
+def test_a_clean_run_has_no_breach_item_and_marks_only_its_wall_crossings(tmp_path):
+    """fix wave (Task 7t F2): partition crossings that need the engineer's authorisation are no longer silent; on a
+    clean synthetic floor they are the only items (one per floor) and the only markers (one per crossing)."""
     r = _job(tmp_path, {"rooms_per_side": 3})
     assert r["status"] == "done"
-    assert not [x for x in r["for_engineer"] if str(x["id"]).startswith("I-")]
+    assert [x["code"] for x in r["for_engineer"] if str(x["id"]).startswith("I-")] == ["I-WALLS"]
     assert r["outlets"]["states"]["failed"] == 0 and set(r["outlets"]["states"]) == {"settled", "assumed", "unknown", "failed"}
     n = len(r["for_engineer"]) + len(r["outlets"]["not_routed"])
     assert r["message"].startswith(f"Done with {n} items to check")
     circles, texts, layer = _markers(r["files"]["dxf"])
-    assert circles == [] and texts == [] and not layer
+    marks = _check_markers(tmp_path)
+    assert layer and len(circles) == len(texts) == len(marks) > 0 and set(texts) == {"WALL"}
     doc = json.loads((tmp_path / "run" / "check-items.json").read_text(encoding="utf-8"))
-    assert doc["items"] == [] and doc["state_counts"] == r["outlets"]["states"]
+    assert [i["code"] for i in doc["items"]] == ["I-WALLS"] and doc["state_counts"] == r["outlets"]["states"]
     from openpyxl import load_workbook
     assert "Items to check" in load_workbook(r["files"]["xlsx"]).sheetnames
 
@@ -255,7 +262,7 @@ def test_a_pressure_breach_reaches_the_engineer_on_the_drawing_and_in_the_workbo
     assert r["message"].startswith(f"Done with {n} items to check")
     located = [x for x in r["for_engineer"] if x.get("where_m")] + [x for x in r["outlets"]["not_routed"] if x.get("where_m")]
     circles, texts, layer = _markers(r["files"]["dxf"])
-    assert layer and len(circles) == len(located) == len(texts)
+    assert layer and len(circles) == len(located) + len(_check_markers(tmp_path)) == len(texts)
     x, y = it[0]["where_m"]
     assert any(abs(c[0] / 1000 - x) < 1e-6 and abs(c[1] / 1000 - y) < 1e-6 and abs(c[2] - 500) < 1e-6 for c in circles)   # r = 0.5 m in mm
     assert "I-PRESSURE" in texts
@@ -279,7 +286,7 @@ def _sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()[:16]
 
 
-def test_a_clean_marked_drawing_gains_no_item_and_keeps_its_calculation(tmp_path):
+def test_a_clean_marked_drawing_keeps_its_calculation_and_lists_only_its_wall_crossings(tmp_path):
     from medgas_architect.api import run_job
     before = SAMPLE.read_bytes()
     r = run_job(SAMPLE, tmp_path / "job", unit="m", mode="auto")
@@ -287,9 +294,12 @@ def test_a_clean_marked_drawing_gains_no_item_and_keeps_its_calculation(tmp_path
     assert r["mode"] == "equipment" and r["outlets"]["routed"] == r["outlets"]["marked"] == 8
     assert _sha(tmp_path / "job" / "network.json") == "46c4d4a6104ca62a"
     assert _sha(tmp_path / "job" / "calculation.json") == "5afadf958220a67f"
-    assert not [x for x in r["for_engineer"] if str(x["id"]).startswith("I-")]
+    # fix wave (Task 7t F2): the sample's partition crossings needing authorisation are now one item and one marker
+    # each; network and calculation above are unchanged
+    assert [x["code"] for x in r["for_engineer"] if str(x["id"]).startswith("I-")] == ["I-WALLS"]
     assert r["outlets"]["states"] == {"settled": 8, "assumed": 0, "unknown": 0, "failed": 0}
-    assert _markers(r["files"]["dxf"])[2] is False
+    circles, texts, layer = _markers(r["files"]["dxf"])
+    assert layer and set(texts) == {"WALL"} and len(texts) == len(json.loads((tmp_path / "job" / "check-items.json").read_text())["markers"])
 
 
 # ---- a shaft label kept against other evidence is visible (not silently decided) -----------------------------------
@@ -322,7 +332,7 @@ def test_a_shaft_label_item_is_marked_on_the_output_drawing(tmp_path):
     x, y = sh[0]["where_m"]
     assert any(abs(c[0] / 100 - x) < 1e-6 and abs(c[1] / 100 - y) < 1e-6 and abs(c[2] - 50) < 1e-6 for c in circles)
     located = [x for x in r["for_engineer"] if x.get("where_m")] + [x for x in r["outlets"]["not_routed"] if x.get("where_m")]
-    assert len(circles) == len(texts) == len(located)
+    assert len(circles) == len(texts) == len(located) + len(_check_markers(tmp_path))
 
 
 def test_markers_written_again_replace_the_earlier_ones(tmp_path):

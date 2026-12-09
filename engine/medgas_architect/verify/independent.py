@@ -36,6 +36,7 @@ from ..understand.rooms import layer_role, symbol_role, department_of_text, bloc
 
 CFG_PATH = Path(__file__).resolve().parent.parent / "config" / "verification.json"
 PASS, FAIL, UNV = "PASS", "FAIL", "UNVERIFIED"
+UNCAPPED = ("G7_wall_crossing", "G1_exterior")     # fix wave: listed whole, every one is an item's marker (invariants.py)
 
 
 def vcfg():
@@ -572,4 +573,5 @@ def verify(out_dxf, d, floors, registry, plan, f, project=None):
                         "floor segmentation itself (taken from the understanding stage)"],
     }
     return {"verdict": verdict, "summary": summary, "policy": policy, "spaces_by_floor": spaces,
-            "items": {k: v[:400] for k, v in items.items()}, "coverage": coverage}
+            # fix wave: the wall crossings and the envelope findings are kept whole (the run's check marks each one)
+            "items": {k: (v if k in UNCAPPED else v[:400]) for k, v in items.items()}, "coverage": coverage}

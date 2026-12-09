@@ -16,6 +16,16 @@ re-sizes nothing. Every breach of an invariant becomes one item for the engineer
   I-PRESSURE  every gas with a pressure calculation meets its limit, or one item names the gas, the worst terminal and
               the drop against the limit; sections with no table value ("not calculated") are one item per gas
   I-ANSWERS   no question card asks about a subject the engineer or the agent already answered (answers-file signature)
+  I-STOPPED   (fix wave) a floor whose planned outlets are all not routed names its cause: the router's failure for the
+              floor, the region the riser or the source stands in when no pipe may pass it, or the most frequent
+              reasons; one item per floor, marked at the riser
+  I-POSITIONS (fix wave, Task 7t F1) positions left open (state unknown: awaiting the engineer) are listed, one item per
+              floor, and each is marked on the output drawing
+  I-WALLS     (fix wave, Task 7t F2) wall crossings the independent verifier finds needing the engineer's authorisation
+              (G7 UNVERIFIED) or breaking the penetration policy (G7 FAIL): one item per floor and status, one marker per
+              crossing
+  I-ENVELOPE  also (fix wave, Task 7t F3) pipe the independent verifier cannot prove inside the building (G1 UNVERIFIED;
+              and G1 FAIL when the validator found none): one item per floor and status, one marker per run of segments
   I-ORPHAN    (final review I2) every answer that no longer matches the drawing (its region moved, was renamed or is
               gone) is listed, with the place it was given for: it was not applied
 
@@ -30,7 +40,9 @@ from __future__ import annotations
 
 import math
 
-CODES = ("I-OUTLETS", "I-ENVELOPE", "I-PRESSURE", "I-ANSWERS", "I-ORPHAN")
+CODES = ("I-STOPPED", "I-OUTLETS", "I-POSITIONS", "I-ENVELOPE", "I-WALLS", "I-PRESSURE", "I-ANSWERS", "I-ORPHAN")
+BLOCKED_KINDS = ("shaft", "prohibited", "outside", "exterior")     # region kinds no pipe may pass (plan/grid.py)
+LIST_IDS = 20                                                       # ids written out in one aggregated item
 ENVELOPE = ("outside the building envelope", "outside every floor", "outside the floor raster")
 STATES = ("settled", "assumed", "unknown", "failed")
 AWAITING = "awaiting engineering clarification"
@@ -219,14 +231,184 @@ def _states(V, registry):
     return out, counts
 
 
-def check_run(V, P, N, C, registry, floors, f, orphans=None):
-    """{"items", "not_routed" (with where_m), "positions" (id, floor, state, basis), "state_counts"}. ``orphans``: the
-    answers the reading could not apply (understanding.json answers.orphans), listed as I-ORPHAN items."""
+def check_run(V, P, N, C, registry, floors, f, orphans=None, IV=None, spaces=None):
+    """{"items", "not_routed" (with where_m), "positions" (id, floor, state, basis), "state_counts", "markers"}.
+    ``orphans``: the answers the reading could not apply (understanding.json answers.orphans), listed as I-ORPHAN items.
+    ``IV``: the independent verification (its G7 and G1 items). ``spaces``: the floors' regions (to name the region a
+    stopped floor's riser stands in). "markers" are the places of the aggregated items, one per position, crossing or
+    run of pipe: {"code", "id", "floor", "where_m"}; the output drawing marks each (export/dxf_out.py)."""
     reg = {d["id"]: d for d in registry or []}
     nr = not_routed(V, N, P)
-    items = _outlets(V, nr, reg, f) + _envelope(V, floors, f) + _pressure(C, reg, f) + orphan_items(orphans)
     positions, counts = _states(V, registry or [])
-    return {"items": items, "not_routed": nr, "positions": positions, "state_counts": counts}
+    open_items, open_marks = _open_positions(positions, reg, f)
+    wall_items, wall_marks = _walls(IV, f)
+    env = _envelope(V, floors, f)
+    iv_items, iv_marks = _verifier_envelope(IV, f, validator_found=bool(env))
+    items = (_stopped(V, P, N, nr, reg, spaces, f) + _outlets(V, nr, reg, f) + open_items + env + iv_items + wall_items
+             + _pressure(C, reg, f) + orphan_items(orphans))
+    return {"items": items, "not_routed": nr, "positions": positions, "state_counts": counts,
+            "markers": open_marks + iv_marks + wall_marks}
+
+
+# ---- I-STOPPED (fix wave) -------------------------------------------------------------------------------------------
+def _stopped(V, P, N, nr, reg, spaces, f):
+    """One item per floor whose planned outlets are all not routed, naming the cause the run itself recorded."""
+    floor_of = {}
+    for z in (P or {}).get("zones", []):
+        for d_ in z.get("demands", []):
+            floor_of.setdefault(d_, z.get("floor"))
+    planned = {}
+    for d_, fl in floor_of.items():
+        planned[fl] = planned.get(fl, 0) + 1
+    routed = {}
+    for x in V.get("demands") or []:
+        if x.get("final") == CONNECTED and x.get("demand") in floor_of:
+            fl = floor_of[x["demand"]]
+            routed[fl] = routed.get(fl, 0) + 1
+    items = []
+    for fl in sorted((k for k in planned if k is not None), key=str):
+        if routed.get(fl, 0) or not planned[fl]:
+            continue
+        causes, where = [], None
+        fn = (getattr(N, "floors", None) or {}).get(fl) or {}
+        for x in fn.get("failures") or []:
+            if not x.get("demand"):
+                causes.append(f"{x.get('what') or 'floor'}: {x.get('reason')}")
+        sp = (spaces or {}).get(fl)
+        pts = []
+        r = ((P or {}).get("risers") or {}).get(fl)
+        if r and r.get("xy") is not None:
+            pts.append(("riser", r["xy"]))
+        src = (P or {}).get("source") or {}
+        if src.get("floor") == fl and src.get("xy") is not None:
+            pts.append(("source", src["xy"]))
+        for what, xy in pts:
+            reg_ = sp.region_at(float(xy[0]), float(xy[1])) if sp is not None else None
+            if reg_ is not None and reg_.kind in BLOCKED_KINDS:
+                labs = ", ".join(repr(t) for _, t in (reg_.labels or [])[:6])
+                causes.append(f"no route from the {what}: it stands in region {reg_.id}, read as {reg_.kind} "
+                              f"({float(reg_.area_m2):.0f} m2{', labels ' + labs if labs else ''}), where no pipe may pass")
+                where = where or _m(xy, f)
+        if not causes:
+            why = {}
+            for x in nr:
+                if x.get("floor") == fl:
+                    why[str(x.get("reason") or "no reason given")] = why.get(str(x.get("reason") or "no reason given"), 0) + 1
+            causes = [f"{n} x {w}" for w, n in sorted(why.items(), key=lambda t: (-t[1], t[0]))[:3]] or ["no reason was recorded"]
+        if where is None and pts:
+            where = _m(pts[0][1], f)
+        items.append(item("I-STOPPED", fl, "fix",
+                          f"floor {fl}: none of its {planned[fl]} planned outlet(s) is routed. Cause: {'; '.join(causes)}. "
+                          "Answer the region's kind (questions) or correct the drawing, then run again.",
+                          title="nothing routed on this floor", floor=fl, where_m=where))
+    return items
+
+
+# ---- I-POSITIONS (fix wave, Task 7t F1) -----------------------------------------------------------------------------
+def _ids(ids):
+    ids = list(ids)
+    return ", ".join(ids[:LIST_IDS]) + (f", ... ({len(ids) - LIST_IDS} more)" if len(ids) > LIST_IDS else "")
+
+
+def _open_positions(positions, reg, f):
+    by = {}
+    for x in positions:
+        if x["state"] == "unknown":
+            by.setdefault(x.get("floor"), []).append(x)
+    items, marks = [], []
+    for fl in sorted(by, key=lambda k: (k is None, str(k))):
+        xs = sorted(by[fl], key=lambda x: str(x["id"]))
+        items.append(item("I-POSITIONS", fl, "confirm",
+                          f"{len(xs)} position(s) on floor {fl} left open, awaiting the engineer: {_ids(x['id'] for x in xs)}. "
+                          "They are not planned, routed or calculated. Answer their cards (room kind, symbol role) and run "
+                          "again, or confirm they need no outlet.",
+                          title="positions left open", floor=fl))
+        for x in xs:
+            w = _m((reg.get(x["id"]) or {}).get("xy"), f)
+            if w:
+                marks.append({"code": "I-POSITIONS", "id": x["id"], "floor": fl, "where_m": w})
+    return items, marks
+
+
+# ---- I-WALLS (fix wave, Task 7t F2) ---------------------------------------------------------------------------------
+def _walls(IV, f):
+    rows = [x for x in ((IV or {}).get("items") or {}).get("G7_wall_crossing") or [] if x.get("status") in ("UNVERIFIED", "FAIL")]
+    by = {}
+    for x in rows:
+        by.setdefault((x.get("floor"), x["status"]), []).append(x)
+    items, marks = [], []
+    for (fl, st) in sorted(by, key=lambda k: (k[0] is None, str(k[0]), k[1] != "UNVERIFIED")):
+        xs = sorted(by[(fl, st)], key=lambda x: (list(x.get("xy") or []), x.get("gases") or []))
+        gases = sorted({g for x in xs for g in x.get("gases") or []})
+        whys = sorted({str(x.get("why") or "") for x in xs} - {""})
+        what = "need the engineer's authorisation" if st == "UNVERIFIED" else "break the penetration policy"
+        items.append(item("I-WALLS", f"{fl}-{st}", "confirm" if st == "UNVERIFIED" else "fix",
+                          f"{len(xs)} wall crossing(s) on floor {fl} {what} (gases {', '.join(gases) or 'unknown'}): "
+                          f"{'; '.join(whys) or 'no reason given'}. Each is marked WALL on the output drawing: authorise it "
+                          "or reroute the pipe (MG-ROUTE) and recalculate.",
+                          title="wall crossings to authorise" if st == "UNVERIFIED" else "wall crossings against the policy",
+                          gas=", ".join(gases) or None, floor=fl))
+        for k, x in enumerate(xs, 1):
+            if x.get("xy") is not None:
+                marks.append({"code": "I-WALLS", "id": f"{fl}-{st}-{k}", "floor": fl, "where_m": _m(x["xy"], f)})
+    return items, marks
+
+
+# ---- I-ENVELOPE from the independent verifier (fix wave, Task 7t F3) ------------------------------------------------
+def _runs_of(segs):
+    """Connected runs of segments ((a, b) pairs of points): lists of segments, in a deterministic order."""
+    S = sorted(segs)
+    parent = list(range(len(S)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    at = {}
+    for i, (a, b) in enumerate(S):
+        for p in (a, b):
+            if p in at:
+                parent[root(i)] = root(at[p])
+            else:
+                at[p] = i
+    runs = {}
+    for i in range(len(S)):
+        runs.setdefault(root(i), []).append(S[i])
+    return sorted(runs.values())
+
+
+def _verifier_envelope(IV, f, validator_found):
+    keep = ("UNVERIFIED",) if validator_found else ("UNVERIFIED", "FAIL")
+    rows = [x for x in ((IV or {}).get("items") or {}).get("G1_exterior") or [] if x.get("status") in keep]
+    by = {}
+    for x in rows:
+        by.setdefault((x.get("floor"), x["status"]), []).append(x)
+    items, marks = [], []
+    for (fl, st) in sorted(by, key=lambda k: (k[0] is None, str(k[0]), k[1] != "UNVERIFIED")):
+        xs = by[(fl, st)]
+        gases = sorted({str(x.get("gas")) for x in xs})
+        L = sum(float(x.get("len_m") or 0) for x in xs)
+        whys = sorted({str(x.get("why") or "") for x in xs} - {""})
+        segs = {}
+        for x in xs:
+            a, b = tuple(map(float, x["seg"][0])), tuple(map(float, x["seg"][1]))
+            segs.setdefault(str(x.get("gas")), set()).add((min(a, b), max(a, b)))
+        n_runs = 0
+        for gas in sorted(segs):
+            for run in _runs_of(segs[gas]):
+                n_runs += 1
+                a, b = max(run, key=lambda s: (math.dist(s[0], s[1]), [-c for c in s[0]]))
+                marks.append({"code": "I-ENVELOPE", "id": f"{fl}-{st}-{n_runs}", "floor": fl,
+                              "where_m": _m(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), f)})
+        items.append(item("I-ENVELOPE", f"VERIFY-{fl}-{st}", "confirm" if st == "UNVERIFIED" else "fix",
+                          f"{L:.1f} m of {', '.join(gases)} pipe on floor {fl} in {len(xs)} segment(s), {n_runs} run(s), "
+                          f"{'cannot be proved inside the building' if st == 'UNVERIFIED' else 'is outside the building'} "
+                          f"(independent verification): {'; '.join(whys) or 'no reason given'}. Each run is marked ENVELOPE "
+                          "on the output drawing: confirm it is inside, or close the floor's outline and run again.",
+                          title="pipe not proved inside the building" if st == "UNVERIFIED" else "pipe outside the building",
+                          gas=", ".join(gases), floor=fl))
+    return items, marks
 
 
 # ---- I-ANSWERS -----------------------------------------------------------------------------------------------------
