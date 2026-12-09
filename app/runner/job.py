@@ -26,7 +26,29 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-STAGE_NAME = {"check": "0 check the drawing", "draw": "1 draw", "repair": "2 complete connections", "edit": "3 edit file", "recalc": "3 recalculate", "questions": "0b questions"}
+# The steps of a project come from the app's one step list (renderer/steps.js, also drawn by the interface): the stamp
+# says "<step number> <name>" of the step a run belongs to. Runs stamped before this keep their old stamps.
+STEPS_JS = HERE.parent / "renderer" / "steps.js"
+
+
+def load_steps(path=STEPS_JS):
+    import re
+    text = Path(path).read_text(encoding="utf-8")
+    m = re.search(r"/\*STEPS-JSON\*/(.*?)/\*END-STEPS-JSON\*/", text, re.S)
+    if not m:
+        raise ValueError("no step list in " + str(path))
+    return json.loads(m.group(1))
+
+
+def stage_name(kind, path=STEPS_JS):
+    """The stamp's stage of a kind of run; the kind alone when the list cannot be read (never a second list)."""
+    try:
+        for n, step in enumerate(load_steps(path), start=1):
+            if kind in (step.get("kinds") or {}):
+                return f"{n} {step['kinds'][kind]}"
+    except (OSError, ValueError):
+        pass
+    return kind
 
 
 def _draw(spec, out):
@@ -176,7 +198,7 @@ def main(argv):
     agent = res.get("agent") or {}
     record = {
         "application": application_name(spec),
-        "stage": STAGE_NAME.get(kind, kind),
+        "stage": stage_name(kind),
         "bundle": f"{info['name']} {info['version']}",
         "helper": f"{helper['name']} {helper['version']}" if helper else None,
         "bundle_sha256": info.get("sha256"),

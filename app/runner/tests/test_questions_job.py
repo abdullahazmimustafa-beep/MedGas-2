@@ -143,7 +143,7 @@ def test_the_job_through_the_installed_bundle_stamps_the_stage(unmarked, install
     p = subprocess.run([sys.executable, str(RUNNER / "job.py"), str(tmp_path / "spec.json")], capture_output=True, text=True, timeout=600)
     line = [x for x in p.stdout.splitlines() if x.startswith("MEDGAS-RESULT ")][-1]
     res = json.loads(line[len("MEDGAS-RESULT "):])
-    assert res["status"] == "questions" and res["stage"] == "reading" and res["kind"] == "questions" and res["stamp"]["stage"] == "0b questions"
+    assert res["status"] == "questions" and res["stage"] == "reading" and res["kind"] == "questions" and res["stamp"]["stage"] == "2 questions"
     assert res["stamp"]["bundle"] == "medgas-architect " + (ENGINE / "VERSION").read_text().strip()
     assert (tmp_path / "q" / "job-result.json").exists()
 
