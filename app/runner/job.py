@@ -2,11 +2,13 @@
 
     python job.py <spec.json>
 
-spec = {"kind": "check" | "draw" | "questions" | "repair" | "edit" | "recalc", "bundle_dir", "drawing", "out", "unit", "beds" (or null),
+spec = {"kind": "check" | "draw" | "questions" | "repair" | "edit" | "recalc" | "takeoff", "bundle_dir", "drawing", "out", "unit", "beds" (or null),
         "agent" ("none" | "anthropic"), "cache_dir", "app_version", "run_id",
         and for the helper stages: "helper_dir", "from_out" (the run folder the stage starts from),
         "stage" and "from_run" (questions: "reading" | "crossing", and the draw run the crossing starts from), "answers" (the answers file, draw and questions), "decisions_from" (draw: the questions run whose agent replies are replayed),
         "edited" (recalc: the drawing the engineer edited), "edit_name" (edit: file name to write), "max_calls" (repair)}
+takeoff (calculation only, outside the five steps): "bundle_dir" (engine), "helper_dir" (medgas-takeoff), "drawing", "out",
+        "unit" (m | cm | mm, or metres per drawing unit), "answers" (optional answers file of the takeoff questions).
 
 Stages hand a run folder to each other; nothing is saved or uploaded by hand between them.
 The agent key and model come from the environment only (ANTHROPIC_API_KEY, MEDGAS_AGENT_MODEL), set by the
@@ -40,14 +42,26 @@ def load_steps(path=STEPS_JS):
     return json.loads(m.group(1))
 
 
+def load_outside(path=STEPS_JS):
+    """Kinds of run outside the five steps (steps.js, between the OUTSIDE-JSON markers): {kind: stamp name}."""
+    import re
+    text = Path(path).read_text(encoding="utf-8")
+    m = re.search(r"/\*OUTSIDE-JSON\*/(.*?)/\*END-OUTSIDE-JSON\*/", text, re.S)
+    return json.loads(m.group(1)) if m else {}
+
+
 def stage_name(kind, path=STEPS_JS):
-    """The stamp's stage of a kind of run; the kind alone when the list cannot be read (never a second list)."""
+    """The stamp's stage of a kind of run: "<step number> <name>" for a step of the project, the name alone (no number)
+    for a kind outside the steps, the kind alone when the list cannot be read (never a second list)."""
     try:
         for n, step in enumerate(load_steps(path), start=1):
             kinds = step.get("kinds") or {}
             if kind in kinds:
                 name = kinds[kind]
                 return f"{n} {name}" if isinstance(name, str) and name else kind
+        name = load_outside(path).get(kind)
+        if isinstance(name, str) and name:
+            return name
     except (OSError, ValueError, TypeError, AttributeError, KeyError):   # unreadable, or JSON of the wrong shape
         pass
     return kind
@@ -124,6 +138,38 @@ def _repair(spec, out):
     return res
 
 
+TAKEOFF_UNITS = {"m": 1.0, "cm": 0.01, "mm": 0.001}
+
+
+def takeoff_unit(unit):
+    """The drawing unit as metres per drawing unit: the app's unit word (m | cm | mm) or a number."""
+    if isinstance(unit, str) and unit in TAKEOFF_UNITS:
+        return TAKEOFF_UNITS[unit]
+    try:
+        v = float(unit)
+    except (TypeError, ValueError):
+        raise ValueError(f"unknown drawing unit {unit!r}") from None
+    if not v > 0:
+        raise ValueError(f"unknown drawing unit {unit!r}")
+    return v
+
+
+def _takeoff(spec, out):
+    """Calculation only (outside the five steps): the takeoff bundle reads a drawing whose pipes are drawn and writes the
+    workbook, takeoff.json, questions.json and pictures/ to out. The engine bundle is on the path (bundle_dir)."""
+    from medgas_takeoff.api import run_takeoff
+    r = run_takeoff(spec["drawing"], str(out), takeoff_unit(spec["unit"]), answers_file=spec.get("answers") or None, log=lambda *a: None)
+    xlsx = out / ("%s - calculation.xlsx" % Path(spec["drawing"]).stem)
+    files = {k: str(v) for k, v in (("xlsx", xlsx), ("takeoff", out / "takeoff.json"), ("questions", out / "questions.json")) if v.is_file()}
+    info = {k: r.get(k) for k in ("result", "summary", "questions", "beyond_cap", "answers_not_applied")}
+    if r["status"] == "stopped":
+        msg = "Not calculated: " + str(r.get("reason"))
+    else:
+        msg = "Result %s; %d question(s) for the engineer%s." % (r.get("result"), r.get("questions") or 0,
+                                                                  " (and %d more in Items to check)" % r["beyond_cap"] if r.get("beyond_cap") else "")
+    return {"status": r["status"], "files": files, "takeoff": info, "message": msg, "agent": {"used": False, "calls": 0, "pending_requests": 0}}
+
+
 def _edit(spec, out):
     from medgas_recalc.api import export_edit
     name = spec.get("edit_name") or "MedGas-EDIT.dxf"
@@ -183,7 +229,8 @@ def main(argv):
         sys.path.insert(0, str(spec["helper_dir"]))
     sys.path.insert(0, str(bundle_dir))
     try:
-        res = {"check": _check, "draw": _draw, "questions": _questions, "repair": _repair, "edit": _edit, "recalc": _recalc}[kind](spec, out)
+        res = {"check": _check, "draw": _draw, "questions": _questions, "repair": _repair, "edit": _edit, "recalc": _recalc,
+               "takeoff": _takeoff}[kind](spec, out)
     except Exception as ex:                       # the stage itself could not be loaded or called
         (out / "job-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
         res = {"status": "error", "message": f"the stage could not be completed: {type(ex).__name__}: {ex}"}
@@ -209,7 +256,7 @@ def main(argv):
         "input_sha256": B.sha256_file(spec["drawing"]) if Path(spec["drawing"]).is_file() else None,
         "run_id": spec.get("run_id"),
         "date_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "drawing_unit": spec["unit"],
+        "drawing_unit": spec.get("unit"),
         "hospital_beds": spec.get("beds") or "not given",
         "agent": "used" if agent.get("used") else "not used",
         "agent_model": os.environ.get("MEDGAS_AGENT_MODEL") if agent.get("used") else None,
@@ -224,7 +271,7 @@ def main(argv):
         res.setdefault("agent", {})["decisions_recorded"] = len(d) if isinstance(d, (list, dict)) else 0
     except (OSError, ValueError):
         res.setdefault("agent", {})["decisions_recorded"] = None
-    if res.get("status") == "done":
+    if res.get("status") == "done" or (kind == "takeoff" and files.get("xlsx")):   # the takeoff workbook is stamped whenever written
         record["written"] = S.apply(record, xlsx=files.get("xlsx"), dxf=files.get("dxf"))
     res["stamp"] = record
     try:

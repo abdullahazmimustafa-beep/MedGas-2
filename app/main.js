@@ -15,6 +15,7 @@ const { nextStep, afterQuestions, drawStart, repairable } = require('./lib/chain
 const AN = require('./lib/answers');
 const { buildHtml } = require('./lib/problemsPdf');
 const DEC = require('./lib/decisions');
+const TK = require('./lib/takeoff');
 const MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5'];
 const UNITS = ['mm', 'cm', 'm'];
 const REPAIR_MODEL = 'claude-opus-5-5';
@@ -251,7 +252,7 @@ function stageOf(outDir) {
   if (has('equipment.json')) return 'plan';
   return 'read';
 }
-const HELPER = { repair: 'medgas-repair', edit: 'medgas-recalc', recalc: 'medgas-recalc' };
+const HELPER = { repair: 'medgas-repair', edit: 'medgas-recalc', recalc: 'medgas-recalc', takeoff: 'medgas-takeoff' };
 function runOut(projectId, runId) { if (!safeId(runId)) throw new Error('bad run id'); return path.join(projectDir(projectId), 'runs', runId, 'out'); }
 const runMeta = (projectId, runId) => (safeId(runId) ? readJson(path.join(projectDir(projectId), 'runs', runId, 'run.json'), null) : null);
 // Engines from 4.0 ask the engineer picture questions (reading before the draw, crossing after it).
@@ -280,9 +281,11 @@ function writeAnswers(projectId, a) {
 // The helper stages start from a finished run of the same project (fromRunId): nothing is saved or uploaded between stages.
 // A draw may replay the agent replies of an earlier questions run (decisionsFrom); afterCrossing marks the draw that
 // follows the crossing questions (the chain then goes on to complete connections or the edit file).
-async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPath, bundleName, bundleVersion, useAgent, chain, chainAgent, decisionsFrom, afterCrossing }) {
+async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPath, bundleName, bundleVersion, useAgent, chain, chainAgent, decisionsFrom, afterCrossing,
+  drawingPath, unit, answersPath }) {
   if (job) return { ok: false, error: 'busy' };
   kind = kind || 'draw';
+  if (kind === 'takeoff') return startTakeoff({ drawingPath, unit, answersPath, bundleName, bundleVersion });
   if (!['check', 'questions', 'draw', 'repair', 'edit', 'recalc'].includes(kind)) return { ok: false, error: 'kind' };
   if (kind === 'questions' && !QUESTION_STAGES.includes(stage)) return { ok: false, error: 'kind' };
   const p = getProject(projectId);
@@ -410,6 +413,57 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     finish(result);
   });
   return { ok: true, runId, kind };
+}
+// Calculation only (kind "takeoff", outside the five steps): a DXF whose pipes are drawn and its unit; no project. The run
+// folder is under <data>/takeoff/<run id>; nothing is written beside the drawing. Answers file optional.
+async function startTakeoff({ drawingPath, unit, answersPath, bundleName, bundleVersion }) {
+  if (job) return { ok: false, error: 'busy' };
+  const req = TK.checkRequest({ drawing: drawingPath, unit, answers: answersPath }, (f) => fs.existsSync(f));
+  if (!req.ok) return req;
+  const bundles = await listBundles();
+  const b = TK.pickEngine(bundles, bundleName, bundleVersion);
+  if (!b) return { ok: false, error: 'bundle' };
+  const helper = TK.pickHelper(bundles);
+  if (!helper) return { ok: false, error: 'no-helper' };
+  const stamp = 'T' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  let runId = stamp;
+  for (let i = 2; fs.existsSync(path.join(dir('takeoff'), runId)); i++) runId = stamp + '-' + i;
+  const runDir = dir('takeoff', runId);
+  const outDir = path.join(runDir, 'out');
+  fs.mkdirSync(outDir, { recursive: true });
+  const meta = { id: runId, kind: 'takeoff', drawing: drawingPath, unit, answers: answersPath || null, started: new Date().toISOString(),
+    bundle: { name: b.name, version: b.version }, helper: { name: helper.name, version: helper.version }, app: APP_VERSION };
+  writeJson(path.join(runDir, 'run.json'), meta);
+  const specFile = path.join(runDir, 'spec.json');
+  writeJson(specFile, TK.spec({ drawing: drawingPath, unit, answers: answersPath, engine: b, helper, out: outDir, runId, appVersion: APP_VERSION }));
+  const log = fs.createWriteStream(path.join(runDir, 'engine.log'));
+  const child = spawn(pythonPath(), ['-B', path.join(runnerDir(), 'job.py'), specFile], { env: childEnv({}), windowsHide: true });
+  let tail = '';
+  job = { child, projectId: null, runId, kind: 'takeoff', started: Date.now(), outDir, cancelled: false };
+  const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
+  job.timer = setInterval(() => send('job:progress', { projectId: null, runId, kind: 'takeoff', seconds: Math.round((Date.now() - job.started) / 1000) }), 1000);
+  child.stdout.on('data', (d) => { log.write(d); tail = (tail + d).slice(-4000000); });
+  child.stderr.on('data', (d) => { log.write(d); });
+  const finish = (result) => {
+    if (!job) return;
+    clearInterval(job.timer);
+    const cancelled = job.cancelled;
+    job = null;
+    log.end();
+    meta.finished = new Date().toISOString();
+    meta.cancelled = cancelled;
+    writeJson(path.join(runDir, 'run.json'), meta);
+    send('job:done', { projectId: null, runId, kind: 'takeoff', cancelled, result, chain: null, next: null });
+  };
+  child.on('error', (e) => finish({ status: 'error', message: 'Python could not be started: ' + e.message }));
+  child.on('close', (code) => {
+    const i = tail.lastIndexOf('MEDGAS-RESULT ');
+    let result = null;
+    if (i >= 0) { try { result = JSON.parse(tail.slice(i + 14).split('\n')[0]); } catch (e) { result = null; } }
+    if (!result) result = readJson(path.join(outDir, 'job-result.json'), null) || { status: 'error', message: 'the takeoff stopped without a result (exit code ' + code + '); see engine.log' };
+    finish(result);
+  });
+  return { ok: true, runId, kind: 'takeoff' };
 }
 function cancelJob() { if (!job) return { ok: false }; job.cancelled = true; try { job.child.kill(); } catch (e) { /* already gone */ } return { ok: true }; }
 

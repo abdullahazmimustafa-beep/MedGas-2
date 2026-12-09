@@ -379,6 +379,7 @@ test('error texts name a step, not a stage', () => {
 });
 
 test('the feed note names the stamps as written', () => {
+  // 2.0.0-alpha.5: the note says only what is new, the stamp of the calculation-only workbook (alpha.4 named "5 edit file / 5 recalculate")
   const feed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'updates.json'), 'utf8'));
-  assert.match(feed.app.notes, /5 edit file \/ 5 recalculate/);
+  assert.match(feed.app.notes, /stamped "Calculation only"/);
 });

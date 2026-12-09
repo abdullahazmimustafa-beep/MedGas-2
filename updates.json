@@ -1,8 +1,8 @@
 {
   "format": "medgas-updates/1",
   "app": {
-    "latest": "2.0.0-alpha.4",
-    "notes": "MedGas 2, fourth alpha (engine 4.1 unchanged): the app now describes the workflow it runs. One list of five steps on the new-project screen, the project page and the stamp of every output Excel and DXF: 1 drawing check, 2 questions, 3 draw and calculate, 4 complete connections (marked drawings only), 5 edit and recalculate (stamped \"5 edit file / 5 recalculate\"); a step that does not apply is shown as such, with its reason. A check of an unmarked drawing shows the positions read instead of zones and risers. The rules page is for drawings you mark yourself (optional). The update check ranks a release above its pre-releases. No change to colours or calculations; the new-project screen has one more step card, so its right column is taller."
+    "latest": "2.0.0-alpha.5",
+    "notes": "MedGas 2, fifth alpha (engine 4.1 unchanged): the engine side of the calculation-only button. The app can run the new helper package medgas-takeoff 0.1, which calculates flow and pressure drop on a drawing whose pipes are already drawn and writes one workbook stamped \"Calculation only\" (outside the five project steps). The button itself follows in a later release; nothing else changes."
   },
   "bundles": [
     {
@@ -86,6 +86,16 @@
       "min_app": "0.3.0",
       "needs": "medgas-architect 3.1 (marked drawings) or 4.0 (automatically planned runs)",
       "notes": "Stage 3: as 0.2, and the edit file and the recalculation now also work for runs the engine planned automatically from an unmarked drawing; the mode and the sizing path are read from the run. Marked runs give the same results as 0.2. Earlier versions stay installed beside it."
+    },
+    {
+      "name": "medgas-takeoff",
+      "version": "0.1",
+      "file": "bundles/medgas-takeoff-0.1.zip",
+      "sha256": "66a729440c7a38a3a187710fe58e05556e15ead891d397036f0366fff3b57525",
+      "bytes": 112394,
+      "min_app": "2.0.0-alpha.5",
+      "needs": "medgas-architect 4.1",
+      "notes": "Calculation only (outside the five steps): reads a drawing whose medical-gas pipes are already drawn, one layer per gas and diameter, and calculates flow and pressure drop with the engine's approved formulas and tables. Draws nothing; asks the engineer what it cannot settle (layer table, conflicts, sources, units beside pipe ends) and says COMPLETE or INCOMPLETE. Experiment."
     }
   ],
   "more_bundles_note": "Helper packages used by application 0.3.0 and later; application 0.2.0 reads only 'bundles' and ignores this list."

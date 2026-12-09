@@ -22,11 +22,12 @@ import zipfile
 from pathlib import Path
 
 # What a runtime bundle keeps from a release ZIP (outputs, experiments, reports and tests stay out).
-KEEP_DIRS = ("medgas_architect/", "medgas_recalc/", "medgas_repair/", "rules/", "docs/")
+KEEP_DIRS = ("medgas_architect/", "medgas_recalc/", "medgas_repair/", "medgas_takeoff/", "rules/", "docs/")
 KEEP_FILES = ("VERSION", "README.md", "CHANGELOG.md", "AGENT_CONTRACT.md", "requirements.txt", "bundle.json")
 KNOWN = {"medgas_architect": ("medgas-architect", "medgas_architect.api"),
          "medgas_recalc": ("medgas-recalc", "medgas_recalc.api"),
-         "medgas_repair": ("medgas-repair", "medgas_repair.api")}
+         "medgas_repair": ("medgas-repair", "medgas_repair.api"),
+         "medgas_takeoff": ("medgas-takeoff", "medgas_takeoff.api")}
 TEST_ONLY = {"pytest", "hypothesis"}
 
 
@@ -80,7 +81,7 @@ def install(zip_path, bundles_dir):
         names = z.namelist()
         prefix, pkg = _find_root(names)
         if pkg is None:
-            return {"ok": False, "error": "no package found in the ZIP (expected medgas_architect/api.py, medgas_repair/api.py or medgas_recalc/api.py)"}
+            return {"ok": False, "error": "no package found in the ZIP (expected medgas_architect/api.py, medgas_repair/api.py, medgas_recalc/api.py or medgas_takeoff/api.py)"}
         name, entry = KNOWN[pkg]
         try:
             version = z.read(prefix + "VERSION").decode("utf-8").strip()
