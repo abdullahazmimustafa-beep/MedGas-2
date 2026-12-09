@@ -314,8 +314,8 @@ def calculate(model, networks, answers=None, sizing=None):
             memo[r["id"]] = m
         max_written_below = lambda r: memo[r["id"]]
         for r in rows:
-            if r["size_source"] != "estimated":
-                continue
+            if r["size_source"] != "estimated" or r["label_state"] == "conflict":
+                continue                                # a section in conflict keeps its computed size: nothing of the conflict is used
             m = max_written_below(r)
             if m and m > r["used_mm"]:
                 r["estimated_basis"] = "raised from the computed %d mm to %d mm, the largest diameter written downstream" % (r["used_mm"], m)
@@ -363,6 +363,10 @@ def calculate(model, networks, answers=None, sizing=None):
                 why = list(gas_blockers)
                 if any(r["provenance"] == "inferred" for r in p):
                     why.append("the path passes a riser inferred from open ends, not read")
+                if any(r["label_state"] == "conflict" for r in p):
+                    why.append("a section of the path has a diameter conflict (layer and size text disagree)")
+                if any(r["size_source"] in ("estimated", "unknown") for r in p):
+                    why.append("a section of the path has no written diameter (estimated)")
                 if tot is None:
                     why.append("a section of the path has no drop (unknown flow, or a diameter the table cannot serve)")
                 if lim is None:
@@ -525,10 +529,10 @@ def _group_flows(out, model, dep_of):
 
 
 def _status(out):
-    """COMPLETE only when nothing is excluded and every path is judged; otherwise INCOMPLETE with the counts."""
+    """COMPLETE only when nothing is excluded, every path is judged and no question is open; else INCOMPLETE."""
     units = sum(x["units"] for x in out["excluded"])
     metres = round(sum(x["metres"] for x in out["excluded"]), 2)
-    out["status"] = "COMPLETE" if not out["excluded"] and not out["not_judged"] and out["gases"] else "INCOMPLETE"
+    out["status"] = "COMPLETE" if not out["excluded"] and not out["not_judged"] and not out["questions"] and out["gases"] else "INCOMPLETE"
     out["summary"] = {"status": out["status"], "units_excluded": units, "metres_excluded": metres,
                       "unit_gas_pairs_excluded_note": "units are counted per gas: a unit missing for two gases counts twice",
                       "excluded_items": len(out["excluded"]), "gases_not_judged": sorted({x["gas"] for x in out["not_judged"]}),

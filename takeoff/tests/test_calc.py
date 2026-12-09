@@ -200,7 +200,10 @@ def test_path_totals_and_limit(base):
     assert t["total_computed"] == pytest.approx(sum(hand_drop(n, computed=True) for n in path), abs=5e-4)
     # design lengths by hand: 12 + 5 + 9 (8 x 1.1 = 8.8) + 4 (3.6 x 1.1 = 3.96) + 5 (4 x 1.1 = 4.4) + 10 (6 x 1.1 + 2.5 = 9.1)
     assert t["length_m"] == 45.0
-    assert t["within_limit"] is (t["total"] <= 3)
+    # the path has sections without a written diameter (estimated): it is not judged (finding F3), the total stands
+    assert t["within_limit"] is None and t["verdict"] == "not judged"
+    assert "a section of the path has no written diameter (estimated)" in t["not_judged_because"]
+    assert t["within_limit_computed"] is (t["total_computed"] <= 3)
     assert g["index_path"]["demand"] == far and g["index_path"]["length_m"] == 45.0
     assert len(g["terminals"]) == 6
     worst = max(g["terminals"], key=lambda x: (x["total"], x["demand"]))
@@ -239,7 +242,7 @@ def test_written_size_the_table_cannot_serve_is_reported_not_replaced(base):
     # every path through it has an unknown total (not a zero, not the computed one); ground-floor paths are whole
     for t in g["terminals"]:
         through = r["id"] in t["rows"]
-        assert (t["total"] is None) == through and (t["within_limit"] is None) == through
+        assert (t["total"] is None) == through and t["within_limit"] is None
         assert t["total_computed"] is not None
 
 

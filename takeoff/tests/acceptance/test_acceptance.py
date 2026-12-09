@@ -65,3 +65,22 @@ def test_f4_same_diameter_on_two_layers_gives_the_same_sections_and_drops(tmp_pa
         assert a == b
         assert [t["total"] for t in res_a["gases"][gas]["terminals"]] == [t["total"] for t in res_b["gases"][gas]["terminals"]]
     assert mismatches("split_same_dia", nets_b, res_b) == []
+
+
+def test_f3_unanswered_diameter_conflict_is_incomplete_and_not_judged(tmp_path):
+    # a size text says O2 28 mm on the ground O2 header between the tees, whose layer says 35 mm
+    model, nets, res = run(tmp_path, "text_contradicts")
+    rows = res["gases"]["O2"]["rows"]
+    bad = [r for r in rows if r["label_state"] == "conflict"]
+    assert len(bad) == 1
+    r = bad[0]
+    # the conflicting diameters are used for nothing: the section keeps its computed (estimated) size, not raised
+    assert (r["written_mm"], r["size_source"]) == (None, "estimated")
+    assert r["used_mm"] == r["computed_mm"] and "estimated_basis" not in r
+    assert any(q["kind"] == "diameter_conflict" and q["row"] == r["id"] for q in res["questions"])
+    assert res["status"] == "INCOMPLETE"
+    through = [t for t in res["gases"]["O2"]["terminals"] if r["id"] in t["rows"]]
+    assert through and all(t["verdict"] == "not judged" for t in through)
+    assert all(any("diameter" in w for w in t["not_judged_because"]) for t in through)
+    # paths that do not pass it are still judged
+    assert all(t["verdict"] != "not judged" for t in res["gases"]["O2"]["terminals"] if r["id"] not in t["rows"])

@@ -173,7 +173,6 @@ def test_crossing_pipe_isolated_means_not_judged(tmp_path):
     # VAC has no isolated pipe: its paths are not held back for that reason (the first-floor VAC header carries a
     # written 12 mm the table cannot serve, so those paths have no total; see test_calc)
     assert all("pipe of this gas is not connected to the source" not in t["not_judged_because"] for t in result["gases"]["VAC"]["terminals"])
-    assert any(t["verdict"] != "not judged" for t in result["gases"]["VAC"]["terminals"])
 
 
 # ---------------------------------------------------------------- item 4: completeness status
