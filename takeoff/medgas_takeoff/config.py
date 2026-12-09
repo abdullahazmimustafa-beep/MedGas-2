@@ -18,12 +18,13 @@ import re
 from pathlib import Path
 
 # ---------------------------------------------------------------- gas layers (proposed, then confirmed by the engineer)
-# Gas id (engine ids) <- whole tokens of a layer name. A name is split at spaces, '-', '_', '.', '/' and similar; a
+# Gas id (engine ids) <- whole tokens of a layer name (general vocabulary: aliases used by engineers for each gas,
+# e.g. Air4 / 4 bar air = medical air, Air7 / 7 bar air = surgical air). A name is split at spaces, '-', '_', '.', '/' and similar; a
 # token like "VAC28" or "O2-22MM" is read as gas + diameter. Multi-word names are searched in the whole name first.
 GAS_NAME_WORDS = [
     ("N2O", r"N2O|NITROUS(?: OXIDE)?"),
-    ("SA7", r"MA7|SA7?|SURGICAL AIR"),
-    ("MA4", r"MA4|MA|MED(?:ICAL)? ?AIR(?: ?4)?"),
+    ("SA7", r"MA7|SA7?|SURGICAL AIR|AIR ?7|7 ?BAR AIR"),
+    ("MA4", r"MA4|MA|MED(?:ICAL)? ?AIR(?: ?4)?|AIR ?4|4 ?BAR AIR"),
     ("O2", r"O2|OXYGEN|OXY"),
     ("VAC", r"VAC|VACUUM|MV"),
     ("AGSS", r"AGSS?|AGS"),

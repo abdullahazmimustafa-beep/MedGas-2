@@ -319,3 +319,11 @@ def test_f6_source_flow_is_marked_partial_with_the_known_excluded_flow(org):
     assert o2["excluded_flow_lpm"] == AP.approved_flow("critical", "O2", 3)
     vac = result["gases"]["VAC"]
     assert vac["source_flow_partial"] is False and vac["excluded_flow_lpm"] == 0.0
+
+
+@pytest.mark.parametrize("name,gas", [("Air4 15mm", "MA4"), ("AIR 4", "MA4"), ("4 bar air", "MA4"), ("Medical Air", "MA4"), ("MA4", "MA4"),
+                                      ("Air7", "SA7"), ("Air 7 22", "SA7"), ("7 bar air", "SA7"), ("SA7", "SA7"), ("MA7", "SA7"),
+                                      ("Surgical Air", "SA7"), ("Vac", "VAC"), ("Vacuum 28", "VAC"), ("N2O", "N2O"), ("Nitrous", "N2O"),
+                                      ("Nitrous Oxide 12", "N2O"), ("AGSS", "AGSS"), ("AGS", "AGSS"), ("CO2", "CO2"), ("Air", None)])
+def test_gas_aliases_in_layer_names(name, gas):
+    assert L.parse_name(name)[0] == gas
