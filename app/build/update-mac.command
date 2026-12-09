@@ -27,6 +27,8 @@ find "$R/python" -type f \( -name "*.so" -o -name "*.dylib" -o -path "*/bin/pyth
 if codesign --force --deep --sign - "$APP" 2> "$WORK/codesign.log"; then echo "   signed."; else echo "   WARNING: signing reported a problem:"; cat "$WORK/codesign.log"; fi
 echo "4/5 Start-up test of the embedded Python and the three packages…"
 "$R/python/bin/python3" -B -c "import ezdxf, shapely, networkx, numpy, scipy, openpyxl, anthropic; print('   libraries OK')" || echo "   WARNING: a library failed to load. Send this window's text to the developer."
+[ -f "$WORK/pack/check_pack.py" ] || stop "The update pack has no check_pack.py: make it with app/build/make-pack.sh."
+"$R/python/bin/python3" -B "$WORK/pack/check_pack.py" "$R/app" --bundles "$R/bundles" --feed "$WORK/pack/updates.json" || stop "The application is incomplete (files listed above): not building."
 ls "$R/bundles" | sed 's/^/   package: /'
 echo "5/5 Building the DMG…"
 ln -s /Applications "$WORK/dmg/Applications"

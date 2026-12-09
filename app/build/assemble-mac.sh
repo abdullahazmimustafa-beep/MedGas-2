@@ -14,8 +14,10 @@ mv Electron.app MedGas 2.app
 R=MedGas 2.app/Contents/Resources
 rm -f "$R/default_app.asar"
 mkdir -p "$R/app" "$R/bundles"
-cp -R "$SRC/package.json" "$SRC/main.js" "$SRC/preload.js" "$SRC/renderer" "$SRC/runner" "$R/app/"
+cp -R "$SRC/package.json" "$SRC/main.js" "$SRC/preload.js" "$SRC/renderer" "$SRC/runner" "$SRC/lib" "$SRC/templates" "$SRC/docs" "$R/app/"
 find "$R/app" -name '__pycache__' -prune -exec rm -rf {} +
+rm -rf "$R/app/runner/tests"
+"$PYLINUX" -B "$SRC/build/check_pack.py" "$R/app"     # final review I3: every file the app loads is in the copy
 
 # Python runtime + libraries (macOS arm64 builds)
 tar xzf "$DL/py-mac.tgz" -C "$R"
