@@ -405,7 +405,9 @@ def _verifier_envelope(IV, f, validator_found):
                           f"{L:.1f} m of {', '.join(gases)} pipe on floor {fl} in {len(xs)} segment(s), {n_runs} run(s), "
                           f"{'cannot be proved inside the building' if st == 'UNVERIFIED' else 'is outside the building'} "
                           f"(independent verification): {'; '.join(whys) or 'no reason given'}. Each run is marked ENVELOPE "
-                          "on the output drawing: confirm it is inside, or close the floor's outline and run again.",
+                          "on the output drawing: " + ("confirm it is inside, or close the floor's outline and run again."
+                                                       if st == "UNVERIFIED" else "redraw it inside the building (MG-ROUTE) "
+                                                       "and recalculate, or confirm the wall line."),
                           title="pipe not proved inside the building" if st == "UNVERIFIED" else "pipe outside the building",
                           gas=", ".join(gases), floor=fl))
     return items, marks
