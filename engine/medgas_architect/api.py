@@ -13,10 +13,14 @@ result = {
   "message": one sentence for the user,
   "files": {"dxf": path, "xlsx": path}                      (status done; also kept when a run routed 0 outlets and
                                                              is "stopped" for that reason, engine 4.0)
-  "outlets": {"routed": n, "marked": n, "not_routed": [{"id", "floor", "reason"}]},
+  "outlets": {"routed": n, "marked": n, "not_routed": [{"id", "floor", "reason", "where_m"}],
+              "states": {"settled": n, "assumed": n, "unknown": n, "failed": n}},     (task M: where_m in metres; states
+                                                             of every position of the registry, check-items.json)
   "rules": {"PASS": n, "FAIL": n, "REVIEW": n, "UNVERIFIED": n, "NOT CHECKED": n, "NOT CHECKABLE": n,
             "attention": [{"id", "status", "statement", "measured"}]},
-  "for_engineer": [{"id", "question", "note"}]                 open items only he can settle
+  "for_engineer": [{"id", "question", "note"}]                 open items only he can settle; task M adds the run's
+                 invariant breaches with {"code", "level": "fix"|"confirm", "gas", "floor", "where_m", "message"}
+                 (validate/invariants.py); the message starts "Done with N items to check" (N = not routed + for_engineer)
   "pressure_within_limit": {gas: true | false},
   "agent": {"used": bool, "calls": n, "pending_requests": n}
 }
@@ -38,6 +42,8 @@ from collections import Counter
 from pathlib import Path
 
 UNITS = ("mm", "cm", "m")
+
+from .validate.invariants import not_routed  # noqa: E402,F401  (B1; kept importable from here)
 
 
 def _provider(agent):
@@ -104,16 +110,19 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
         why = (r.get("stopped") or {}).get("reason") or (out / "STOPPED.md").read_text(encoding="utf-8")
         return done(status="stopped", message=str(why).strip()[:1500])
     V, P, N = r["validation"], r["plan"], r["network"]
-    not_routed_ = not_routed(V, N, P)
+    chk = r.get("check") or {}
+    not_routed_ = chk.get("not_routed") if "not_routed" in chk else not_routed(V, N, P)
     rules = json.loads((out / "rules-report.json").read_text(encoding="utf-8"))["results"] if (out / "rules-report.json").exists() else []
     count = Counter(x["status"] for x in rules)
     routed, _, marked = str(V["summary"].get("connection_rate", "0/0")).partition("/")
     res.update(files={"dxf": str(r["dxf"]), "xlsx": str(r["xlsx"])},
-               outlets={"routed": int(routed), "marked": int(marked or 0), "not_routed": not_routed_},
+               outlets={"routed": int(routed), "marked": int(marked or 0), "not_routed": not_routed_,
+                        "states": chk.get("state_counts")},
                rules=dict({k: count.get(k, 0) for k in ("PASS", "FAIL", "REVIEW", "UNVERIFIED", "NOT CHECKED", "NOT CHECKABLE")},
                           attention=[{"id": x["id"], "status": x["status"], "statement": x["statement"], "measured": str(x.get("measured"))}
                                      for x in rules if x["status"] in ("FAIL", "REVIEW", "UNVERIFIED")]),
-               for_engineer=[{"id": u["id"], "question": u.get("decision"), "note": u.get("proposal")} for u in P.get("unresolved", [])],
+               for_engineer=[{"id": u["id"], "question": u.get("decision"), "note": u.get("proposal")} for u in P.get("unresolved", [])]
+                            + list(chk.get("items") or []),
                pressure_within_limit=V["summary"].get("pressure_within_limit"))
     n_fail = count.get("FAIL", 0)
     if int(routed) == 0 and int(marked or 0) > 0:
@@ -122,40 +131,9 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
         reasons = "; ".join(f"{n} x {w}" for w, n in why) or "no reason was recorded"
         return done(status="stopped", message=f"No outlet could be routed (0 of {marked} planned outlets). Most frequent reasons: "
                                               f"{reasons}. Check the room kinds and walls read on the drawing (understanding.json).")
-    return done(status="done", message=f"{routed} of {marked} marked outlets routed; {n_fail} engineer rules failed, "
+    n_items = len(not_routed_) + len(res["for_engineer"])
+    return done(status="done", message=f"Done with {n_items} items to check: {routed} of {marked} marked outlets routed; {n_fail} engineer rules failed, "
                                        f"{count.get('REVIEW', 0) + count.get('UNVERIFIED', 0)} need review; {len(res['for_engineer'])} open items for the engineer.")
-
-
-def not_routed(V, N, P=None):
-    """B1: every planned outlet that the independent check does not find correctly connected, with its floor and
-    reason. The reason is, in this order: the router's failure for that outlet; the router's failure for the whole
-    floor (e.g. no riser on a floor that could not be aligned); the check's own finding (unconnected, or a path
-    crossing a constraint). Positions never planned (awaiting the engineer) are not outlets and are not listed.
-    Ordered by demand id. Before B1 only the router's per-outlet failures were listed, so an outlet routed but found
-    invalid by the check, or one on a floor without a riser, was counted as not routed and yet missing from the list."""
-    failure, floor_failure, floor_of = {}, {}, {}
-    for z in (P or {}).get("zones", []):
-        for d_ in z.get("demands", []):
-            floor_of.setdefault(d_, z.get("floor"))
-    for fid in sorted(N.floors):
-        for e in N.floors[fid].get("edges", []):
-            if e.get("demand"):
-                floor_of.setdefault(e["demand"], fid)
-        for x in N.floors[fid]["failures"]:
-            if x.get("demand"):
-                failure.setdefault(x["demand"], (x.get("floor") or fid, x.get("reason")))
-            else:
-                floor_failure.setdefault(fid, f"{x.get('what') or 'floor'}: {x.get('reason')}")
-    final = {x["demand"]: x for x in V.get("demands", []) if x.get("demand")}
-    ids = {d_ for d_, x in final.items() if x.get("final") not in ("correctly connected", "awaiting engineering clarification")}
-    ids |= {d_ for d_ in failure if (final.get(d_) or {}).get("final") != "correctly connected"}
-    out = []
-    for d_ in ids:
-        x = final.get(d_) or {}
-        fl, why = failure.get(d_, (floor_of.get(d_), None))
-        why = why or floor_failure.get(fl) or f"{x.get('final')}: {x.get('detail') or 'no detail'}"
-        out.append({"id": d_, "floor": fl, "reason": why})
-    return sorted(out, key=lambda x: str(x["id"]))
 
 
 def main(argv=None):

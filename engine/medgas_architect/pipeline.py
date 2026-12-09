@@ -4,7 +4,7 @@
            [--decisions agent-decisions.json] [--agent anthropic] [--stop-after understand|plan]
 
 Outputs in OUT_DIR: understanding.json, demand-registry.json, plan.json, network.json, calculation.json,
-validation.json, <name>-MGA.dxf, <name>-MGA.xlsx, maps/*.png, checkpoints.json. The input is never modified.
+validation.json, check-items.json (task M), <name>-MGA.dxf, <name>-MGA.xlsx, maps/*.png, checkpoints.json. The input is never modified.
 """
 from __future__ import annotations
 
@@ -19,10 +19,11 @@ from .plan.grid import Prefs
 from .plan.maps import plan_map
 from .generate.router import generate, network_json
 from .calc.calculate import calculate
-from .export.dxf_out import export_dxf
+from .export.dxf_out import export_dxf, add_check_markers
 from .export.excel_out import export_excel
 from .validate.validator import validate
 from .verify.independent import verify as verify_independent
+from .validate.invariants import check_run
 
 VERSION = "MedGas-Architect 4.0"
 
@@ -188,12 +189,16 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     reg = json.loads((out / "demand-registry.json").read_text())
     floors = [{"id": x.id, "bbox": x.bbox, "auxiliary": bool(x.auxiliary) and x.auxiliary != "False"} for x in state["floors"]]
     IV = verify_independent(dxf_out, state["drawing"], floors, reg, P, state["f"], project)
+    CHK = check_run(V, P, N, C, reg, floors, state["f"])       # task M: every breach of the run's invariants is an item
+    meta["check"] = CHK
     export_excel(xlsx_out, state, P, N, C, dict(V, independent=IV), meta)
+    add_check_markers(dxf_out, CHK, state["f"])
     cp.append({"stage": "export+validate", "s": round(t_iv - t, 1), "validation": V["summary"]})
     cp.append({"stage": "independent-verification", "s": round(time.time() - t_iv, 1), "verdict": IV["verdict"], "summary": IV["summary"]})
     _json(out / "calculation.json", C)
     _json(out / "validation.json", V)
     _json(out / "independent-verification.json", IV)
+    _json(out / "check-items.json", CHK)
     if equipment:
         from .rules.checks import check_rules
         RR = check_rules(book, state, P, N, IV, calc=C)
@@ -207,7 +212,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                          out / "maps" / f"plan-{_slug(fl.name)}.png")
     cp.append({"stage": "total", "s": round(time.time() - t0, 1)})
     _json(out / "checkpoints.json", cp)
-    return {"understanding": model, "plan": P, "network": N, "calculation": C, "validation": V, "independent": IV, "dxf": dxf_out, "xlsx": xlsx_out, "mode": mode}
+    return {"understanding": model, "plan": P, "network": N, "calculation": C, "validation": V, "independent": IV, "check": CHK,
+            "dxf": dxf_out, "xlsx": xlsx_out, "mode": mode}
 
 
 def resume_after_export(arch, out, *, project=None, maps=True):
@@ -254,8 +260,12 @@ def resume_after_export(arch, out, *, project=None, maps=True):
     reg = json.loads((out / "demand-registry.json").read_text())
     floors = [{"id": x.id, "bbox": x.bbox, "auxiliary": bool(x.auxiliary) and x.auxiliary != "False"} for x in state["floors"]]
     IV = verify_independent(dxf_out, state["drawing"], floors, reg, P, state["f"], project)
+    CHK = check_run(V, P, N, C, reg, floors, state["f"])
+    meta["check"] = CHK
     export_excel(xlsx_out, state, P, N, C, dict(V, independent=IV), meta)
+    add_check_markers(dxf_out, CHK, state["f"])
     _json(out / "calculation.json", C); _json(out / "validation.json", V); _json(out / "independent-verification.json", IV)
+    _json(out / "check-items.json", CHK)
     if P.get("mode") == "equipment":
         RR = check_rules(book, state, P, N, IV, calc=C)
         _json(out / "rules-report.json", {"rule_book": book.path, "results": RR})
@@ -265,7 +275,7 @@ def resume_after_export(arch, out, *, project=None, maps=True):
         for fl in state["floors"]:
             if fl.id in N.floors:
                 plan_map(state["drawing"], state["f"], fl, state["spaces"][fl.id], P, N, state["demands"], out / "maps" / f"plan-{_slug(fl.name)}.png")
-    return {"plan": P, "network": N, "calculation": C, "validation": V, "independent": IV}
+    return {"plan": P, "network": N, "calculation": C, "validation": V, "independent": IV, "check": CHK}
 
 
 def _rules_sheet(xlsx, book, results):

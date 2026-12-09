@@ -124,3 +124,36 @@ def _segment_diameters(calc, net):
             if r.get("terminal"):
                 out[(g, r["floor"], "T", r["terminal"])] = r.get("diameter_mm")
     return out
+
+
+CHECK_LAYER = "MG-CHECK"
+CHECK_RADIUS_M = 0.5
+
+
+def check_marks(check):
+    """(text, where_m) of every located item of a run's check (validate/invariants.py): the invariant items and the
+    outlets not routed, in the check's own order."""
+    marks = [(i["code"], i["where_m"]) for i in check.get("items") or [] if i.get("where_m")]
+    marks += [(f"NOT ROUTED {x['id']}", x["where_m"]) for x in check.get("not_routed") or [] if x.get("where_m")]
+    return marks
+
+
+def add_check_markers(dxf_path, check, f):
+    """Task M: draw each located item on the OUTPUT drawing, layer MG-CHECK: a circle of 0.5 m and its short code,
+    where the engineer fixes it (MG-ROUTE line, then recalculate). Nothing is written when no item has a place, so a
+    clean run's DXF is unchanged. The input drawing is never opened for writing."""
+    marks = check_marks(check)
+    if not marks:
+        return 0
+    import ezdxf
+    doc = ezdxf.readfile(str(dxf_path))
+    msp = doc.modelspace()
+    if CHECK_LAYER not in doc.layers:
+        doc.layers.add(CHECK_LAYER, color=1)
+    r, th = CHECK_RADIUS_M / f, 0.25 / f
+    for text, (x, y) in marks:
+        c = (x / f, y / f)
+        msp.add_circle(c, r, dxfattribs={"layer": CHECK_LAYER})
+        msp.add_text(text, height=th, dxfattribs={"layer": CHECK_LAYER}).set_placement((c[0] + r, c[1] + r))
+    doc.saveas(str(dxf_path))
+    return len(marks)

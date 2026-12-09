@@ -1,7 +1,7 @@
 """One Excel workbook: flow rates and pressure drops of the generated network, plus the demand registry and audit.
 
 Sheets: Summary, Flow (per zone and gas), Pressure-<GAS> (index path, with a live SUM total), Sections (every
-section of every gas), Demand (registry with status), Audit (method, assumptions, provenance). Results that rest
+section of every gas), Demand (registry with status), Audit (method, assumptions, provenance), Items to check (task M). Results that rest
 on unconfirmed inputs are labelled PROVISIONAL with the reason in the same row.
 """
 from __future__ import annotations
@@ -130,6 +130,21 @@ def export_excel(path, state, plan, net, calc, validation, meta):
                       "(Pressure sheets, column 'Unit drop'): the pipe level and the outlet level of this project are not set. "
                       "The pressure margin shown is therefore larger than the real one; the engineer adds the drop or sets the levels."])
     _sheet(wb, "Audit", ["Item", "Detail"], arows, [32, 120])
+    chk = meta.get("check")
+    if chk is not None:                     # task M: what the run could not settle, one row per item (validate/invariants.py)
+        rows = [[i["code"], i["level"], i.get("gas") or "", i.get("floor") or "",
+                 ", ".join(f"{v:g}" for v in i["where_m"]) if i.get("where_m") else "", i["message"]] for i in chk.get("items") or []]
+        rows += [["NOT ROUTED", "fix", "", x.get("floor") or "", ", ".join(f"{v:g}" for v in x["where_m"]) if x.get("where_m") else "",
+                  f"outlet {x['id']}: {x.get('reason')}"] for x in chk.get("not_routed") or []]
+        sc = chk.get("state_counts") or {}
+        rows += [[], ["Position states", "", "", "", "", ", ".join(f"{k} {v}" for k, v in sc.items())]] if sc else []
+        ws = _sheet(wb, "Items to check", ["Code", "Level", "Gas", "Floor", "Where (m)", "Message"],
+                    rows or [["(none)", "", "", "", "", "Every invariant of this run holds: no item to check."]], [14, 8, 6, 8, 16, 120])
+        for row in ws.iter_rows(min_row=2):
+            if row[1].value == "fix":
+                row[1].fill = BAD
+            elif row[1].value == "confirm":
+                row[1].fill = WARN
     wb.save(str(path))
     return path
 
