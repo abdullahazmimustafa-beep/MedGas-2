@@ -91,10 +91,16 @@
   `where_m`) and the state of every position (`settled | assumed | unknown | failed`); `job-result.json` adds
   `outlets.states` and `outlets.not_routed[].where_m`, and the message starts "Done with N items to check" (N = outlets
   not routed + for_engineer items). Nothing is re-routed or re-sized: network.json and calculation.json are unchanged.
-- **Vocabulary** (configuration only, `config/conventions.json`): shaft words SCHACHT (and German compounds),
-  INSTALLATIONSSCHACHT, GAINE, ŞAFT, CAVEDIO, DUCTO, ШАХТА, مجرى, شافت; gas-layer words `gas_layer_words` (SAUERSTOFF,
-  OXYGÈNE, SURGICAL AIR, MEDICAL AIR alone; VAKUUM, VIDE, DRUCKLUFT, AIR only in a name that also says medical gas, AIR
-  and DRUCKLUFT yielding to a specific gas id). Every vocabulary of the file is matched ignoring case and diacritics.
+- **Vocabulary** (configuration only, `config/conventions.json`): shaft words `SCHACHT\b` (German compounds such as
+  INSTALLATIONSSCHACHT read; SCHACHTEL does not), `\bGAINES?\b`, `\bŞAFT\b`, `\bCAVEDIO`, `\bDUCTO\b`, ШАХТА, مجرى, شافت
+  (Arabic and Cyrillic unbounded so an article prefix reads); gas-layer words `gas_layer_words` (SAUERSTOFF, OXYGÈNE,
+  SURGICAL AIR, MEDICAL AIR alone; VAKUUM, VIDE, DRUCKLUFT, AIR only in a medical-gas name, `medical_context`: MEDICAL GAS,
+  MED GAS, GAZ MEDICAUX, MEDIKAL GAZ, MEDIZINISCHE GASE, MGPS, MG- prefix; a plain GAS or GAZ is fuel gas and not enough,
+  so NATURAL GAS AIR or GAZ VIDE are not gas layers; AIR and DRUCKLUFT yield to a specific gas id). Every vocabulary of
+  the file is matched ignoring case and diacritics.
+- **Items with a place are marked** (review I3): P-SHAFTLABEL plan items carry `floor` and `where_m` (region centroid) in
+  plan.json and `for_engineer`, and get an MG-CHECK marker and a row in "Items to check". A resumed run replaces the
+  MG-CHECK markers instead of adding a second set.
 - **Shaft label kept against other evidence** is listed (`P-SHAFTLABEL`): a small room the rule keeps as a shaft although it
   also carries a circulation or department text is no longer decided silently (its kind and the routing are unchanged).
 

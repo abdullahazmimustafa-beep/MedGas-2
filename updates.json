@@ -33,9 +33,9 @@
       "name": "medgas-architect",
       "version": "4.0",
       "file": "bundles/medgas-architect-v4.0.zip",
-      "sha256": "539ae968af89641e39859c5e62478ea8e0457adec7de470d7e5c6e43e7af326d",
-      "bytes": 300519,
-      "notes": "4.0: a drawing with no marks is read and planned automatically (a drawing with marks is routed as before); the engine asks the engineer picture questions about what it could not settle (symbol roles, room kinds, rooms a pipe crosses) and takes the answers from an answers file; an agent can look at pictures of unnamed rooms. Earlier versions stay installed beside it."
+      "sha256": "133fa0c33e70bab050d27df1f97e85bd5b35a2edf7f5b575e7d3e21e3259c783",
+      "bytes": 301798,
+      "notes": "4.0: a drawing with no marks is read and planned automatically (a drawing with marks is routed as before); the engine asks the engineer picture questions about what it could not settle (symbol roles, room kinds, rooms a pipe crosses) and takes the answers from an answers file; an agent can look at pictures of unnamed rooms; what a run cannot settle (outlets not accounted for, pipe outside the building, pressure over the limit or not calculated, a question asked again after its answer, a shaft label decided against other evidence) is listed for the engineer, in the workbook sheet \"Items to check\" and as markers on layer MG-CHECK of the output drawing; shaft and gas-layer words in more languages. Earlier versions stay installed beside it."
     }
   ],
   "more_bundles": [
