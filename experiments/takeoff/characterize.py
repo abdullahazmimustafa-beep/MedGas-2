@@ -4,6 +4,12 @@ For each case it compares, sheet by sheet, the units tied to every valve box (th
 the units on the header and the units not connected. Paths are arguments; nothing about any drawing is stored here.
 
     python3 experiments/takeoff/characterize.py --case LABEL,OLD_MODEL_JSON,DRAWING_DXF,UNIT_M [--case ...] [--out REPORT.txt]
+        [--learned DEV_LEARNED_SYMBOLS.json]
+
+Since round 2 the reader calculates only confirmed layers and ships no drawing-specific block names. For this
+comparison the proposed layer table is accepted as it stands (high and medium confidence: the layer names give the
+gas), standing in for the engineer's confirmation, and --learned may name a development copy of the reference
+reader's vocabulary kept OUTSIDE the repository.
 
 OLD_MODEL_JSON is the model.json the reference reader wrote for the same drawing; UNIT_M is metres per drawing unit.
 Exit code 0 when every case matches, 1 otherwise.
@@ -19,6 +25,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "takeoff"))
 
 from medgas_takeoff import reader  # noqa: E402
+from medgas_takeoff.reader import dump, layers  # noqa: E402
 
 
 def per_box(model):
@@ -86,14 +93,20 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case", action="append", required=True, help="LABEL,OLD_MODEL_JSON,DRAWING_DXF,UNIT_M")
     ap.add_argument("--out", help="also write the report to this file")
+    ap.add_argument("--learned", help="learned-symbols file to use (a development copy outside the repository)")
     args = ap.parse_args(argv)
-    lines, ok = ["Characterization: ported takeoff reader vs reference reader (units per valve box)"], True
+    lines, ok = ["Characterization: takeoff reader (round 2) vs reference reader (units per valve box)",
+                 "learned symbols: %s" % (args.learned or "the bundle's (empty)")], True
     for case in args.case:
         label, old_path, dxf, unit = case.split(",")
         t0 = time.time()
         old_model = json.load(open(old_path, encoding="utf8"))
-        new_model = reader.read(dxf, float(unit))
+        dumped = dump.dump(dxf)
+        props = reader.propose_layers(dxf, float(unit), learned=args.learned, dumped=dumped)
+        answers = layers.accept_proposals(props)
+        new_model = reader.read(dxf, float(unit), answers=answers, learned=args.learned, dumped=dumped)
         ok = compare(label, old_model, new_model, lines) and ok
+        lines.append("  layers accepted as proposed: %s" % ", ".join(sorted(answers["layers"])))
         lines.append("  (read in %.0f s)" % (time.time() - t0))
     lines.append("OVERALL: %s" % ("all cases match" if ok else "differences found"))
     text = "\n".join(lines) + "\n"
