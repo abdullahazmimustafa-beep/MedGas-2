@@ -98,6 +98,10 @@ def build(model, networks, calc):
         xy = p.get("at") or [0, 0]
         title = "the lines in blue are on layer %r: which gas and diameter? (proposed %s)" % (p["layer"], ("%s %s mm" % (gas, p.get("diameter_mm")) if p.get("diameter_mm") else gas) if gas else "nothing")
         add({"id": "layer_gas|%s" % p["layer"], "kind": "layer_gas", "gas": gas,
+             # the app's layer table shows these as columns (it never parses the text)
+             "layer": {"name": p["layer"], "length_m": round(float(p["length_m"]), 1),
+                       "proposed": {"gas": gas, "diameter_mm": p.get("diameter_mm")} if gas else None,
+                       "evidence": list(p.get("evidence", []))},
              "places": [_place(model, _sheet_of(model, xy), xy, {"layers": [p["layer"]]}, title)],
              "text": "Layer %r (%.1f m of lines): which gas and diameter? %s" % (p["layer"], p["length_m"], "; ".join(p.get("evidence", []))),
              "options": [{"gas": g, "diameter_mm": None} for g in gases_all] + ["not_gas"],
