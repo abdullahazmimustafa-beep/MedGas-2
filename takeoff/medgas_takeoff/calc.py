@@ -72,6 +72,7 @@ def calculate(model, networks, answers=None, sizing=None):
         out["hospital_beds"] = {"value": nb, "basis": "ESTIMATE: terminal units read outside theatres (answer hospital_beds to fix it)"}
     beds = out["hospital_beds"]["value"]
     _symbol_exclusions(out, model)
+    _model_exclusions(out, model)
     unknown = {}                                    # (group, gas) -> reason
 
     for gas in [g for g in C.GAS_ORDER if g in networks] + sorted(set(networks) - set(C.GAS_ORDER)):
@@ -81,7 +82,7 @@ def calculate(model, networks, answers=None, sizing=None):
                  "pressure": pressure, "comparison": [], "source_flow_lpm": None, "source_name": net.get("source_name"),
                  "unconnected": sorted(u["unit"] for u in net.get("unconnected", [])),
                  "units_on_network": len(net.get("terminals", [])), "source_candidates": net.get("source_candidates", []),
-                 "blocked_by": list(net.get("blocked", []))}
+                 "blocked_by": list(net.get("blocked", [])), "source_flow_partial": None, "excluded_flow_lpm": None}
         out["gases"][gas] = g_out
         note = lambda text: out["issues"].append("%s: %s" % (gas, text))
         _exclusions(out, gas, net, model)
@@ -410,6 +411,10 @@ def calculate(model, networks, answers=None, sizing=None):
                 g_out["worst_path"] = max(g_out["terminals"], key=lambda t: ((t["total"] or 0), t["demand"]))
         first = by_start.get(source, [])
         g_out["source_flow_lpm"] = round(sum(r["flow_lpm"] for r in first), 2) if first and all(r["flow_lpm"] is not None for r in first) else None
+        g_out["source_flow_partial"], g_out["excluded_flow_lpm"] = _excluded_flow(out, gas, net, groups, dep_of)
+        if g_out["source_flow_partial"]:
+            note("the source flow is PARTIAL: part of this gas is excluded (excluded flow %s)"
+                 % (("%g L/min" % g_out["excluded_flow_lpm"]) if g_out["excluded_flow_lpm"] != "unknown" else "unknown"))
         if len(first) > 1:
             note("%d sections leave the source; the source flow is their sum" % len(first))
 
@@ -426,7 +431,6 @@ def calculate(model, networks, answers=None, sizing=None):
                       "department_state": "engineer" if g["id"] in dep_answers else g.get("department_state", "inferred"),
                       "unit_type": g.get("unit_type"), "units": dict(g["units"])} for g in model["groups"]]
     _group_flows(out, model, dep_of)
-    _model_exclusions(out, model)
     _status(out)
     return out
 
@@ -514,6 +518,39 @@ def _symbol_exclusions(out, model):
     for gas, units in sorted(by.items()):
         out["excluded"].append({"kind": "unit_without_group", "gas": gas, "units": len(units), "metres": 0.0,
                                 "reason": "a %s line reaches the unit but it is tied to no valve-box group (no flow formula applies)" % gas, "unit_ids": sorted(units)})
+
+
+def _excluded_flow(out, gas, net, groups, dep_of):
+    """(partial, excluded flow). Units cut off but belonging to a group of known department: the group's formula with
+    and without them gives the flow left out. Anything excluded that no formula can price (a unit in no group, a
+    layer or lines not confirmed) makes the excluded flow "unknown"."""
+    priced = {"unit_not_on_network", "isolated_pipe", "pipe_in_no_section"}
+    unpriced = {"unit_without_group", "unit_near_pipe_end", "layer_unconfirmed", "colour_conflict"}
+    mine = [x for x in out["excluded"] if x["gas"] == gas]
+    partial = any(x["kind"] in priced | unpriced and (x["units"] or x["kind"] in unpriced) for x in mine)
+    if not partial:
+        return False, 0.0
+    if any(x["kind"] in unpriced for x in mine):
+        return True, "unknown"
+    on, off = defaultdict(set), defaultdict(set)
+    for t in net.get("terminals", []):
+        on[t["group"]].add(t["item"])
+    for u in net.get("unconnected", []):
+        off[u["group"]].add(u["item"])
+    for x in mine:                                     # counted in a group, no pipe of this gas reaches it
+        if x["kind"] == "unit_not_on_network" and x.get("group") and not x.get("unit_ids"):
+            off[x["group"]].update("count:%d" % i for i in range(x["units"]))
+    total = 0.0
+    for gid in sorted(off):
+        dep = dep_of(gid)
+        if dep is None:
+            return True, "unknown"
+        try:
+            n_on, n_off = len(on[gid]), len(off[gid] - on[gid])
+            total += AP.approved_flow(dep, gas, n_on + n_off) - AP.approved_flow(dep, gas, n_on)
+        except KeyError:
+            return True, "unknown"
+    return True, round(total, 2)
 
 
 def _verdict_blockers(out, gas):

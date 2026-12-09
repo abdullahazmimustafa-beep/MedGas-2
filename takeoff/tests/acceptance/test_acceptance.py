@@ -137,3 +137,10 @@ def test_f5_unnamed_layer_meeting_gas_pipes_is_a_layer_question(tmp_path):
     assert q[0]["joins"] == {"O2": 2} and q[0]["gas"] == "O2" and q[0]["state"] == "unconfirmed"
     assert any(x["kind"] == "layer_gas" and x["layer"] == "MG-PIPE-X" for x in res["questions"])
     assert res["status"] == "INCOMPLETE"
+
+
+def test_f6_source_flow_partial_with_unknown_excluded_flow(tmp_path):
+    # the unit beside the pipe ends belongs to no group yet: its flow cannot be known, the source flow is partial
+    model, nets, res = run(tmp_path, "outlet_035")
+    vac = res["gases"]["VAC"]
+    assert vac["source_flow_partial"] is True and vac["excluded_flow_lpm"] == "unknown"

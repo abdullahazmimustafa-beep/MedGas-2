@@ -308,3 +308,14 @@ def test_f2_a_plant_named_for_another_gas_is_not_a_source(org):
     for gas in ("O2", "MA4"):
         assert nets[gas]["source"] is None and result["gases"][gas]["status"] == "no_source"
         assert all("VACUUM PUMP" not in c["why"] for c in nets[gas]["source_candidates"])
+
+
+def test_f6_source_flow_is_marked_partial_with_the_known_excluded_flow(org):
+    # three first-floor O2 units (critical care) are cut off by the deviation: their flow is known by the formula
+    model, nets, result = org("deviation")
+    o2 = result["gases"]["O2"]
+    assert o2["source_flow_lpm"] == AP.approved_flow("ward", "O2", 3)
+    assert o2["source_flow_partial"] is True
+    assert o2["excluded_flow_lpm"] == AP.approved_flow("critical", "O2", 3)
+    vac = result["gases"]["VAC"]
+    assert vac["source_flow_partial"] is False and vac["excluded_flow_lpm"] == 0.0
