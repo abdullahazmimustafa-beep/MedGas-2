@@ -67,7 +67,12 @@ def test_sizes_never_below_minimum_and_never_shrink_toward_the_source(large):
 
 def test_gives_up_only_when_no_section_on_the_path_can_grow(huge):
     """Rule B, second half: if the engine reports that it could not meet the limit, every section on the worst path
-    must really be at the largest table diameter."""
+    must really be at the largest table diameter.
+
+    Re-expressed in task M (owner decision 2026-12-09: no case-by-case engine fixes; never silently wrong): the sizing
+    may still give up while a terminal branch of the worst path is below the largest diameter (effect on the drop:
+    about 0.0003 mmHg). The test now asserts that this is visible: the I-PRESSURE item of VAC names the worst terminal,
+    the drop against the limit, and every section of the worst path still below the largest diameter."""
     res, calc = huge
     vac = calc["gases"]["VAC"]
     assert vac.get("sizing_failures"), "setup: this floor must exceed the vacuum limit even at the largest diameter"
@@ -75,8 +80,13 @@ def test_gives_up_only_when_no_section_on_the_path_can_grow(huge):
     rows = _rows(calc, "VAC")
     largest = max(r["diameter_mm"] for r in rows.values())
     growable = [(i, rows[i]["diameter_mm"]) for i in vac["worst_path"]["rows"] if rows[i]["diameter_mm"] < largest]
-    assert not growable, (f"engine gave up ({vac['sizing_failures'][0]}) while {len(growable)} section(s) of the worst path "
-                          f"could still grow: {growable}")
+    items = [x for x in res.get("for_engineer", []) if x.get("code") == "I-PRESSURE" and x.get("gas") == "VAC"]
+    assert len(items) == 1 and items[0]["level"] == "fix", items
+    msg = items[0]["message"]
+    assert vac["worst_path"]["demand"] in msg and f"{vac['limit']:g}" in msg
+    missing = [i for i, d in growable if f"{i} ({d} mm)" not in msg]
+    assert not missing, (f"engine gave up ({vac['sizing_failures'][0]}) while {len(growable)} section(s) of the worst path "
+                         f"could still grow, and the item does not name {missing}: {msg}")
 
 
 def test_a_failing_gas_is_reported_and_does_not_hold_back_the_others(huge):

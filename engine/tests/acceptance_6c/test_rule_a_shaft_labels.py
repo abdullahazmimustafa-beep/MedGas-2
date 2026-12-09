@@ -126,15 +126,21 @@ def test_shaft_label_in_other_languages(runner, label):
 @pytest.mark.parametrize("other", ["LOBBY", "CORRIDOR", "WARD", "TREATMENT"])
 def test_small_room_with_shaft_label_and_other_evidence_is_not_a_shaft(runner, other):
     """'only when nothing else says otherwise': a SMALL space that also carries circulation text or a room/department
-    name is not a shaft either; the overruled label is reported (P-SHAFTLABEL)."""
+    name is not a shaft either; the overruled label is reported (P-SHAFTLABEL).
+
+    Re-expressed in task M (owner decision 2026-12-09: no case-by-case engine fixes; never silently wrong): the engine
+    keeps such a small room a shaft (shaft_max_area_m2), so the test no longer asserts the kind. It asserts that the
+    decision is visible: exactly one P-SHAFTLABEL item names the region's texts and says it was kept as a shaft."""
     spec = Spec("mix", Frame(100, 17, (3, 4)), gas_layers=TR, annex_w=4.0, annex_h=4.0, annex_texts=("SHAFT", other))
     name = f"mix-{other}"
     dxf, _ = runner.drawing(name, spec)
     res = runner.run("draw", name, dxf, "cm")
     regs = regions_with(res["_out"], "SHAFT")
     assert len(regs) == 1
-    assert regs[0]["kind"] != "shaft", f"4x4 m room with SHAFT + {other!r} was made a shaft"
-    assert len(shaft_items(res)) == 1
+    items = shaft_items(res)
+    assert len(items) == 1, f"4x4 m room with SHAFT + {other!r}: kind {regs[0]['kind']!r}, items {items}"
+    if regs[0]["kind"] == "shaft":
+        assert "kept as a shaft" in items[0]["question"] and other in items[0]["note"], items[0]
 
 
 def test_overrule_is_reported_once_and_does_not_leak_to_a_real_shaft(runner):
