@@ -1,17 +1,22 @@
-"""Pipe network of every gas, read from the drawing: the joined graph, riser links, source, size labels, units.
+"""Pipe network of every gas, read from the drawing: the joined graph, riser links, source, diameters, units.
 
-For one gas the reader's per-sheet pipe graphs are joined into one graph (rules of the reference reader, unchanged):
+For one gas the reader's per-sheet pipe graphs (lines of every confirmed layer of that gas, whatever its diameter)
+are joined into one graph:
   * the pipes entering and leaving a valve box are joined through the box; pipe ends at a line-valve symbol likewise;
-  * sheets are joined at their risers. A riser is a small circle on the gas layer, or the open end of the sheet's
-    main. Two sheets of consecutive floors are linked at the pair of marks that line up best across the sheets;
-  * a gas with no readable riser between two sheets rises where the other gases do (marked estimated);
-  * the source is the pipe end nearest a plant symbol on the lowest sheet that has one.
-From the source every node is reached by its shortest pipe path (the tree the calculation works on).
+  * sheets of consecutive floors are joined at their risers: a small circle on the gas layer (read), or the open end
+    of the sheet's main (inferred) when the two floors agree within RISER_MATCH_M. Nothing else is joined: no link
+    borrowed from another gas, no assumed length, no stub bridged across metres (owner's decision 2026-12-09);
+  * the SOURCE is proven only where a pipe end touches a plant symbol (TOUCH_M). Otherwise the gas has no source:
+    the candidates (ends near a plant symbol; open ends of the trunk that feed nothing) are listed for the engineer,
+    who answers ``answers["sources"][gas] = candidate id or node id``.
+From the source every node is reached by its shortest pipe path (the tree the calculation works on). A unit the
+tree does not reach is listed as not connected, with its reason; its flow is not moved anywhere else.
 
-Size labels (new in this bundle; the reference reader sized the index path only): a leader label "GAS nn mm" sizes
-the pipe of that gas its tip touches. A "pipe" here is a chain of drawn segments between junctions, ends and
-symbols. When the tip is as near to a second chain as to the first (within LABEL_TIE_M) the label is AMBIGUOUS: it
-is used for neither, and both chains say so. Nothing here chooses a formula, a limit or a length allowance.
+Diameters: the layer's diameter (confirmed in the layer table) first. Where the layer gives none, a size text beside
+the pipe (leader tip, or the middle of a plain text). Where both exist and differ: a question, neither is used. A
+text is AMBIGUOUS when a second pipe is nearly as close as the first, relative to the text's own distance
+(LABEL_TIE_RATIO) or within drafting precision (LABEL_TIE_ABS_M). A text naming gas A whose point lies on a pipe of
+gas B, with no pipe of A within reach, is a gas conflict: asked, and gas B is blocked until answered.
 """
 import heapq
 import math
@@ -21,7 +26,8 @@ from collections import defaultdict
 from .. import config as C
 from . import geom, gread
 
-RX_SIZE = re.compile(C.SIZE_LABEL_PATTERN, re.I)
+RX_SIZE = re.compile(C.SIZE_TEXT_PATTERN, re.I)
+RX_DIA = re.compile(C.SIZE_TEXT_DIAMETER_ONLY, re.I)
 
 
 def nid(node):
@@ -29,17 +35,58 @@ def nid(node):
     return "%d:%d" % node
 
 
-def _labels(mleaders):
-    """Diameter labels written on leaders: [(tip point, {engine gas: mm}, handle)]."""
+def _parse_sizes(text):
+    """{engine gas or None: mm} of a size text; only tube diameters count. None = a size naming no gas."""
+    t = gread.plain((text or "").replace("\\P", " "))
+    sizes = {}
+    for g, v in RX_SIZE.findall(t):
+        if int(v) in C.TUBE_MM:
+            key = C.SIZE_TEXT_GAS.get(g.upper(), g.upper()) if g else None
+            sizes.setdefault(key, int(v))
+    if not sizes:
+        for v in RX_DIA.findall(t):
+            if int(v) in C.TUBE_MM:
+                sizes.setdefault(None, int(v))
+    if None in sizes and len(sizes) > 1:
+        sizes.pop(None)                       # a text naming gases: its bare numbers are not sizes of a pipe
+    return sizes
+
+
+def size_texts(mleaders, texts):
+    """[{handle, point, sizes, kind}] of leader labels (point = arrow tip) and plain texts (point = middle)."""
     out = []
     for m in mleaders:
-        found = RX_SIZE.findall(gread.plain((m.get("s") or "").replace("\\P", " ")))
-        if found and m.get("lines") and m["lines"][0]:
-            sizes = {}
-            for g, v in found:
-                sizes.setdefault(C.SIZE_LABEL_GAS.get(g.upper(), g.upper()), int(v))
-            out.append((tuple(m["lines"][0][0][:2]), sizes, m.get("h")))
-    return out
+        sizes = _parse_sizes(m.get("s"))
+        if sizes and m.get("lines") and m["lines"][0]:
+            out.append({"handle": m.get("h"), "point": tuple(m["lines"][0][0][:2]), "sizes": sizes, "kind": "leader"})
+    for e in texts:
+        sizes = _parse_sizes(e.get("s"))
+        if not sizes or not e.get("p"):
+            continue
+        p = _text_middle(e)
+        out.append({"handle": e["h"], "point": p, "sizes": sizes, "kind": "text"})
+    return sorted(out, key=lambda r: (str(r["handle"]), r["point"]))
+
+
+def _text_middle(e):
+    """Middle of a plain text, from its alignment (DXF halign 0 left, 1 centre, 2 right, 3 aligned, 4 middle, 5 fit;
+    valign 0 baseline, 1 bottom, 2 middle, 3 top). MTEXT: its insertion point (attachment not modelled)."""
+    if e["t"] == "MTEXT":
+        return (e["p"][0], e["p"][1])
+    h = e.get("ht") or 0.0
+    w = C.TEXT_WIDTH_FACTOR * h * len(gread.plain(e["s"]))
+    a = math.radians(e.get("rot") or 0.0)
+    ux, uy, vx, vy = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
+    ha, va = e.get("ha", 0) or 0, e.get("va", 0) or 0
+    ins, ap = e["p"], e.get("ap") or e["p"]
+    if ha in (3, 5):                                  # aligned / fit: between the two points
+        return ((ins[0] + ap[0]) / 2 + 0.5 * h * vx, (ins[1] + ap[1]) / 2 + 0.5 * h * vy)
+    if ha == 4:                                       # middle: the alignment point is the middle
+        return (ap[0], ap[1])
+    base = ins if (ha == 0 and va == 0) else ap
+    along = {0: 0.5 * w, 1: 0.0, 2: -0.5 * w}.get(ha, 0.5 * w)
+    up = {0: 0.5 * h, 1: 0.5 * h, 2: 0.0, 3: -0.5 * h}.get(va, 0.5 * h)
+    return (base[0] + along * ux + up * vx, base[1] + along * uy + up * vy)
 
 
 def _dijkstra(adj, start, allowed=None):
@@ -60,14 +107,14 @@ def _dijkstra(adj, start, allowed=None):
     return dist, parent, crossed
 
 
-def _build(model, layer, gas, review):
-    """One gas: the joined graph, the riser links between floors, and the source."""
+def _build(model, gas, review):
+    """One gas: the joined graph, the riser links between floors, and the proven source (or the candidates)."""
     s = model["scale"]
     sheets = {sh["id"]: sh for sh in model["sheets"]}
     level = {sid: (sh["floors"][0] if sh.get("floors") else None) for sid, sh in sheets.items()}
-    per_sheet = {sid: v for (sid, lg), v in sorted(model["_graphs"].items()) if lg == layer}
+    per_sheet = {sid: v for (sid, lg), v in sorted(model["_graphs"].items()) if lg == gas}
     adj = defaultdict(dict)                         # (sheet, node) -> {(sheet, node): (metres, floors, kind)}
-    why = {}                                        # (a, b) -> why this link or length is assumed
+    why = {}
 
     def link(a, b, metres, floors=0, kind="pipe", note=""):
         if b not in adj[a] or metres < adj[a][b][0]:
@@ -75,7 +122,7 @@ def _build(model, layer, gas, review):
             if note:
                 why[(a, b)] = why[(b, a)] = note
 
-    risers, mains = {}, {}
+    risers, mains, trunk_ends = {}, {}, {}
     for sid, (g, port_of, circles) in per_sheet.items():
         for a in g.adj:
             for b, w in g.adj[a].items():
@@ -90,9 +137,8 @@ def _build(model, layer, gas, review):
             for i in range(len(at)):
                 for j in range(i + 1, len(at)):
                     link((sid, at[i]), (sid, at[j]), 0.0, kind="valve")
-        # the main of this sheet: the piece on the supply side of the valve boxes that reaches the most of them
         seen, pieces = set(), []
-        for n in g.adj:
+        for n in sorted(g.adj):
             if n in seen:
                 continue
             piece, stack = [], [n]
@@ -104,54 +150,57 @@ def _build(model, layer, gas, review):
                     if v[0] == sid and v[1] not in seen:
                         seen.add(v[1])
                         stack.append(v[1])
-            pieces.append(piece)
+            pieces.append(sorted(piece))
         ends_here = [r for r in pool if r["kind"] in ("term", "gasish", "plant")]
+        at_symbol = lambda n: any(gread.bdist(g.nodes[n], r["bb"]) * s <= C.TOUCH_M for r in ends_here)
+        at_circle = lambda n: any(math.hypot(g.nodes[n][0] - c["p"][0], g.nodes[n][1] - c["p"][1]) * s <= c["r"] * s + C.RISER_REACH_M for c in circles)
         units_on = lambda c: sum(1 for n in c if len(g.adj[n]) == 1 and any(gread.bdist(g.nodes[n], r["bb"]) * s <= C.TOUCH_M for r in ends_here if r["kind"] != "plant"))
-        # the supply side of the boxes carries no terminal units of its own
-        main = max(pieces, key=lambda c: (len({port_of[n] for n in c if n in port_of}), -units_on(c), len(c))) if pieces else []
+        # the main of this sheet: the piece on the supply side of the valve boxes that reaches the most of them
+        main = max(pieces, key=lambda c: (len({port_of[n] for n in c if n in port_of}), -units_on(c), len(c), [-x for x in c[:1]])) if pieces else []
         mains[sid] = set(main)
         found = []
         for c in circles:                             # a riser drawn as a small circle on the gas layer
-            best = min(g.adj, key=lambda n: math.hypot(g.nodes[n][0] - c["p"][0], g.nodes[n][1] - c["p"][1]), default=None)
+            best = min(g.adj, key=lambda n: (math.hypot(g.nodes[n][0] - c["p"][0], g.nodes[n][1] - c["p"][1]), n), default=None)
             if best is not None and math.hypot(g.nodes[best][0] - c["p"][0], g.nodes[best][1] - c["p"][1]) * s <= c["r"] * s + C.RISER_REACH_M:
-                found.append((best, tuple(c["p"][:2]), "circle"))
-        for n in main:                                # a riser drawn as the open end of the main: the commonest way
-            if len(g.adj[n]) == 1 and n not in port_of and not any(gread.bdist(g.nodes[n], r["bb"]) * s <= C.TOUCH_M for r in ends_here):
-                found.append((n, tuple(g.nodes[n]), "open"))
+                found.append((best, tuple(c["p"][:2]), "circle", c["l"]))
+        for n in sorted(main):                        # a riser drawn as the open end of the main
+            if len(g.adj[n]) == 1 and n not in port_of and not at_symbol(n):
+                found.append((n, tuple(g.nodes[n]), "open", None))
         risers[sid] = found
+        # trunk ends that feed nothing: open ends of pieces that reach a valve box or a riser mark
+        trunk_ends[sid] = sorted(n for c in pieces if any(x in port_of or at_circle(x) for x in c)
+                                 for n in c if len(g.adj[n]) == 1 and n not in port_of and not at_symbol(n) and not at_circle(n))
         by_box = defaultdict(list)
-        for n, h in port_of.items():
+        for n, h in sorted(port_of.items()):
             if n in g.adj:
                 by_box[h].append(n)
-        for h, ports in by_box.items():               # through the valve box
+        for h, ports in sorted(by_box.items()):        # through the valve box
             for i in range(len(ports)):
                 for j in range(i + 1, len(ports)):
                     link((sid, ports[i]), (sid, ports[j]), 0.0, kind="box")
 
-    def source_on(sid):
+    def plant_ends(sid):
         g = per_sheet[sid][0]
         plants = [r for r in model["symbols"] if r["sheet"] == sid and r["kind"] == "plant" and r["strong"]]
-        ends = sorted((min(gread.bdist(g.nodes[n], r["bb"]) for r in plants) * s, n) for n in g.adj if len(g.adj[n]) == 1) if plants else []
-        if ends and ends[0][0] <= C.SOURCE_REACH_M:
-            d, n = ends[0]
-            return d, n, min(plants, key=lambda r: gread.bdist(g.nodes[n], r["bb"]))
-        return None
+        if not plants:
+            return []
+        return sorted((min(gread.bdist(g.nodes[n], r["bb"]) for r in plants) * s, n,
+                       min(plants, key=lambda r: (gread.bdist(g.nodes[n], r["bb"]), r["h"]))["n"]) for n in g.adj if len(g.adj[n]) == 1)
 
     name = lambda sid: sheets[sid]["name"]
+    proven = lambda sid: [x for x in plant_ends(sid) if x[0] <= C.TOUCH_M]
     named = [level[x] for x in per_sheet if level[x] is not None]
-    if named and not any(source_on(x) for x in per_sheet if level[x] is not None):
+    if named and not any(proven(x) for x in per_sheet if level[x] is not None):
         for sid in per_sheet:                        # the plant room drawn on a sheet of its own, without a floor title
-            if level[sid] is None and source_on(sid):
+            if level[sid] is None and proven(sid):
                 level[sid] = min(named) - 1
-                review.append("%s: sheet %r has no floor title and holds the source of this gas; taken as the plant room below the lowest floor." % (gas, name(sid)))
+                review.append("%s: sheet %r has no floor title and holds the source of this gas; taken as the plant room below the lowest floor (inferred)." % (gas, name(sid)))
                 break
     ordered = sorted((sid for sid in per_sheet if level[sid] is not None), key=lambda sid: (level[sid], sid))
     for sid in per_sheet:
         if level[sid] is None and per_sheet[sid][0].length(list(per_sheet[sid][0].adj)) * s > C.UNTITLED_SHEET_MIN_PIPE_M:
             review.append("%s: sheet %r has no floor title, so it was not linked to the rest of the building." % (gas, name(sid)))
-    anchors = defaultdict(dict)                     # sheet -> {'down': node, 'up': node}
-    links = {}                                      # (lower sheet, upper sheet) -> (point below, point above, floors)
-    riser_links = []
+    riser_links, riser_layer = [], {}
     for lo, hi in zip(ordered, ordered[1:]):
         if not risers[lo] or not risers[hi]:
             review.append("%s: no riser read between %r and %r (no circle and no open end on the main); what lies above is not connected to the source." % (gas, name(lo), name(hi)))
@@ -159,60 +208,73 @@ def _build(model, layer, gas, review):
         cx = [(sheets[x]["bbox"][0] + sheets[x]["bbox"][2]) / 2 for x in (lo, hi)]
         cy = [(sheets[x]["bbox"][1] + sheets[x]["bbox"][3]) / 2 for x in (lo, hi)]
         axis = 1 if abs(cx[1] - cx[0]) >= abs(cy[1] - cy[0]) else 0          # sheets side by side: compare y; stacked: compare x
-        pairs = [(abs(p[axis] - q[axis]) * s, na, nb, ka, kb) for na, p, ka in risers[lo] for nb, q, kb in risers[hi]]
+        pairs = sorted((abs(p[axis] - q[axis]) * s, na, nb, ka, kb, la or "", lb or "") for na, p, ka, la in risers[lo] for nb, q, kb, lb in risers[hi])
         both = [x for x in pairs if x[3] == x[4] == "circle"]
-        miss, a, b, ka, kb = min(both) if both and min(both)[0] <= C.RISER_MATCH_M else min(pairs)
-        floors = max(1, level[hi] - level[lo]) if level[hi] < C.FLOOR_ROOF_LEVEL else 1
-        weak = ""
-        if "open" in (ka, kb) and miss > C.RISER_MATCH_M:   # a line that merely stops is not proof of a riser: the two floors must agree
-            weak = ("estimated riser link between %r and %r: an open line end without a circle, standing %.1f m apart on the two sheets. "
-                    "The line may be incomplete in the drawing. The engineer confirms it" % (name(lo), name(hi), miss))
-        link((lo, a), (hi, b), 0.0, floors=floors, kind="riser", note=weak)
-        anchors[lo]["up"], anchors[hi]["down"] = (lo, a), (hi, b)
-        links[(lo, hi)] = (per_sheet[lo][0].nodes[a], per_sheet[hi][0].nodes[b], floors)
-        riser_links.append({"lower_sheet": lo, "upper_sheet": hi, "a": (lo, a), "b": (hi, b), "floors": floors,
-                            "marks": [ka, kb], "miss_m": round(miss, 2), "estimated": bool(weak), "borrowed": False})
-        if "open" in (ka, kb) and miss <= C.RISER_MATCH_M:
-            review.append("%s: the riser between %r and %r was taken from an open end on the main; the two ends agree on the two sheets (%.1f m apart)." % (gas, name(lo), name(hi), miss))
-        elif "open" in (ka, kb):
-            review.append("%s: the riser between %r and %r is an open end with no matching position on the other sheet; the link is estimated." % (gas, name(lo), name(hi)))
+        miss, a, b, ka, kb, la, lb = both[0] if both and both[0][0] <= C.RISER_MATCH_M else pairs[0]
         if miss > C.RISER_MATCH_M:
-            review.append("%s: the riser between %r and %r was linked at two points that do not line up (%.1f m apart); review." % (gas, name(lo), name(hi), miss))
-
-    # ---- a riser drawn as a short stub beside the main: join it to the main of its sheet
-    for sid, a in sorted(anchors.items()):
-        g, port_of, _ = per_sheet[sid]
-        main, inside = sorted(mains.get(sid, ())), mains.get(sid, set())
-        if not main:
+            review.append("%s: no riser link between %r and %r: the best pair of riser marks is %.1f m apart (limit %g m); what lies above is not connected."
+                          % (gas, name(lo), name(hi), miss, C.RISER_MATCH_M))
             continue
-        for node in sorted({a.get("down"), a.get("up")} - {None}):
-            if node[1] in inside:
-                continue
-            p = g.nodes[node[1]]
-            gap, near = min((math.hypot(g.nodes[x][0] - p[0], g.nodes[x][1] - p[1]) * s, x) for x in main)
-            if gap <= C.STUB_REACH_M:
-                link(node, (sid, near), gap, kind="assumed",
-                     note="the riser on %r is drawn apart from the main; joined across a gap of %.1f m" % (name(sid), gap))
-                review.append("%s: the riser on %r is drawn apart from the main by %.1f m; joined across it, review." % (gas, name(sid), gap))
+        floors = max(1, level[hi] - level[lo]) if level[hi] < C.FLOOR_ROOF_LEVEL else 1
+        inferred = "open" in (ka, kb)
+        link((lo, a), (hi, b), 0.0, floors=floors, kind="riser",
+             note=("riser inferred from an open end of the main; the two floors agree within %.1f m" % miss) if inferred else "")
+        riser_layer[((lo, a), (hi, b))] = riser_layer[((hi, b), (lo, a))] = (la if la == lb else None) or None
+        riser_links.append({"lower_sheet": lo, "upper_sheet": hi, "a": (lo, a), "b": (hi, b), "floors": floors, "layer": riser_layer[((lo, a), (hi, b))],
+                            "marks": [ka, kb], "miss_m": round(miss, 2), "provenance": "inferred" if inferred else "read"})
+        if inferred:
+            review.append("%s: the riser between %r and %r was inferred from an open end on the main (%.1f m apart on the two sheets); paths through it are not judged." % (gas, name(lo), name(hi), miss))
 
-    source = source_name = None
-    for sid in ordered:                              # the lowest sheet where a pipe ends at a plant symbol
-        hit = source_on(sid)
+    source, source_name, candidates = None, None, []
+    for sid in ordered:                              # the lowest sheet where a pipe end touches a plant symbol
+        hit = proven(sid)
         if hit:
-            d, n, plant = hit
-            source, source_name = (sid, n), "%s / %s" % (plant["n"], name(sid))
-            anchors[sid]["down"] = source
-            if d > C.TOUCH_M:
-                review.append("%s: the pipe end nearest the plant symbol %r is %.1f m from it; taken as the source, review." % (gas, plant["n"], d))
+            d, n, plant = hit[0]
+            source, source_name = (sid, n), "%s / %s" % (plant, name(sid))
             break
-    return {"adj": adj, "per_sheet": per_sheet, "ordered": ordered, "anchors": anchors, "source": source, "source_name": source_name, "link": link, "why": why,
-            "links": links, "level": level, "riser_links": riser_links}
+    if source is None:
+        for sid in ordered + sorted(x for x in per_sheet if level[x] is None):
+            for d, n, plant in plant_ends(sid):
+                if d <= C.SOURCE_REACH_M:
+                    candidates.append({"id": "cand:%s" % nid((sid, n)), "node": nid((sid, n)), "sheet": sid, "why": "pipe end %.2f m from plant symbol %r" % (d, plant), "rank": (0, d)})
+        seen = {c["node"] for c in candidates}
+        for sid in ordered + sorted(x for x in per_sheet if level[x] is None):
+            for n in trunk_ends[sid]:
+                if nid((sid, n)) not in seen:
+                    candidates.append({"id": "cand:%s" % nid((sid, n)), "node": nid((sid, n)), "sheet": sid,
+                                       "why": "open end of the trunk that feeds nothing", "rank": (1, level[sid] if level[sid] is not None else 999)})
+        candidates.sort(key=lambda c: (c["rank"], _key(c["node"])))
+        for c in candidates:
+            c.pop("rank")
+    return {"adj": adj, "per_sheet": per_sheet, "ordered": ordered, "source": source, "source_name": source_name, "why": why,
+            "level": level, "riser_links": riser_links, "candidates": candidates, "riser_layer": riser_layer}
 
 
-def _chains(adj):
-    """Maximal chains of drawn pipe edges between junctions, ends and non-pipe links: [[(a, b), ...]] with a < b."""
+def _key(node_id):
+    a, b = node_id.split(":")
+    return (int(a), int(b))
+
+
+def _edge_layer(model, B, u, v):
+    """Layer of a drawn edge; of a riser link, the layer of its two riser circles when they agree."""
+    if B["adj"][u][v][2] == "riser":
+        return B["riser_layer"].get((u, v))
+    if u[0] != v[0] or B["adj"][u][v][2] != "pipe":
+        return None
+    g = B["per_sheet"][u[0]][0]
+    h = g.edge_handle.get((min(u[1], v[1]), max(u[1], v[1])))
+    return model["_handle_layer"].get(h)
+
+
+def _chains(adj, layer_of):
+    """Maximal chains of drawn pipe edges between junctions, ends, non-pipe links and changes of layer."""
     pipe_nb = {u: sorted(v for v, (w, f, k) in nb.items() if k == "pipe") for u, nb in adj.items()}
-    passes = lambda u: len(pipe_nb[u]) == 2 and len(adj[u]) == 2        # a plain point along a pipe
+
+    def passes(u):                                   # a plain point along one pipe of one layer
+        if not (len(pipe_nb[u]) == 2 and len(adj[u]) == 2):
+            return False
+        la, lb = (layer_of(u, x) for x in pipe_nb[u])
+        return la == lb or la is None or lb is None
     seen, chains = set(), []
     for u in sorted(adj):
         if passes(u):
@@ -241,198 +303,201 @@ def _chains(adj):
     return chains
 
 
-def _assign_labels(model, B, gas, labels, parent, review):
-    """Which pipe every size label of this gas sizes. Returns ({edge: (mm, state)}, label records)."""
-    s = model["scale"]
-    sheets = {sh["id"]: sh for sh in model["sheets"]}
-    adj, per_sheet = B["adj"], B["per_sheet"]
-    xy = lambda node: per_sheet[node[0]][0].nodes[node[1]]
-    chains = _chains(adj)
-    by_sheet = defaultdict(list)
-    for ci, chain in enumerate(chains):
-        by_sheet[chain[0][0][0]].append(ci)
-    reads, doubtful = defaultdict(set), set()        # chain -> written sizes read clearly; chains a doubtful label touches
-    records = []
+def _near_chains(point, chains_xy, sheets, s):
+    """[(distance m, chain key)] of the chains within LABEL_REACH_M of the point, nearest first."""
     reach = C.LABEL_REACH_M / s
-    for tip, sizes, handle in labels:
-        if gas not in sizes:
+    out = []
+    for key, (sid, segs) in chains_xy.items():
+        bb = sheets[sid]["bbox"]
+        if not (bb[0] - reach <= point[0] <= bb[2] + reach and bb[1] - reach <= point[1] <= bb[3] + reach):
             continue
-        rec = {"handle": handle, "tip": [tip[0], tip[1]], "mm": sizes[gas], "state": "unassigned", "edges": []}
-        records.append(rec)
-        near = []
-        for sid in sorted(by_sheet):
-            bb = sheets[sid]["bbox"]
-            if not (bb[0] - reach <= tip[0] <= bb[2] + reach and bb[1] - reach <= tip[1] <= bb[3] + reach):
-                continue
-            for ci in by_sheet[sid]:
-                d = min(geom.point_seg_dist(tip, xy(a), xy(b))[0] for a, b in chains[ci]) * s
-                if d <= C.LABEL_REACH_M:
-                    near.append((d, ci))
-        if not near:
-            continue
-        near.sort()
-        tied = [ci for d, ci in near if d <= near[0][0] + C.LABEL_TIE_M]
-        if len(tied) > 1:
-            rec["state"] = "ambiguous"
-            rec["edges"] = [e for ci in tied for e in chains[ci]]
-            doubtful.update(tied)
-            review.append("%s: size label %d mm at (%.0f, %.0f) on %r is ambiguous: its tip is as near to %d pipes; not used for any of them, the engineer says which."
-                          % (gas, sizes[gas], tip[0], tip[1], sheets[chains[tied[0]][0][0][0]]["name"], len(tied)))
-        else:
-            rec["state"] = "read"
-            rec["edges"] = list(chains[tied[0]])
-            reads[tied[0]].add(sizes[gas])
-    state = {}
-    for ci, chain in enumerate(chains):
-        if len(reads[ci]) == 1:
-            st = (next(iter(reads[ci])), "read")
-        elif len(reads[ci]) > 1:
-            st = (None, "ambiguous")
-            review.append("%s: one pipe on %r carries different size labels (%s mm); none is used, the engineer says which."
-                          % (gas, sheets[chain[0][0][0]]["name"], ", ".join(str(v) for v in sorted(reads[ci]))))
-            for rec in records:
-                if rec["state"] == "read" and rec["edges"] and rec["edges"][0] in chain:
-                    rec["state"] = "ambiguous"
-        elif ci in doubtful:
-            st = (None, "ambiguous")
-        else:
-            st = (None, "none")
-        for e in chain:
-            state[e] = st
-    # a riser: a label that sizes no drawn pipe, beside the riser's end on the floor farther from the source
-    for (a, b), (w, floors, kind) in sorted((k, v) for u, nb in adj.items() for k, v in ((tuple(sorted((u, x))), y) for x, y in nb.items())):
-        if kind != "riser" or (a, b) in state:
-            continue
-        far = b if parent.get(b) == a else a if parent.get(a) == b else None
-        st = (None, "none")
-        if far is not None:
-            bb, p = sheets[far[0]]["bbox"], xy(far)
-            near = sorted((math.hypot(rec["tip"][0] - p[0], rec["tip"][1] - p[1]) * s, rec["mm"], i) for i, rec in enumerate(records)
-                          if rec["state"] == "unassigned" and bb[0] <= rec["tip"][0] <= bb[2] and bb[1] <= rec["tip"][1] <= bb[3])
-            near = [x for x in near if x[0] <= C.RISER_LABEL_REACH_M]
-            if near:
-                st = (near[0][1], "read")
-                records[near[0][2]]["state"] = "read"
-                records[near[0][2]]["edges"] = [(a, b)]
-        state[(a, b)] = st
-    return state, records
+        d = min(geom.point_seg_dist(point, a, b)[0] for a, b in segs) * s
+        if d <= C.LABEL_REACH_M:
+            out.append((d, key))
+    return sorted(out)
 
 
-def networks(model):
-    """model: reader.read() result (with its in-memory graphs and groups).
-    Returns {engine gas: network}; every network is plain data (JSON-serialisable)."""
+def _ambiguous(near):
+    if len(near) < 2:
+        return False
+    d1, d2 = near[0][0], near[1][0]
+    return d2 <= max(d1 + C.LABEL_TIE_ABS_M, C.LABEL_TIE_RATIO * d1)
+
+
+def networks(model, answers=None):
+    """model: reader.read() result (with its in-memory graphs and groups). Returns {engine gas: network}; every
+    network is plain data (JSON-serialisable)."""
+    answers = answers or {}
     s = model["scale"]
     sheets = {sh["id"]: sh for sh in model["sheets"]}
     symbols = {r["h"]: r for r in model["symbols"]}
     groups = model["groups"]
-    labels = _labels(model.get("_mleaders", []))
-    layers = {lg for (_, lg) in model["_graphs"]}
-    layer_of = {C.ENGINE_GAS.get(lg, lg): lg for lg in sorted(layers)}
-    gas_list = [g for g in C.GAS_ORDER if g in layer_of]
+    texts = size_texts(model.get("_mleaders", []), model.get("_texts", []))
+    gas_list = [g for g in C.GAS_ORDER if any(lg == g for (_, lg) in model["_graphs"])]
     built, reviews = {}, {g: [] for g in gas_list}
     for gas in gas_list:
-        built[gas] = _build(model, layer_of[gas], gas, reviews[gas])
-    name = lambda sid: sheets[sid]["name"]
+        built[gas] = _build(model, gas, reviews[gas])
 
-    # ---- a gas with no readable riser between two sheets rises where the other gases of the bundle do
+    # ---- chains of every gas, for the size texts (one pass over all gases: a text naming no gas may belong to any)
+    chains, chains_xy, layer_fn = {}, {}, {}
     for gas in gas_list:
         B = built[gas]
-        ordered = B["ordered"]
-        for lo, hi in zip(ordered, ordered[1:]):
-            if (lo, hi) in B["links"]:
+        xy = lambda node, B=B: B["per_sheet"][node[0]][0].nodes[node[1]]
+        lf = (lambda u, v, B=B: _edge_layer(model, B, u, v))
+        layer_fn[gas] = lf
+        for ci, ch in enumerate(_chains(B["adj"], lf)):
+            chains[(gas, ci)] = ch
+            chains_xy[(gas, ci)] = (ch[0][0][0], [(xy(a), xy(b)) for a, b in ch])
+    by_gas_chains = defaultdict(dict)
+    for k, v in chains_xy.items():
+        by_gas_chains[k[0]][k] = v
+    reads, doubtful, records, label_conflicts = defaultdict(set), set(), [], []
+    given = answers.get("conflicts") or {}
+    for t in texts:
+        for g_word, mm in sorted(t["sizes"].items(), key=lambda kv: str(kv[0])):
+            pool = by_gas_chains.get(g_word, {}) if g_word else chains_xy
+            rec = {"handle": t["handle"], "kind": t["kind"], "point": list(t["point"]), "gas_word": g_word, "mm": mm, "state": "unassigned", "chains": [], "distance_m": None}
+            records.append(rec)
+            near = _near_chains(t["point"], pool, sheets, s)
+            if g_word and len(t["sizes"]) == 1:      # gas conflict: the text names one gas, its point lies on another gas's pipe
+                anyg = _near_chains(t["point"], chains_xy, sheets, s)
+                if anyg and anyg[0][1][0] != g_word and anyg[0][0] <= C.LABEL_TIE_ABS_M and not near:
+                    cid = "label:%s" % t["handle"]
+                    other = anyg[0][1]
+                    rec.update(state="gas_conflict", chains=[other], distance_m=round(anyg[0][0], 3))
+                    label_conflicts.append({"id": cid, "kind": "label", "text_gas": g_word, "pipe_gas": other[0], "mm": mm, "at": list(t["point"]),
+                                            "handles": sorted({h for h in (_handle(model, built[other[0]], a, b) for a, b in chains[other]) if h}),
+                                            "answer": given.get(cid)})
+                    continue
+            if not near:
                 continue
-            ref = next((built[o]["links"][(lo, hi)] for o in C.RISER_REFERENCE_ORDER if o in built and o != gas and (lo, hi) in built[o]["links"]), None)
-            if ref is None or lo not in B["per_sheet"] or hi not in B["per_sheet"]:
-                continue
-            picks = []
-            for sid, pos in ((lo, ref[0]), (hi, ref[1])):
-                g = B["per_sheet"][sid][0]
-                d, n = min(((math.hypot(g.nodes[n][0] - pos[0], g.nodes[n][1] - pos[1]) * s, n) for n in g.adj), default=(1e9, None))
-                picks.append((d, n))
-            if max(d for d, _ in picks) <= C.STUB_REACH_M:
-                a, b = (lo, picks[0][1]), (hi, picks[1][1])
-                B["link"](a, b, 0.0, floors=ref[2], kind="riser",
-                          note="estimated riser link between %r and %r: no riser drawn for this gas; linked where the other gases rise. The engineer confirms it" % (name(lo), name(hi)))
-                B["anchors"][lo].setdefault("up", a)
-                B["anchors"][hi].setdefault("down", b)
-                B["links"][(lo, hi)] = (ref[0], ref[1], ref[2])
-                B["riser_links"].append({"lower_sheet": lo, "upper_sheet": hi, "a": a, "b": b, "floors": ref[2], "marks": ["borrowed", "borrowed"],
-                                         "miss_m": None, "estimated": True, "borrowed": True})
-                reviews[gas].append("%s: no riser read between %r and %r on this gas layer; linked where the other gases rise, review." % (gas, name(lo), name(hi)))
-
-    # ---- a floor crossed without a drawn connection borrows the length of the gases that have one
-    through = defaultdict(dict)
-    for gas in gas_list:
-        B = built[gas]
-        for sid, a in sorted(B["anchors"].items()):
-            if "down" in a and "up" in a:
-                d = _dijkstra(B["adj"], a["down"], allowed=sid)[0].get(a["up"])
-                if d is not None:
-                    through[sid][gas] = d
-    for gas in gas_list:
-        B = built[gas]
-        for sid, a in sorted(B["anchors"].items()):
-            if "down" in a and "up" in a and gas not in through[sid] and through[sid]:
-                vals = sorted(through[sid].values())
-                borrowed = (vals[(len(vals) - 1) // 2] + vals[len(vals) // 2]) / 2      # median
-                B["link"](a["down"], a["up"], borrowed, kind="assumed",
-                          note="estimated length: the %s line on %r is not drawn connected between its two link points; the median length of the gases "
-                               "connected in the drawing (%s) was taken. Review when the full %s route is available" % (gas, name(sid), ", ".join(sorted(through[sid])), gas))
-                reviews[gas].append("%s: the line on %r between its two link points is not connected on this gas layer; its length was assumed %.1f m from the other gases (%s)."
-                                    % (gas, name(sid), borrowed, ", ".join(sorted(through[sid]))))
+            rec["distance_m"] = round(near[0][0], 3)
+            if _ambiguous(near):
+                tied = [k for d, k in near if d <= max(near[0][0] + C.LABEL_TIE_ABS_M, C.LABEL_TIE_RATIO * near[0][0])]
+                rec.update(state="ambiguous", chains=tied)
+                doubtful.update(tied)
+                reviews[tied[0][0]].append(tied[0][0] + ": size text %d mm at (%.0f, %.0f) on %r is ambiguous: %d pipes lie within %.2f m of its point (nearest %.2f m); not used, the engineer says which."
+                                           % (mm, t["point"][0], t["point"][1], sheets[chains[tied[0]][0][0][0]]["name"], len(tied),
+                                              max(near[0][0] + C.LABEL_TIE_ABS_M, C.LABEL_TIE_RATIO * near[0][0]), near[0][0]))
+            else:
+                rec.update(state="read", chains=[near[0][1]])
+                reads[near[0][1]].add(mm)
 
     out = {}
     for gas in gas_list:
         B, review = built[gas], reviews[gas]
-        adj, per_sheet, source = B["adj"], B["per_sheet"], B["source"]
-        users = [g for g in groups if g["units"].get(gas)]
+        adj, per_sheet = B["adj"], B["per_sheet"]
+        lf = layer_fn[gas]
+        blocked = list(model.get("blocked_gases", {}).get(gas, []))
+        mine = [c for c in label_conflicts if c["pipe_gas"] == gas]
+        for c in mine:
+            if c["answer"] is None:
+                blocked.append(c["id"])
+                review.append("%s: gas conflict %s: a size text says %s %d mm but its point lies on a %s pipe and no %s pipe is near; gas %s is BLOCKED until the engineer answers."
+                              % (gas, c["id"], c["text_gas"], c["mm"], gas, c["text_gas"], gas))
+        # ---- diameters per edge: layer first, text fallback, disagreement = conflict
+        state = {}
+        for key, ch in chains.items():
+            if key[0] != gas:
+                continue
+            lay = sorted({model["_layer_mm"].get(lf(a, b)) for a, b in ch} - {None})
+            text = sorted(reads[key])
+            if len(lay) > 1:
+                st = (None, "ambiguous", None)
+            elif lay and text and text != lay:
+                st = (None, "conflict", None)
+                review.append("%s: layer diameter %d mm and size text %s mm disagree on one pipe of %r; neither is used, the engineer says which."
+                              % (gas, lay[0], "/".join(map(str, text)), sheets[ch[0][0][0]]["name"]))
+            elif lay:
+                st = (lay[0], "read", "layer")
+            elif len(text) == 1:
+                st = (text[0], "read", "text")
+            elif len(text) > 1:
+                st = (None, "ambiguous", None)
+                review.append("%s: one pipe on %r carries different size texts (%s mm); none is used, the engineer says which."
+                              % (gas, sheets[ch[0][0][0]]["name"], ", ".join(map(str, text))))
+                for rec in records:
+                    if rec["state"] == "read" and rec["chains"] == [key]:
+                        rec["state"] = "ambiguous"
+            elif key in doubtful:
+                st = (None, "ambiguous", None)
+            else:
+                st = (None, "none", None)
+            for e in ch:
+                state[e] = st
+
+        source = B["source"]
+        src_answer = (answers.get("sources") or {}).get(gas)
+        if source is None and src_answer:
+            node = src_answer[5:] if str(src_answer).startswith("cand:") else str(src_answer)
+            if node in {nid(u) for u in adj}:
+                source, B["source_name"] = _key(node), "set by the engineer at %s" % node
+            else:
+                review.append("%s: the answered source %r is not a node of this gas's network; ignored." % (gas, src_answer))
         if source is None:
-            review.append("%s: no pipe end found at a plant or manifold symbol; the source is not read, nothing of this gas is calculated until it is set." % gas)
+            review.append("%s: no pipe end touches a plant symbol: the source is NOT proven; %d candidate(s) listed for the engineer. "
+                          "Group and floor flows are still given; nothing along the pipes is calculated until the source is set." % (gas, len(B["candidates"])))
             dist, parent, crossed = {}, {}, {}
         else:
             dist, parent, crossed = _dijkstra(adj, source)
 
-        # ---- every unit of every group: its pipe end, and what counts as one for the formula
-        terminals, stranded, virtual, unconnected = [], [], [], []
+        # riser texts: a text that sized no drawn pipe, beside the riser end on the floor farther from the source
+        for (a, b), (w, floors, kind) in sorted((tuple(sorted((u, x))), y) for u, nb in adj.items() for x, y in nb.items()):
+            if kind != "riser" or (a, b) in state:
+                continue
+            far = b if parent.get(b) == a else a if parent.get(a) == b else None
+            st = (None, "none", None)
+            lmm = model["_layer_mm"].get(lf(a, b))
+            if lmm:
+                state[(a, b)] = (lmm, "read", "layer")
+                continue
+            if far is not None:
+                bb, p = sheets[far[0]]["bbox"], per_sheet[far[0]][0].nodes[far[1]]
+                near = sorted((math.hypot(r["point"][0] - p[0], r["point"][1] - p[1]) * s, r["mm"], i) for i, r in enumerate(records)
+                              if r["state"] == "unassigned" and r["gas_word"] == gas and bb[0] <= r["point"][0] <= bb[2] and bb[1] <= r["point"][1] <= bb[3])
+                near = [x for x in near if x[0] <= C.RISER_LABEL_REACH_M]
+                if near:
+                    st = (near[0][1], "read", "text")
+                    records[near[0][2]]["state"] = "read_riser"
+            state[(a, b)] = st
+
+        # ---- every unit of every group: its pipe end, or listed as not connected with the reason
+        terminals, unconnected = [], []
+        users = [g for g in groups if g["units"].get(gas)]
         for grp in users:
             theatre = grp["department"] == "theatre"
             for h in grp["unit_handles"].get(gas, []):
                 sid = grp["unit_sheet"][h]
                 item = grp["unit_box"][gas].get(h, h) if theatre else h
-                if sid not in per_sheet or grp.get("repeat_of"):          # a repeated typical floor has no pipes of its own
-                    stranded.append((sid, grp["id"], item, h))
+                if grp.get("repeat_of"):
+                    unconnected.append({"unit": h, "group": grp["id"], "item": item, "sheet": sid, "reason": "repeated typical floor: no pipes of its own"})
+                    continue
+                if sid not in per_sheet:
+                    unconnected.append({"unit": h, "group": grp["id"], "item": item, "sheet": sid, "reason": "no %s pipe on its sheet" % gas})
                     continue
                 g = per_sheet[sid][0]
                 bb = symbols[h]["bb"] if h in symbols else None
                 c = grp["unit_at"][h]
-                near = [n for n in g.adj if (sid, n) in dist and
-                        (gread.bdist(g.nodes[n], bb) * s <= C.TOUCH_M if bb else math.hypot(g.nodes[n][0] - c[0], g.nodes[n][1] - c[1]) * s <= C.UNIT_REACH_M)]
+                touching = [n for n in g.adj if (gread.bdist(g.nodes[n], bb) * s <= C.TOUCH_M if bb else math.hypot(g.nodes[n][0] - c[0], g.nodes[n][1] - c[1]) * s <= C.UNIT_REACH_M)]
+                near = [n for n in touching if (sid, n) in dist]
                 if not near:
-                    stranded.append((sid, grp["id"], item, h))
+                    unconnected.append({"unit": h, "group": grp["id"], "item": item, "sheet": sid,
+                                        "reason": "no source proven" if source is None else
+                                        "its pipe is not connected to the source" if touching else "no %s pipe reaches it" % gas})
                     continue
                 n = max(near, key=lambda n: (dist[(sid, n)], -n))
                 terminals.append({"unit": h, "group": grp["id"], "item": item, "node": nid((sid, n)), "sheet": sid,
                                   "path_m": round(dist[(sid, n)], 3), "floors_crossed": crossed[(sid, n)]})
-        # a unit whose pipe is not drawn through on this layer still loads the trunk: it enters at the riser of its floor
-        joined, dropped = defaultdict(int), defaultdict(int)
-        for sid, gid, item, h in stranded:
-            anchor = B["anchors"].get(sid, {}).get("down")
-            if anchor in dist and terminals:
-                virtual.append({"unit": h, "group": gid, "item": item, "node": nid(anchor), "sheet": sid})
-                joined[gid] += 1
-            else:
-                unconnected.append({"unit": h, "group": gid, "item": item, "sheet": sid})
-                dropped[gid] += 1
-        for gid, k in sorted(joined.items()):
-            review.append("%s: %d unit(s) of group %s are not connected on this gas layer; their flow enters at the riser of their floor (ESTIMATED), and they start no pressure path." % (gas, k, gid))
-        for gid, k in sorted(dropped.items()):
-            review.append("%s: %d unit(s) of group %s are not connected to the source; their flow is in no pipe section." % (gas, k, gid))
+        if unconnected and source is not None:
+            by = defaultdict(int)
+            for u in unconnected:
+                by[(u["group"], u["reason"])] += 1
+            for (gid, why), k in sorted(by.items()):
+                review.append("%s: %d unit(s) of group %s are not on the network (%s); their flow is in no pipe section, nothing is assumed for them." % (gas, k, gid, why))
         if not users:
             review.append("%s: pipes are drawn but no terminal unit was read on them." % gas)
         elif source is not None and not terminals:
             review.append("%s: no unit is connected to the source." % gas)
-
-        label_state, label_records = _assign_labels(model, B, gas, labels, parent, review)
 
         # ---- plain data
         reached = set(dist)
@@ -447,13 +512,13 @@ def networks(model):
                 if not u < v:
                     continue
                 w, floors, kind = adj[u][v]
-                mm, st = label_state.get((u, v), (None, "none"))
-                g = per_sheet[u[0]][0]
-                handle = g.edge_handle.get((min(u[1], v[1]), max(u[1], v[1]))) if (kind == "pipe" and u[0] == v[0]) else None
+                mm, st, frm = state.get((u, v), (None, "none", None))
+                layer = lf(u, v)
                 edges.append({"id": "%s-E%05d" % (gas, len(edges) + 1), "a": nid(u), "b": nid(v), "drawn_m": round(w, 4), "sheet": u[0] if u[0] == v[0] else v[0],
-                              "kind": kind, "floors": floors, "assumed": kind == "assumed" or (kind == "riser" and bool(B["why"].get((u, v)))),
-                              "note": B["why"].get((u, v), ""), "handle": handle, "reached": u in reached and v in reached,
-                              "written_mm": mm, "label_state": st})
+                              "kind": kind, "floors": floors, "layer": layer,
+                              "provenance": "inferred" if (kind == "riser" and B["why"].get((u, v))) else "read",
+                              "note": B["why"].get((u, v), ""), "handle": _handle(model, B, u, v), "reached": u in reached and v in reached,
+                              "written_mm": mm, "label_state": st, "size_from": frm})
         edge_id = {(e["a"], e["b"]): e["id"] for e in edges}
         seen = set()
         for u in sorted(adj):                           # pieces of pipe the source does not reach
@@ -474,13 +539,24 @@ def networks(model):
         if isolated and source is not None:
             review.append("%s: %d piece(s) of pipe, %.1f m in all, are not connected to the source (a visual crossing is not a connection); listed, not calculated."
                           % (gas, len(isolated), sum(i["length_m"] for i in isolated)))
+        mine_records = [r for r in records if r["chains"] and r["chains"][0][0] == gas]
         out[gas] = {
-            "layer_gas": layer_of[gas], "nodes": nodes, "edges": edges,
+            "nodes": nodes, "edges": edges, "layers": sorted({e["layer"] for e in edges if e["layer"]}),
             "source": nid(source) if source is not None else None, "source_name": B["source_name"],
+            "source_candidates": B["candidates"],
             "parent": {nid(k): nid(v) for k, v in sorted(parent.items())},
             "risers": [dict(r, a=nid(r["a"]), b=nid(r["b"])) for r in B["riser_links"]],
-            "labels": [dict(r, edges=[edge_id[(nid(a), nid(b))] for a, b in r["edges"]]) for r in label_records],
-            "terminals": terminals, "virtual": virtual, "unconnected": unconnected, "isolated": isolated,
-            "sheet_levels": {str(sid): B["level"][sid] for sid in sorted(B["per_sheet"])},
+            "labels": [dict({k: v for k, v in r.items() if k != "chains"},
+                            edges=sorted(edge_id[(nid(a), nid(b))] for ck in r["chains"] if ck[0] == gas for a, b in chains[ck])) for r in mine_records],
+            "conflicts": mine, "blocked": blocked,
+            "terminals": terminals, "unconnected": unconnected, "isolated": isolated,
+            "sheet_levels": {str(sid): B["level"][sid] for sid in sorted(per_sheet)},
             "review": review}
     return out
+
+
+def _handle(model, B, u, v):
+    if u[0] != v[0]:
+        return None
+    g = B["per_sheet"][u[0]][0]
+    return g.edge_handle.get((min(u[1], v[1]), max(u[1], v[1])))

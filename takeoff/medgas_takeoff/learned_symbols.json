@@ -1,0 +1,6 @@
+{
+  "format": "medgas-takeoff-learned-symbols/1",
+  "note": "Block-name patterns and title spellings learned from the engineer's confirmations. Empty in the bundle: names met in particular drawings are not shipped defaults.",
+  "patterns": {"terminal": [], "plant": [], "bed": [], "box": [], "line_valve": [], "not_gas": [], "family": [], "unit_type": {}},
+  "floor_words": {}
+}

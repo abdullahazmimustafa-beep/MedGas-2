@@ -44,6 +44,8 @@ def _record(e):
             r["ht"] = d.get("height", None)
             r["rot"] = d.get("rotation", 0.0)
             r["style"] = d.get("style", None)
+            r["ha"] = d.get("halign", 0)
+            r["va"] = d.get("valign", 0)
         elif t == "MTEXT":
             r["s"] = e.plain_text()
             r["raw"] = e.text

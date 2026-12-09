@@ -95,6 +95,9 @@ def build(path, unit_m=0.001, variant=None):
     if variant == "ambiguous_label":
         # the tip sits on the tee at x = 18: main before, main after and the tail all touch it
         label("O2 15mm", 18.0, 5.0)
+    if variant == "far_label":
+        # first floor: the tip is 0.55 m from the first tail and 1.00 m from the zone main (a fixed 0.03 m margin reads it)
+        label("O2 15mm", SHEET_DX + 14.55, 4.0)
     if variant == "unknown_layer":
         # a third gas drawn like the others on a layer whose name is no known gas
         for floor in (0, 1):
@@ -103,5 +106,152 @@ def build(path, unit_m=0.001, variant=None):
             line("GAS-X", (ox + BOX_X[1], 6.0), (ox + ZONE_END_X + 0.4, 6.0))
             for x in UNIT_X:
                 line("GAS-X", (ox + x + 0.4, 6.0), (ox + x + 0.4, TAIL_END_Y))
+    doc.saveas(path)
+    return path
+
+
+# ---------------------------------------------------------------- reading with the layer table confirmed
+def read_confirmed(path, unit_m=0.001, answers=None, skip_layers=(), learned=None):
+    """Read as the application will after the engineer confirmed the proposed layer table as it stands (layers in
+    ``skip_layers`` left unconfirmed). ``answers`` are merged over the confirmation."""
+    from medgas_takeoff import reader
+    from medgas_takeoff.reader import dump, layers
+    dumped = dump.dump(path)
+    props = reader.propose_layers(path, unit_m, learned=learned, dumped=dumped)
+    conf = layers.accept_proposals(props)
+    for k in skip_layers:
+        conf["layers"].pop(k, None)
+    merged = dict(answers or {})
+    merged["layers"] = dict(conf["layers"], **(merged.get("layers") or {}))
+    model = reader.read(path, unit_m, answers=merged, learned=learned, dumped=dumped)
+    return model, reader.pipes.networks(model, merged), merged
+
+
+# ---------------------------------------------------------------- the organised drawing (Amendment 1)
+# Same building as above, three gases, every pipe on a layer that names its gas and diameter, in the engineer's own
+# naming style (one style per gas, to show that names are his):
+ORG_GASES = ("O2", "VAC", "MA4")
+ORG_MAIN_Y = {"O2": 5.0, "VAC": 5.5, "MA4": 6.0}
+ORG_DX = {"O2": 0.0, "VAC": 0.2, "MA4": 0.4}
+ORG_RISER_X = {"O2": 2.0, "VAC": 2.2, "MA4": 2.4}
+ORG_SOURCE_Y = {"O2": 12.0, "VAC": 12.5, "MA4": 13.0}
+ORG_COLOUR = {"O2": 3, "VAC": 2, "MA4": 5}
+ORG_MM = {"O2": (28, 22, 15), "VAC": (35, 28, 22), "MA4": (28, 22, 15)}      # header, zone main, tails
+
+
+def org_layer(gas, mm):
+    return {"O2": "O2-%d" % mm, "VAC": "VAC %dmm" % mm, "MA4": "MA4_%d" % mm}[gas]
+
+
+def build_organised(path, unit_m=0.001, variant=None):
+    """Variants: None; 'text_only' (O2 tails on layer 'O2' with size texts beside them); 'disagree' (a text says 15 mm
+    on a pipe of layer O2-22); 'deviation' (part of the first-floor O2 header drawn on layer '0'); 'colour_conflict'
+    (a VAC tail drawn on layer O2-15 in the VAC colour); 'gas_conflict' (a text naming N2O, a gas not drawn, on the
+    O2 header); 'narrow' (first-floor O2 main between the tees on O2-12); 'estimated_header' (first-floor O2 header on
+    layer 'O2', no size); 'no_plant' (no plant symbol); 'unknown_plant' (the plant block has a name no vocabulary knows);
+    'extra_symbols' (a bed-head unit no pipe reaches, a block with a gas text no pipe reaches, a bed-head unit far
+    outside the plan); 'unnamed_tails' (MA4 tails on layer 'PIPE-T', a name with no gas, in the MA4 colour);
+    'gap_small' / 'gap_large' (first-floor O2 main between the tees broken by 0.05 m / 0.50 m)."""
+    k = 1.0 / unit_m
+    doc = ezdxf.new("R2010")
+    msp = doc.modelspace()
+    for name, colour in (("SYMBOLS", 7), ("TEXT", 7)):
+        doc.layers.add(name, color=colour)
+    used = set()
+
+    def lay(gas, mm=None):
+        name = org_layer(gas, mm) if mm else gas
+        if name not in used:
+            doc.layers.add(name, color=ORG_COLOUR[gas])
+            used.add(name)
+        return name
+
+    def blk(name, w, h, text=None):
+        b = doc.blocks.new(name)
+        b.add_lwpolyline([(0, 0), (w * k, 0), (w * k, h * k), (0, h * k)], close=True, dxfattribs={"layer": "SYMBOLS"})
+        if text:
+            b.add_text(text, dxfattribs={"height": 0.1 * k}).set_placement((0.05 * k, 0.05 * k))
+
+    blk("VALVE BOX", BOX_X[1] - BOX_X[0], 1.5)
+    blk("BED HEAD UNIT", 0.9, 0.4)
+    plant = {"no_plant": None, "unknown_plant": "QX-17"}.get(variant, "MANIFOLD")
+    if plant:
+        blk(plant, 1.0, 1.4)
+    if variant == "extra_symbols":
+        blk("GAS PANEL", 0.4, 0.4, text="O2")
+
+    def line(layer, a, b, colour=None):
+        attrs = {"layer": layer}
+        if colour is not None:
+            attrs["color"] = colour
+        return msp.add_line((a[0] * k, a[1] * k), (b[0] * k, b[1] * k), dxfattribs=attrs)
+
+    def text(t, x, y, h=0.1):
+        w = 0.6 * h * len(t)
+        msp.add_text(t, dxfattribs={"layer": "TEXT", "height": h * k}).set_placement(((x - w / 2) * k, (y - h / 2) * k))
+
+    def leader(t, x, y):
+        ml = msp.add_multileader_mtext("Standard")
+        ml.set_content(t, char_height=0.2 * k)
+        ml.add_leader_line(mleader.ConnectionSide.left, [Vec2(x * k, y * k)])
+        ml.build(insert=Vec2((x + 0.8) * k, (y + 1.6) * k))
+
+    for floor in (0, 1):
+        ox = floor * SHEET_DX
+        msp.add_text(TITLES[floor], dxfattribs={"layer": "TEXT", "height": 0.4 * k}).set_placement((ox * k, -9.0 * k))
+        msp.add_text(ROOM_TEXT[floor], dxfattribs={"layer": "TEXT", "height": 0.3 * k}).set_placement(((ox + 18.0) * k, 1.5 * k))
+        msp.add_blockref("VALVE BOX", ((ox + BOX_X[0]) * k, 4.8 * k), dxfattribs={"layer": "SYMBOLS"})
+        for x in UNIT_X:
+            msp.add_blockref("BED HEAD UNIT", ((ox + x - 0.3) * k, 2.55 * k), dxfattribs={"layer": "SYMBOLS"})
+        for gas in ORG_GASES:
+            y, rx, dx = ORG_MAIN_Y[gas], ox + ORG_RISER_X[gas], ORG_DX[gas]
+            head, main, tail = ORG_MM[gas]
+            L_head = lay(gas, head)
+            if gas == "O2" and floor == 1 and variant == "estimated_header":
+                L_head = lay(gas)
+            msp.add_circle((rx * k, y * k), 0.05 * k, dxfattribs={"layer": lay(gas, head)})
+            if gas == "O2" and floor == 1 and variant == "deviation":
+                doc.layers.add("0") if "0" not in doc.layers else None
+                line(L_head, (rx, y), (ox + 6.0, y))
+                line("0", (ox + 6.0, y), (ox + BOX_X[0], y))                      # the deviation: a trunk piece on layer 0
+            else:
+                line(L_head, (rx, y), (ox + BOX_X[0], y))
+            L_main = lay(gas, main)
+            line(L_main, (ox + BOX_X[1], y), (ox + 14 + dx, y))
+            mid = lay(gas, 12) if (gas == "O2" and floor == 1 and variant == "narrow") else L_main
+            gap = {"gap_small": 0.05, "gap_large": 0.50}.get(variant) if (gas == "O2" and floor == 1) else None
+            if gap:
+                line(mid, (ox + 14 + dx, y), (ox + 16 + dx, y))
+                line(mid, (ox + 16 + dx + gap, y), (ox + 18 + dx, y))
+            else:
+                line(mid, (ox + 14 + dx, y), (ox + 18 + dx, y))
+            line(L_main, (ox + 18 + dx, y), (ox + 22 + dx, y))
+            L_tail = lay(gas) if (gas == "O2" and variant == "text_only") else lay(gas, tail)
+            if gas == "MA4" and variant == "unnamed_tails":
+                if "PIPE-T" not in used:
+                    doc.layers.add("PIPE-T", color=ORG_COLOUR["MA4"])
+                    used.add("PIPE-T")
+                L_tail = "PIPE-T"
+            for x in UNIT_X:
+                if variant == "colour_conflict" and gas == "VAC" and floor == 0 and x == 22.0:
+                    line(lay("O2", ORG_MM["O2"][2]), (ox + x + dx, y), (ox + x + dx, TAIL_END_Y), colour=ORG_COLOUR["VAC"])
+                    continue
+                line(L_tail, (ox + x + dx, y), (ox + x + dx, TAIL_END_Y))
+                if gas == "O2" and variant == "text_only":
+                    text("15mm", ox + x - 0.10, 4.0)
+            if floor == 0:
+                sy = ORG_SOURCE_Y[gas]
+                line(L_head, (SOURCE_X, sy), (rx, sy))
+                line(L_head, (rx, sy), (rx, y))
+    if plant:
+        msp.add_blockref(plant, (-3.0 * k, 11.6 * k), dxfattribs={"layer": "SYMBOLS"})
+    if variant == "disagree":
+        text("O2 15mm", 12.0, 4.9)                    # beside the ground O2 zone main (layer O2-22), 0.1 m below it
+    if variant == "gas_conflict":
+        leader("N2O 12mm", 6.0, 5.0)                   # on the ground O2 header; no N2O pipe anywhere
+    if variant == "extra_symbols":
+        msp.add_blockref("BED HEAD UNIT", (24.0 * k, 2.55 * k), dxfattribs={"layer": "SYMBOLS"})      # on the plan, no pipe
+        msp.add_blockref("GAS PANEL", (25.5 * k, 2.55 * k), dxfattribs={"layer": "SYMBOLS"})          # gas text, no pipe
+        msp.add_blockref("BED HEAD UNIT", (45.0 * k, 2.55 * k), dxfattribs={"layer": "SYMBOLS"})      # far outside the plan
     doc.saveas(path)
     return path

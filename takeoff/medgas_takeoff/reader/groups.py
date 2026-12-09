@@ -18,7 +18,7 @@ import re
 from .. import config as C
 from . import gread
 
-ALIAS = C.ENGINE_GAS
+ALIAS = {}          # the reader already uses the engine gas ids
 
 
 def classify(words, table):
@@ -45,10 +45,10 @@ def vote(counted_words, table):
     return best, seen[best], score, seen
 
 
-def room_texts(ents):
+def room_texts(ents, gas_layers=()):
     out = []
     for e in ents:
-        if e.get("t") not in ("TEXT", "MTEXT") or not e.get("s") or not e.get("p") or gread.gas_of_layer(e.get("l", "")):
+        if e.get("t") not in ("TEXT", "MTEXT") or not e.get("s") or not e.get("p") or e.get("l", "") in gas_layers:
             continue
         t = gread.plain(e["s"])
         if C.ROOM_TEXT_LEN[0] <= len(t) <= C.ROOM_TEXT_LEN[1] and not re.fullmatch(r"[\d.,\s:x×*\-+/%]+", t) and re.search(r"[A-Za-z؀-ۿ]{2}", t):
@@ -61,11 +61,12 @@ def _top(counter, n=None):
     return counter.most_common(n)
 
 
-def draft(model, ents):
+def draft(model, ents, vocab=None):
     """model: gread.read() result; ents: the dumped model-space records.
     Returns {"groups": [...], "unassigned_units": [...], "review": [...]}."""
     scale = model["scale"]
-    texts = room_texts(ents)
+    vocab = vocab or C.vocabulary()
+    texts = room_texts(ents, {k for k, p in model.get("layers", {}).items() if p.get("from_name") or p.get("state") == "confirmed"})
     cell = C.ROOM_TEXT_REACH_M / scale
     grid = collections.defaultdict(list)
     for x, y, t in texts:
@@ -141,7 +142,7 @@ def draft(model, ents):
             dept, seen, unread = C.GENERAL_DEPARTMENT, None, True
         elif dept == C.GENERAL_DEPARTMENT:
             why.append("department %r read from a general word; confirm" % dept)
-        unit_type = next((t for t in (classify([n], C.UNIT_TYPE_WORDS)[0] for n in names) if t), None)   # type of the most frequent block
+        unit_type = next((t for t in (classify([n], vocab["unit_types"])[0] for n in names) if t), None)   # type of the most frequent block
         unit_type_state = "inferred"
         if unit_type is None:
             unit_type, unit_type_state = C.DEFAULT_UNIT_TYPE, "assumed"

@@ -14,14 +14,14 @@ U = 0.001      # the fixture is written in millimetres
 @pytest.fixture(scope="module")
 def base(tmp_path_factory):
     path = S.build(str(tmp_path_factory.mktemp("syn") / "base.dxf"), U)
-    model = reader.read(path, U)
-    return path, model, pipes.networks(model)
+    model, nets, _ = S.read_confirmed(path, U)
+    return path, model, nets
 
 
 def variant(tmp_path, name, unit=U):
     path = S.build(str(tmp_path / (name + ".dxf")), unit, variant=name)
-    model = reader.read(path, unit)
-    return model, pipes.networks(model)
+    model, nets, _ = S.read_confirmed(path, unit)
+    return model, nets
 
 
 def edges_at(net, x_m, y_m, tol_m=0.01):
@@ -100,7 +100,7 @@ def test_connectivity_per_gas(base):
         net = nets[gas]
         assert net["source"] is not None
         assert len(net["terminals"]) == 6
-        assert net["unconnected"] == [] and net["virtual"] == [] and net["isolated"] == []
+        assert net["unconnected"] == [] and net["isolated"] == [] and "virtual" not in net
     # farthest O2 unit: first floor, x = 22: source run + header + zone main + tail (riser adds no drawn length)
     far = S.SOURCE_RUN_M["O2"] + S.HEADER_M + (S.ZONE_END_X - S.BOX_X[1]) + (S.MAIN_Y["O2"] - S.TAIL_END_Y)
     assert max(t["path_m"] for t in nets["O2"]["terminals"]) == pytest.approx(far, abs=0.01)
@@ -112,7 +112,7 @@ def test_riser_link(base):
         risers = nets[gas]["risers"]
         assert len(risers) == 1
         assert (risers[0]["lower_sheet"], risers[0]["upper_sheet"], risers[0]["floors"]) == (0, 1, 1)
-        assert risers[0]["estimated"] is False
+        assert risers[0]["provenance"] == "read" and risers[0]["marks"] == ["circle", "circle"]
         kinds = [e for e in nets[gas]["edges"] if e["kind"] == "riser"]
         assert len(kinds) == 1 and kinds[0]["drawn_m"] == 0.0 and kinds[0]["floors"] == 1
 
@@ -191,8 +191,10 @@ def test_focus5_unknown_layer_is_a_question(tmp_path):
     model, nets = variant(tmp_path, "unknown_layer")
     q = model["layer_questions"]
     assert [x["layer"] for x in q] == ["GAS-X"]
-    # two runs end at each of the two valve boxes; drawn length = 2 x (7.6 + 12.0 + 3 x 3.0)
-    assert q[0]["ends_at_valve_boxes"] == 4
+    assert q[0]["gas"] is None and q[0]["state"] == "unconfirmed" and q[0]["confidence"] == "low"
+    # per floor: header and zone main each end at the box (2 x 2), three tails end at bed-head units (2 x 3)
+    assert (q[0]["touch"]["boxes"], q[0]["touch"]["units"], q[0]["touch"]["ends"]) == (4, 6, 20)
+    # drawn length = 2 x (7.6 + 12.0 + 3 x 3.0)
     assert q[0]["length_m"] == pytest.approx(2 * (7.6 + 12.0 + 9.0), abs=0.01)
     assert sorted(model["gases"]) == ["O2", "VAC"] and sorted(nets) == ["O2", "VAC"]
     assert any("GAS-X" in i for i in model["issues"])
@@ -203,5 +205,5 @@ def test_input_file_is_not_modified(tmp_path):
     path = S.build(str(tmp_path / "in.dxf"), U)
     digest = lambda: hashlib.sha256(open(path, "rb").read()).hexdigest()
     before = digest()
-    pipes.networks(reader.read(path, U))
+    S.read_confirmed(path, U)
     assert digest() == before

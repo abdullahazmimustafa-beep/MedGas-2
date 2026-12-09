@@ -1,4 +1,4 @@
-# MedGas-Takeoff 0.1
+# MedGas-Takeoff 0.1 (round 2)
 
 Reads a hospital DXF whose medical-gas pipes are already drawn in full by the engineer (one layer per gas) and
 calculates flow and pressure drop on that network. It draws nothing and never writes to the input drawing.
@@ -17,18 +17,28 @@ Design: `docs/superpowers/specs/2026-12-09-calc-only-takeoff-design.md`.
 - `medgas_takeoff/calc.py`: sections, flows, design lengths, computed and written diameters, pressure drop.
 - `medgas_takeoff/api.py`: entry points.
 
-## Reading rules
+## Reading rules (round 2: the organised drawing, owner's decisions of 2026-12-09)
 - The drawing unit is always given by the engineer. A unit that makes the largest plan sheet smaller or larger than
   a building stops the read (`UnitSanityError`); nothing is calculated on it.
-- A pipe is a LINE or polyline on a layer whose whole name is a known gas (`GAS_LAYER_PATTERNS`). A layer that
-  matches no gas but whose lines behave like pipes is listed as a layer question and its pipes are left out, said.
-- Two runs are joined at a shared end or a tee. Runs that only cross are not joined. Small drafting gaps are
-  repaired by the rules of `gread._repair`; a repair never bridges the two sides of a valve box.
-- A size label is a leader text "GAS nn mm"; it sizes the pipe its tip touches. A tip as near to two pipes as to
-  one is ambiguous: the label is used for neither.
-- The department of a group is proposed from room texts and block names and is always shown for confirmation;
-  when nothing tells it, it is unknown (None), never a default.
-- Deterministic: sorted iteration and fixed tie-breaks; the same drawing and unit give the same result.
+- **Layer table** (`reader/layers.py`): every layer holding lines gets a proposal (gas and diameter from its name,
+  e.g. `O2-22`, `VAC 28mm`, `MA4_15`; evidence from colour and from what its line ends touch: units, plant, riser
+  marks, valve boxes, boxes not required). The engineer confirms once: `answers["layers"]`. An unconfirmed layer is
+  never calculated; it is excluded and listed. One gas on several diameter layers is one network.
+- **Diameter:** the layer's first; a size text beside the pipe (leader tip or plain text) when the layer gives none;
+  both present and different: a question, neither used. A text is ambiguous when a second pipe lies within twice its
+  own distance (or within drafting precision).
+- **Gas identity conflicts** block the gas until answered: lines on a gas layer drawn in another gas layer's colour;
+  a size text naming a gas, standing on a pipe of another gas with none of its own near.
+- Two runs are joined at a shared end or a tee; runs that only cross are not joined. Gap healing only within
+  drafting tolerance (`HEAL_MAX_M` = 0.08 m, measured); nothing is bridged across metres, no link or length is
+  borrowed from another gas, no unit's flow is moved to a riser.
+- The source is proven only where a pipe end touches a plant symbol; otherwise candidates are listed
+  (`answers["sources"]`). Group and floor flows are still given.
+- Every terminal symbol is accounted for (unit, unit not connected, not a unit with its reason). A block at a pipe end
+  that no vocabulary names is a question (`answers["symbols"]`).
+- Vocabularies are general words; block names of particular drawings live in `learned_symbols.json` (empty in the
+  bundle). The reader finishes without them and asks.
+- Deterministic: sorted iteration and fixed tie-breaks; the same drawing, unit and answers give the same result.
 
 ## Calculation (`calc.py`)
 - Section = maximal chain of the gas's shortest-path tree between branch points, terminal units, valve boxes,
@@ -41,6 +51,11 @@ Design: `docs/superpowers/specs/2026-12-09-calc-only-takeoff-design.md`.
   every path through it are unknown, never replaced silently.
 - A group with no department, or a department with no approved formula for the gas, has an unknown flow (None),
   and so has every section it loads. AGSS: flow only.
+- An estimated diameter is never smaller than the largest diameter written downstream. A written diameter narrower
+  than both written neighbours on a path is listed.
+- A path verdict (within limit) is given only when every part of it was read and nothing of its gas is excluded;
+  otherwise "not judged" with the reasons. `status` is COMPLETE or INCOMPLETE, with units and metres excluded and
+  the reason per item; `questions` lists what the engineer must answer.
 
 ## Kinds of knowledge
 Read from the drawing: units, boxes, pipe lengths, written diameters. Calculated: flows, design lengths, drops,
@@ -52,4 +67,5 @@ lengths (each marked). Needs the engineer: unknown departments, ambiguous labels
 
 Synthetic drawings only (`tests/synthetic.py`). Real drawings stay outside the repository; the characterization
 check against the reference reader is `experiments/takeoff/characterize.py` and the one-run report on real drawings
-is `experiments/takeoff/real_runs.py` (paths as arguments; reports are written outside the repository).
+is `experiments/takeoff/real_runs.py`; `experiments/takeoff/measure_layers.py` gives the evidence of the
+candidate-layer thresholds (paths as arguments; reports are written outside the repository).

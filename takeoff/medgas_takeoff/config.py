@@ -1,31 +1,47 @@
 """Settings of the takeoff reader and calculation (changeable; nothing here names a drawing).
 
-Every tolerance of the reader lives here with a one-line note. Lengths are in METRES of the building; the reader
-converts them with the drawing unit the engineer chose. The values are those of the reference reader this bundle was
-ported from (reference package v1.27, reader v2), which was developed on four drawings; they are evidence-based
-defaults, not fitted constants of one drawing. The vocabularies are word lists (data), extendable without touching
-the logic.
-"""
+Every threshold lives here with a one-line note, and EVIDENCE (end of file) says where its value comes from:
+measured on drawings (how many, and the spread), taken from the engine's approved rules, or "provisional, unproven"
+(inherited from the reference reader v2, which was developed on the four learning drawings without a recorded
+spread). A test checks that every numeric setting has an EVIDENCE entry.
 
-# ---------------------------------------------------------------- gas layers
-# Gas id -> pattern the WHOLE layer name must match (case-insensitive). Evidence of varying strength: a layer that
-# matches nothing is never guessed (see SUSPECT_LAYER_MIN_BOXES).
-GAS_LAYER_PATTERNS = [
-    ("O2", r"(O2|OXYGEN|OXY)"),
-    ("N2O", r"(N2O|NITROUS( OXIDE)?)"),
-    ("MA4", r"(MA4|MA|MED(ICAL)?[ _-]?AIR([ _-]?4)?)"),
-    ("MA7", r"(MA7|SA7?|SURGICAL[ _-]?AIR)"),
-    ("VAC", r"(VAC|VACUUM|MV)"),
-    ("AGSS", r"(AGSS?|AGS)"),
-    ("CO2", r"(CO2)"),
+Lengths are in METRES of the building; the reader converts them with the drawing unit the engineer chose.
+Word lists here are general vocabulary only. Block names or title spellings met in particular drawings are not
+shipped: they live in a learned-symbols file (learned_symbols.json, empty in the bundle), filled by the engineer's
+confirmations.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+# ---------------------------------------------------------------- gas layers (proposed, then confirmed by the engineer)
+# Gas id (engine ids) <- whole tokens of a layer name. A name is split at spaces, '-', '_', '.', '/' and similar; a
+# token like "VAC28" or "O2-22MM" is read as gas + diameter. Multi-word names are searched in the whole name first.
+GAS_NAME_WORDS = [
+    ("N2O", r"N2O|NITROUS(?: OXIDE)?"),
+    ("SA7", r"MA7|SA7?|SURGICAL AIR"),
+    ("MA4", r"MA4|MA|MED(?:ICAL)? ?AIR(?: ?4)?"),
+    ("O2", r"O2|OXYGEN|OXY"),
+    ("VAC", r"VAC|VACUUM|MV"),
+    ("AGSS", r"AGSS?|AGS"),
+    ("CO2", r"CO2"),
 ]
-# Reader gas id -> the engine's gas id (the engine calls surgical air SA7).
-ENGINE_GAS = {"MA7": "SA7"}
 # Order in which gases are processed and reported (engine ids).
 GAS_ORDER = ("O2", "N2O", "MA4", "SA7", "VAC", "AGSS", "CO2")
-# When a gas has no readable riser between two sheets, the riser position is borrowed from the first of these
-# gases that has one (engine ids, fixed order = fixed tie-break).
-RISER_REFERENCE_ORDER = ("MA4", "VAC", "O2", "N2O", "SA7", "CO2")
+# Copper tube outside diameters, mm: the engine's own list (rules.sizing.TUBE_MM). A number in a layer name or a
+# size text is a diameter only when it is one of these.
+TUBE_MM = (12, 15, 22, 28, 35, 42, 54, 76, 108)
+# A layer whose name gives no gas is still a CANDIDATE gas layer (proposed, never calculated until confirmed) when
+# its line ends stand at gas symbols: terminal units, plant, riser marks, valve boxes (boxes are not required).
+CANDIDATE_MIN_ENDS = 4             # at least this many line ends at gas symbols ...
+CANDIDATE_MIN_END_SHARE = 0.20     # ... and at least this share of all its line ends
+CANDIDATE_MIN_M = 3.0              # ... and at least this much line
+# Line colours: ACI 0 = BYBLOCK, 256 = BYLAYER. A line on a gas layer whose own colour is the colour of another gas
+# layer (and not its own layer's) is a colour conflict: asked, those lines excluded, the gas blocked until answered.
+COLOUR_BYBLOCK, COLOUR_BYLAYER = 0, 256
 
 # ---------------------------------------------------------------- unit sanity and plan sheets
 SCALE_CANDIDATES = (0.001, 0.01, 0.1, 1.0)   # metres per drawing unit that are checked: mm, cm, dm, m
@@ -44,12 +60,16 @@ RISER_SHEET_MARGIN_M = 2.0  # a riser circle this far outside a sheet's pipe ext
 
 # ---------------------------------------------------------------- pipe graph and gap repair
 NODE_TOL_M = 0.003          # two pipe ends closer than this are one node; an end this close to a run is a tee
+# Gap healing is limited to DRAFTING TOLERANCE: HEAL_MAX_M = 0.08 m. Measured: 62 gaps healed by snap or extend on
+# the four learning drawings were all <= 0.050 m (median 0.005 m); the 29 gaps the reference reader bridged by
+# "jump" were 0.088 to 0.858 m, i.e. pipe broken at a symbol or a text: a deviation to list, not a gap to heal.
+HEAL_MAX_M = 0.08
 SNAP_M = 0.03               # a free end this close to another node is joined to it (drafting gap)
-RAY_M = 0.08                # a free end is extended (or pulled back) this far along its own direction onto a run
-JUMP_M = 1.30               # two free ends facing each other in line within this distance are joined (pipe broken for a symbol or text)
+RAY_M = HEAL_MAX_M          # a free end is extended (or pulled back) this far along its own direction onto a run
+JUMP_M = HEAL_MAX_M         # two free ends facing each other in line within this distance are joined (no metre-scale jumps)
 JUMP_LATERAL_FRACTION = 1.0 / 3.0   # ... when their lateral offset is within SNAP_M times this ...
 JUMP_FACING_COS = -0.98     # ... and their directions are opposite within about 11 degrees
-TOUCH_M = 0.30              # a pipe end this close to a strong gas symbol is attached to it
+TOUCH_M = 0.30              # a pipe end this close to a strong gas symbol is attached to it (also: proven source at a plant symbol)
 FREE_M = 0.12               # same for a weak symbol (an architect's exported family)
 BED_TOUCH_M = 1.50          # a pipe end this close to a bed with no unit symbol counts as serving that bed
 RISER_RADIUS_MAX_M = 0.08   # a circle on a gas layer no larger than this is a riser mark
@@ -62,20 +82,23 @@ OUTLET_SET_M = 1.0          # single-gas outlet symbols this close together are 
 
 # ---------------------------------------------------------------- network of each gas
 RISER_REACH_M = 0.15        # a pipe node this close to a riser circle (beyond its radius) is the riser node
-RISER_MATCH_M = 1.0         # riser marks of two floors agree when they line up within this distance
+RISER_MATCH_M = 1.0         # riser marks of two floors agree when they line up within this distance; beyond it no link (listed)
 UNIT_REACH_M = 0.60         # an unmarked unit is fed by pipe nodes within this distance of its centre
-SOURCE_REACH_M = 3.0        # the source is the pipe end nearest a plant symbol, within this distance
-STUB_REACH_M = 4.0          # a riser stub drawn beside the main is joined to the main across at most this gap
+SOURCE_REACH_M = 3.0        # a pipe end this close to a plant symbol (but beyond TOUCH_M) is a source CANDIDATE, not a source
 UNTITLED_SHEET_MIN_PIPE_M = 30.0   # an untitled sheet with more pipe than this is reported as not linked to the building
 FLOOR_ROOF_LEVEL = 90       # floor ids from this value up are order markers (roof), not storey counts
 
-# ---------------------------------------------------------------- size labels
-# A size label is a leader text naming a gas and a diameter; group 1 = gas, group 2 = millimetres.
-SIZE_LABEL_PATTERN = r"(O2|N2O|MA4|MA7|SA7|VAC|AGSS?|CO2)\s*[:=]?\s*(\d{2,3})\s*mm"
-SIZE_LABEL_GAS = {"MA7": "SA7", "AGS": "AGSS"}   # gas word on a label -> engine gas id
-LABEL_REACH_M = 1.50        # a leader tip sizes a pipe of its gas within this distance
-LABEL_TIE_M = 0.03          # two pipes whose distances to the tip differ by no more than this cannot be told apart: ambiguous (= SNAP_M, the drafting precision)
-RISER_LABEL_REACH_M = 3.0   # a label that sizes no drawn pipe, this close to a riser end, sizes the riser
+# ---------------------------------------------------------------- size texts (fallback when the layer gives no diameter)
+# A size text is a TEXT, MTEXT or leader label "[GAS] nn mm" (or "Ø nn"); nn must be one of TUBE_MM. It sizes the pipe
+# nearest to its point (a leader's arrow tip; the middle of a plain text). With a gas word, only pipes of that gas.
+SIZE_TEXT_PATTERN = r"(?:(O2|N2O|MA4|MA7|SA7|VAC|AGSS?|CO2)\s*[:=]?\s*)?(?:\u00d8|\u2300|DN|OD)?\s*(\d{2,3})\s*mm\b"
+SIZE_TEXT_DIAMETER_ONLY = r"(?:\u00d8|\u2300)\s*(\d{2,3})\b"
+SIZE_TEXT_GAS = {"MA7": "SA7", "AGS": "AGSS"}   # gas word on a size text -> engine gas id
+LABEL_REACH_M = 1.50        # a size text sizes a pipe within this distance of its point
+LABEL_TIE_ABS_M = 0.03      # a second pipe within the nearest distance + this (drafting precision) makes the text ambiguous ...
+LABEL_TIE_RATIO = 2.0       # ... or within this many times the nearest distance (ambiguity relative to the text's own distance)
+RISER_LABEL_REACH_M = 3.0   # a text that sizes no drawn pipe, this close to a riser end, sizes the riser
+TEXT_WIDTH_FACTOR = 0.6     # width of one character of a plain text, in text heights (to find the middle of the text)
 
 # ---------------------------------------------------------------- groups and departments
 ROOM_TEXT_REACH_M = 8.0     # room texts within this distance of a unit vote for the department of its group
@@ -83,32 +106,25 @@ ROOM_TEXTS_PER_UNIT = 2     # the nearest texts taken per unit
 ROOM_TEXT_LEN = (2, 40)     # a room text has between these many characters
 GROUP_WORDS_USED = 6        # the most frequent texts of a group that vote
 
-# ---------------------------------------------------------------- a layer that may be a gas but matches none
-# A layer is asked about (never guessed, never dropped silently) when its lines behave like pipes, all three:
-SUSPECT_LAYER_MIN_BOXES = 2        # its lines enter and leave (two ends within PORT_M) at least this many valve boxes
-SUSPECT_LAYER_MIN_END_SHARE = 0.2  # at least this share of its line ends stand at valve boxes or terminal units (synthetic pipe layer: 0.5; walls and dimensions pass by symbols, they rarely end at them)
-# ... and it holds at least STRAY_SHEET_M of line.
-
 # ---------------------------------------------------------------- vocabularies (block names; case-insensitive)
+# General words only. Names of blocks met in particular drawings come from the learned-symbols file (see below).
 RX_BOX = r"AVSU|ABSU|ZONE ?VALVE|VALVE ?BOX|\bZVB?\b"
 RX_LINE_VALVE = r"^LVA|LINE ?VALVE|^LV\b|\bLVA\b"
-RX_TERMINAL = r"BHU|BED ?HEAD|OUTLET|PENDANT|PENDENT|MODULE|\bBR\b|BRIDGE|^hb\d|^pen\d|COLUMN|RAIL|TROLLEY"
-RX_PLANT = (r"MANI|CYLINDER|PLANT|PUMP|COMPRESS|TANK|DRYER|DRUER|FILTER|GENERATOR|\bVIE\b|\bLOX\b|RECEIVER|REDUC|"
-            r"^GA ?\d|^[GB]MED|COAL")
-RX_BED = r"^BED\b|PATIENT BED|INCUBATOR|STRETCHER|\bCOT\b|OPERATING TABLE|TABLE_ OPERATING|سرير"
+RX_TERMINAL = r"BHU|BED ?HEAD|OUTLET|PENDANT|PENDENT|MODULE|BRIDGE|COLUMN|RAIL|TROLLEY"
+RX_PLANT = r"MANI|CYLINDER|PLANT|PUMP|COMPRESS|TANK|DRYER|FILTER|GENERATOR|\bVIE\b|\bLOX\b|RECEIVER|REDUC"
+RX_BED = r"^BED\b|PATIENT BED|INCUBATOR|STRETCHER|\bCOT\b|OPERATING TABLE|سرير"
 RX_NOT_GAS = (r"COMMUNICATION|MATV|\bTV\b|TELEPHONE|DATA|SOCKET|POWER|SWITCH|NURSE|\bCALL\b|CURTAIN|SCREEN|TRACK|LOCKER|"
               r"CHAIR|DISPENSER|BRACKET|\bBINS?\b|LIGHT|LAMP|SINK|BASIN|DOOR|WINDOW|MONITOR")
-RX_FAMILY = r"-\d{5,7}-|-V\d+-"          # architect's exported families (name-id-view): weak evidence
 RX_SINGLE_OUTLET = (r"^(OXYGEN|O2|VACUUM|SUCTION|VAC|MA4|MA7|N2O|AGSS?|CO2|MEDICAL AIR|AIR)\b|"
                     r"OUTLET - (OXYGEN|SUCTION|MEDICAL AIR)")
 RX_GAS_TEXT = r"\b(O2|N2O|VAC|MA4|MA7|SA7|AGSS?|CO2|OXYGEN|VACUUM)\b"     # a block holding such a text is gas equipment
 
-# Floor id <- words of a sheet title (English and Arabic, with the misspellings met in drawings).
+# Floor id <- words of a sheet title (English and Arabic). Misspellings met in drawings belong to the learned file.
 FLOOR_WORDS = [
-    (-1, r"BA[ES]{1,2}M[AE]NT|\bPIT\b|قبو|سرداب"),
+    (-1, r"BASEMENT|\bPIT\b|قبو|سرداب"),
     (0, r"GROUND|\bGR\b|\bG\.?F\b|ارضي|أرضي"),
     (1, r"FIRST|\b1 ?ST\b|الاول|الأول"),
-    (2, r"SECOND|\b2 ?ND\b|\b2 ?ST\b|الثاني"),
+    (2, r"SECOND|\b2 ?ND\b|الثاني"),
     (3, r"THIRD|\b3 ?RD\b|الثالث"),
     (4, r"FOURTH|\b4 ?TH\b|الرابع"),
     (5, r"FIFTH|\b5 ?TH\b|الخامس"),
@@ -137,9 +153,81 @@ N2O_DEPARTMENTS = ("theatre", "emergency", "ldr")   # nitrous oxide reaches thes
 UNEQUAL_COUNT_EXEMPT = ("theatre", "emergency")     # departments where O2/MA4/VAC counts may differ without a note
 # Unit type <- words in the block name (the unit drop of the pressure calculation depends on it).
 UNIT_TYPE_WORDS = [
-    ("pendant", r"PEND|\bPEN\d*\b|BRIDGE|COLUMN|\bBR\b|BOOM|CEILING"),
+    ("pendant", r"PEND|BRIDGE|COLUMN|BOOM|CEILING"),
     ("wall_outlet", r"OUTLET|WALL|MODULE"),
-    ("bedhead", r"BHU|\bHB\d*\b|BED\s*HEAD|\bBU\b"),
+    ("bedhead", r"BHU|BED\s*HEAD"),
 ]
 DEFAULT_UNIT_TYPE = "bedhead"               # used, and said, when no word of the block name tells the type
 UNMARKED_UNIT_NAME = "unmarked pipe ends"   # the name the reader gives a unit drawn as bare pipe ends
+
+
+# ---------------------------------------------------------------- learned symbols (filled by confirmation, not shipped)
+LEARNED_SYMBOLS_FILE = Path(__file__).with_name("learned_symbols.json")
+LEARNED_ENV = "MEDGAS_TAKEOFF_LEARNED"          # a development copy may be named by this environment variable
+SYMBOL_KINDS = ("terminal", "plant", "bed", "box", "line_valve", "not_gas")
+_KIND_RX = {"terminal": "RX_TERMINAL", "plant": "RX_PLANT", "bed": "RX_BED", "box": "RX_BOX", "line_valve": "RX_LINE_VALVE",
+            "not_gas": "RX_NOT_GAS"}
+
+
+def load_learned(path=None):
+    """The learned-symbols data: ``path``, else $MEDGAS_TAKEOFF_LEARNED, else the bundle's file (empty lists)."""
+    p = Path(path or os.environ.get(LEARNED_ENV) or LEARNED_SYMBOLS_FILE)
+    data = json.loads(p.read_text(encoding="utf-8"))
+    if data.get("format") != "medgas-takeoff-learned-symbols/1":
+        raise ValueError("%s: format must be 'medgas-takeoff-learned-symbols/1'" % p)
+    return data
+
+
+def vocabulary(learned=None, symbol_answers=None):
+    """Compiled vocabularies: the general words above + the learned patterns + the engineer's answers about exact block
+    names ({block name: kind}, kind one of SYMBOL_KINDS or "unit_type:<type>")."""
+    learned = learned if isinstance(learned, dict) else load_learned(learned)
+    pats = learned.get("patterns", {})
+    out = {}
+    for kind, name in _KIND_RX.items():
+        parts = [globals()[name]] + list(pats.get(kind, []))
+        out[kind] = re.compile("|".join("(?:%s)" % p for p in parts if p), re.I)
+    fam = list(pats.get("family", []))
+    out["family"] = re.compile("|".join("(?:%s)" % p for p in fam)) if fam else None
+    out["single_outlet"] = re.compile(RX_SINGLE_OUTLET, re.I)
+    out["gas_text"] = re.compile(RX_GAS_TEXT, re.I)
+    out["floor_word"] = re.compile(RX_FLOOR_WORD, re.I)
+    extra_floor = learned.get("floor_words", {})
+    out["floors"] = [(fid, rx + "".join("|" + x for x in extra_floor.get(str(fid), []))) for fid, rx in FLOOR_WORDS]
+    extra_type = pats.get("unit_type", {})
+    out["unit_types"] = [(t, rx + "".join("|" + x for x in extra_type.get(t, []))) for t, rx in UNIT_TYPE_WORDS]
+    out["exact"] = {k: v for k, v in sorted((symbol_answers or {}).items())}
+    return out
+
+
+# ---------------------------------------------------------------- evidence of every numeric setting
+_INHERITED = "provisional, unproven: inherited from the reference reader v2 (developed on the four learning drawings, no recorded spread)"
+EVIDENCE = {
+    "TUBE_MM": "engine rules.sizing.TUBE_MM (copper tube outside diameters of the approved sizing)",
+    "CANDIDATE_MIN_ENDS": "measured, 4 drawings: 28 gas-named layers have 1 to 821 ends at gas symbols (27 of 28 >= 4); provisional",
+    "CANDIDATE_MIN_END_SHARE": ("measured, 4 drawings, bundle vocabulary: 28 gas-named layers 0.117-0.786 (25 of 28 >= 0.20); 39 other layers with "
+                                "an end at a symbol 0.001-0.839 (9 >= 0.20 become questions). Touch alone does not separate gas layers; it only "
+                                "selects layers to ASK about. Provisional"),
+    "CANDIDATE_MIN_M": "provisional, unproven: equals STRAY_SHEET_M",
+    "COLOUR_BYBLOCK": "DXF reference: ACI 0 = BYBLOCK", "COLOUR_BYLAYER": "DXF reference: ACI 256 = BYLAYER",
+    "SCALE_CANDIDATES": "the four metric drawing units (mm, cm, dm, m)",
+    "SHEET_SPAN_MIN_M": "measured, 4 drawings: largest sheet 60.8 to 120.1 m long; window inherited, provisional",
+    "SHEET_SPAN_MAX_M": "measured, 4 drawings: largest sheet 60.8 to 120.1 m long; window inherited, provisional",
+    "SHEET_SIDE_MIN_M": "measured, 4 drawings: largest sheet 20.7 to 37.1 m wide; inherited, provisional",
+    "SHEET_SHARE_MIN": _INHERITED, "SHEET_GAP_M": _INHERITED, "SHEET_CELL_M": _INHERITED, "STRAY_SHEET_M": _INHERITED,
+    "TITLE_REACH_M": _INHERITED, "TITLE_LEN": _INHERITED, "SYMBOL_SHEET_MARGIN_M": _INHERITED, "SYMBOL_MAX_SIZE_M": _INHERITED,
+    "RISER_SHEET_MARGIN_M": _INHERITED, "NODE_TOL_M": _INHERITED,
+    "HEAL_MAX_M": "measured, 4 drawings: 62 drafting gaps healed by snap/extend, all <= 0.050 m (median 0.005 m); 29 'jumps' of 0.088-0.858 m are no longer healed",
+    "SNAP_M": "measured with HEAL_MAX_M: snap gaps n=11, 0.003-0.011 m; value inherited",
+    "RAY_M": "= HEAL_MAX_M; extend gaps n=51, 0.003-0.050 m",
+    "JUMP_M": "= HEAL_MAX_M (was 1.30 m: metre-scale, removed by the owner's decision of 2026-12-09)",
+    "JUMP_LATERAL_FRACTION": _INHERITED, "JUMP_FACING_COS": _INHERITED, "TOUCH_M": _INHERITED, "FREE_M": _INHERITED,
+    "BED_TOUCH_M": _INHERITED, "RISER_RADIUS_MAX_M": _INHERITED, "RISER_CIRCLE_PAD_M": _INHERITED, "BOX_INSIDE_M": _INHERITED,
+    "FREE_BOX_M": _INHERITED, "PORT_M": _INHERITED, "UNIT_MERGE_M": _INHERITED, "OUTLET_SET_M": _INHERITED,
+    "RISER_REACH_M": _INHERITED, "RISER_MATCH_M": _INHERITED, "UNIT_REACH_M": _INHERITED, "SOURCE_REACH_M": _INHERITED,
+    "UNTITLED_SHEET_MIN_PIPE_M": _INHERITED, "FLOOR_ROOF_LEVEL": "convention of the floor words above (ROOF = 90)",
+    "LABEL_REACH_M": _INHERITED, "LABEL_TIE_ABS_M": "= SNAP_M, the drafting precision; provisional",
+    "LABEL_TIE_RATIO": "provisional, unproven: chosen so that a text twice as far from a second pipe as from the first is read; see round-2 measurement report",
+    "RISER_LABEL_REACH_M": _INHERITED, "TEXT_WIDTH_FACTOR": "typical width of a CAD text character (about 0.6 of its height); provisional",
+    "ROOM_TEXT_REACH_M": _INHERITED, "ROOM_TEXTS_PER_UNIT": _INHERITED, "ROOM_TEXT_LEN": _INHERITED, "GROUP_WORDS_USED": _INHERITED,
+}

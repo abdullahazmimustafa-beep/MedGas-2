@@ -24,9 +24,8 @@ HERE = Path(__file__).resolve().parent
 
 
 def run(path, answers=None):
-    model = reader.read(path, U)
-    nets = pipes.networks(model)
-    return model, nets, calc.calculate(model, nets, answers)
+    model, nets, merged = S.read_confirmed(path, U, answers)
+    return model, nets, calc.calculate(model, nets, merged)
 
 
 @pytest.fixture(scope="module")
@@ -144,10 +143,19 @@ def test_computed_sizes_equal_the_engine_sizing(base, gas):
         assert r["min_rule"] == e["min_rule"], h[0]
 
 
+WRITTEN_O2 = {"0 header": 28, "0 box to tee 1": 22, "0 tail 1": 12, "1 header": 22, "1 tee 1 to tee 2": 12}
+
+
+def written_below(name, written=WRITTEN_O2, gas="O2"):
+    """Largest diameter written in the sections fed by ``name`` (by hand from the fixture's tree)."""
+    kids = [h[0] for h in hand_sections(gas) if h[1] == name]
+    return max([written.get(k, 0) for k in kids] + [written_below(k, written, gas) for k in kids] + [0])
+
+
 def test_written_size_has_priority_and_estimated_is_marked(base):
     _, _, result = base
     d = {h[0]: r for h, r in matched(result, "O2")}
-    written = {"0 header": 28, "0 box to tee 1": 22, "0 tail 1": 12, "1 header": 22, "1 tee 1 to tee 2": 12}
+    written = WRITTEN_O2
     system = PR.system_of("O2", PROJECT)
     for name, r in d.items():
         if name in written:
@@ -157,7 +165,13 @@ def test_written_size_has_priority_and_estimated_is_marked(base):
             assert r["drop_written"] == pytest.approx(want["drop"], abs=1e-4) and r["drop"] == r["drop_written"], name
         else:
             assert (r["written_mm"], r["size_source"], r["label_state"]) == (None, "estimated", "none"), name
-            assert r["used_mm"] == r["computed_mm"] and r["drop"] == r["drop_computed"] and r["drop_written"] is None, name
+            # an estimated diameter is the computed one, raised to the largest diameter written downstream
+            assert r["used_mm"] == max(r["computed_mm"], written_below(name)), name
+            assert r["drop_written"] is None, name
+            if r["used_mm"] == r["computed_mm"]:
+                assert r["drop"] == r["drop_computed"], name
+            else:
+                assert "raised" in r["estimated_basis"], name
         assert r["diameter_mm"] == r["used_mm"]
 
 
@@ -172,7 +186,10 @@ def test_path_totals_and_limit(base):
 
     def hand_drop(name, computed=False):
         h = hs[name]
-        mm = engine_rows[name]["diameter_mm"] if computed or name not in written else written[name]
+        if computed:
+            mm = engine_rows[name]["diameter_mm"]
+        else:
+            mm = written.get(name) or max(engine_rows[name]["diameter_mm"], written_below(name))
         L = AP.design_length(round(h[4], 2), floors_crossed=h[5], unit=h[6])
         return PR.segment_drop(system, mm, L, hand_flow("O2", h[7]), project=PROJECT)["drop"]
     path = ["source run", "riser", "1 header", "1 box to tee 1", "1 tee 1 to tee 2", "1 last"]     # farthest unit: first floor, x = 22
@@ -343,18 +360,18 @@ def test_department_without_a_formula_for_the_gas_is_unknown_not_zero():
 # ---------------------------------------------------------------- determinism: independent re-runs
 RERUN = """
 import json, sys
-sys.path[:0] = [%r, %r]
+sys.path[:0] = [%r, %r, %r]
 from medgas_takeoff import calc, reader
-model = reader.read(sys.argv[1], 0.001)
-nets = reader.pipes.networks(model)
-out = {"model": reader.public(model), "networks": nets, "calc": calc.calculate(model, nets)}
+import synthetic as S
+model, nets, answers = S.read_confirmed(sys.argv[1], 0.001)
+out = {"model": reader.public(model), "networks": nets, "calc": calc.calculate(model, nets, answers)}
 sys.stdout.write(json.dumps(out, sort_keys=True, ensure_ascii=False, default=list))
 """
 
 
 def test_two_independent_runs_are_identical(tmp_path):
     path = S.build(str(tmp_path / "det.dxf"), U, variant="ambiguous_label")
-    script = RERUN % (str(HERE.parent), os.environ.get("MEDGAS_BUNDLE") or str(HERE.parents[1] / "engine"))
+    script = RERUN % (str(HERE), str(HERE.parent), os.environ.get("MEDGAS_BUNDLE") or str(HERE.parents[1] / "engine"))
     outs = []
     for seed in ("1", "2"):                               # different hash seeds: no result may depend on set order
         env = dict(os.environ, PYTHONHASHSEED=seed)

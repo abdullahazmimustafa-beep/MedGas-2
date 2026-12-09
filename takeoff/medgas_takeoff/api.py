@@ -19,15 +19,22 @@ def use_engine(path=None):
     return folder
 
 
-def read_drawing(drawing, unit_m, confirm_unit=False):
-    """Read the drawing (never written): (model, networks). ``unit_m`` is metres per drawing unit, always given."""
+def propose_layers(drawing, unit_m, learned=None):
+    """The layer table for the engineer to confirm: {layer: {gas, diameter_mm, evidence, confidence, candidate}}."""
     from . import reader
-    model = reader.read(drawing, unit_m, confirm_unit=confirm_unit)
-    return model, reader.pipes.networks(model)
+    return reader.propose_layers(drawing, unit_m, learned=learned)
+
+
+def read_drawing(drawing, unit_m, answers=None, confirm_unit=False, learned=None, dumped=None):
+    """Read the drawing (never written): (model, networks). ``unit_m`` is metres per drawing unit, always given.
+    ``answers``: the engineer's confirmations (layers, conflicts, symbols, sources); unconfirmed layers are excluded."""
+    from . import reader
+    model = reader.read(drawing, unit_m, answers=answers, confirm_unit=confirm_unit, learned=learned, dumped=dumped)
+    return model, reader.pipes.networks(model, answers)
 
 
 def calculate(model, networks, answers=None, engine=None):
-    """Flow, design length, diameters and pressure drop of every gas (see calc.py)."""
+    """Flow, design length, diameters and pressure drop of every gas (see calc.py), with status COMPLETE/INCOMPLETE."""
     use_engine(engine)
     from . import calc
     return calc.calculate(model, networks, answers)

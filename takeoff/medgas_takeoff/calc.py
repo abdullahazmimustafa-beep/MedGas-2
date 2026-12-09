@@ -12,10 +12,16 @@ Every table, formula and sizing rule is the engine's own, called here, never cop
   carries less than a section it feeds (the engine's monotonic rule).
 * Design length = ``approved.design_length``: drawn x 1.10 + 5 m per floor crossed + the unit drop at a terminal.
 * Computed diameters = the engine's ``calc.calculate._size`` on these rows (engineer minimums, then HTM pressure sizing).
-* Used diameter = the engineer's answer when given, else the diameter WRITTEN in the drawing when one was read for
-  the section, else the computed one, marked ESTIMATED. Pressure drop per row and per terminal path with
-  ``pressure.segment_drop`` on the used diameter; the drop on the computed diameters is kept beside it.
+* Used diameter = the engineer's answer when given, else the diameter WRITTEN in the drawing (layer name first, size
+  text fallback) when one was read for the section, else the computed one, marked ESTIMATED; an estimated diameter
+  is never smaller than the largest diameter written downstream of it. Pressure drop per row and per terminal path
+  with ``pressure.segment_drop`` on the used diameter; the drop on the computed diameters is kept beside it.
 * AGSS: flow only, as in the engine.
+* Verdict: a path is judged against its limit only when every part of it was read (no inferred riser) and nothing
+  of its gas is excluded (no unit off the network, no isolated pipe, no blocked lines, no unknown flow); otherwise
+  "not judged", with the reasons. The result carries ``status`` COMPLETE or INCOMPLETE with what was left out.
+* Group and floor flows (approved_flow of each valve-box group, summed per floor) are given even when a gas has no
+  proven source or is blocked: they do not depend on the pipes.
 
 Kinds of knowledge: lengths, counts and written diameters are READ; flows, design lengths, drops and computed
 diameters are CALCULATED; departments and unit types are INFERRED by the reader (or given by the engineer in
@@ -56,13 +62,15 @@ def calculate(model, networks, answers=None, sizing=None):
     groups = {g["id"]: g for g in model["groups"]}
     dep_answers = answers.get("departments") or {}
     dep_of = lambda gid: dep_answers.get(gid, groups[gid]["department"]) if gid in groups else None
-    out = {"gases": {}, "issues": [], "unknown_flow_groups": [], "method": [p.strip() for p in __doc__.split("\n\n")[2:4]]}
+    out = {"gases": {}, "issues": [], "unknown_flow_groups": [], "method": [p.strip() for p in __doc__.split("\n\n")[2:4]],
+           "excluded": [], "not_judged": [], "questions": []}
     if answers.get("hospital_beds"):
         out["hospital_beds"] = {"value": int(answers["hospital_beds"]), "basis": "engineer's answer hospital_beds"}
     else:
         nb = sum(len(g.get("unit_sheet") or {}) for g in model["groups"] if dep_of(g["id"]) != "theatre" and not g.get("repeat_of"))
         out["hospital_beds"] = {"value": nb, "basis": "ESTIMATE: terminal units read outside theatres (answer hospital_beds to fix it)"}
     beds = out["hospital_beds"]["value"]
+    _symbol_exclusions(out, model)
     unknown = {}                                    # (group, gas) -> reason
 
     for gas in [g for g in C.GAS_ORDER if g in networks] + sorted(set(networks) - set(C.GAS_ORDER)):
@@ -71,12 +79,19 @@ def calculate(model, networks, answers=None, sizing=None):
         g_out = {"status": "calculated", "rows": [], "terminals": [], "index_path": None, "worst_path": None, "limit": None, "unit": None,
                  "pressure": pressure, "comparison": [], "source_flow_lpm": None, "source_name": net.get("source_name"),
                  "unconnected": sorted(u["unit"] for u in net.get("unconnected", [])),
-                 "units_on_network": len(net.get("terminals", [])), "units_entered_at_riser": len(net.get("virtual", []))}
+                 "units_on_network": len(net.get("terminals", [])), "source_candidates": net.get("source_candidates", []),
+                 "blocked_by": list(net.get("blocked", []))}
         out["gases"][gas] = g_out
         note = lambda text: out["issues"].append("%s: %s" % (gas, text))
+        _exclusions(out, gas, net, model)
+        if net.get("blocked"):
+            g_out["status"] = "blocked"
+            note("BLOCKED by %s: nothing along the pipes is calculated until the engineer answers; group and floor flows are given" % ", ".join(net["blocked"]))
+            continue
         if net.get("source") is None:
             g_out["status"] = "no_source"
-            note("no source read; nothing of this gas is calculated (%d unit(s) listed as unconnected)" % len(g_out["unconnected"]))
+            note("no source proven; nothing along the pipes is calculated (%d unit(s) listed as not on the network, %d source candidate(s) listed); group and floor flows are given"
+                 % (len(g_out["unconnected"]), len(g_out["source_candidates"])))
             continue
         if not net.get("terminals"):
             g_out["status"] = "no_units"
@@ -93,7 +108,6 @@ def calculate(model, networks, answers=None, sizing=None):
         for t in sorted(net["terminals"], key=lambda t: t["unit"]):
             term_node[t["unit"]] = t["node"]
         entries = [(t["node"], (t["group"], t["item"], t["unit"], False)) for t in net["terminals"]]
-        entries += [(v["node"], (v["group"], v["item"], v["unit"], True)) for v in net.get("virtual", [])]
         for node, entry in entries:
             u = node
             while True:
@@ -109,13 +123,16 @@ def calculate(model, networks, answers=None, sizing=None):
         for n in children:
             children[n].sort(key=_key)
         terminal_nodes = set(term_node.values())
-        virtual_nodes = {v["node"] for v in net.get("virtual", [])}
         kind = lambda a, b: edge[(a, b)]["kind"]
+        layer = lambda a, b: edge[(a, b)].get("layer")
 
         def is_break(n):
-            if n == source or len(children[n]) != 1 or n in terminal_nodes or n in virtual_nodes:
+            if n == source or len(children[n]) != 1 or n in terminal_nodes:
                 return True
-            return kind(parent[n], n) == "riser" or kind(n, children[n][0]) in ("riser", "box")
+            if kind(parent[n], n) == "riser" or kind(n, children[n][0]) in ("riser", "box"):
+                return True
+            la, lb = layer(parent[n], n), layer(n, children[n][0])            # a change of layer is a change of diameter
+            return la is not None and lb is not None and la != lb
 
         # ---- sections, numbered from the source outwards
         rows, sec_of_node, stack = [], {}, [source]
@@ -139,7 +156,8 @@ def calculate(model, networks, answers=None, sizing=None):
                        "level": "riser" if any(x["kind"] == "riser" for x in data) else "pipe",
                        "through_valve_box": any(x["kind"] == "box" for x in data),
                        "drawn_m": round(sum(x["drawn_m"] for x in data), 2), "floors_crossed": sum(x["floors"] for x in data),
-                       "length_assumed": any(x.get("assumed") for x in data),
+                       "provenance": "inferred" if any(x.get("provenance") == "inferred" for x in data) else "read",
+                       "layers": sorted({x["layer"] for x in data if x.get("layer")}),
                        "notes": sorted({x["note"] for x in data if x.get("note")}),
                        "terminal": here[0] if here else None, "terminals_here": here,
                        "demands": sorted({e[2] for e in below[end]}), "edges": [x["id"] for x in data],
@@ -156,7 +174,6 @@ def calculate(model, networks, answers=None, sizing=None):
             estimated = False
             for gid, item, unit, virtual in below[r["_end"]]:
                 by_group[gid].add(item)
-                estimated = estimated or virtual
             parts = []
             for gid in sorted(by_group):
                 dep, n = dep_of(gid), len(by_group[gid])
@@ -185,8 +202,6 @@ def calculate(model, networks, answers=None, sizing=None):
                 r["flow_basis"] = "%s formula, n=%d" % (parts[0]["department"], parts[0]["n"])
             else:
                 r["flow_basis"] = "sum of group flows: " + " + ".join("%s(%s,n=%d)=%g" % (p["group"], p["department"], p["n"], p["flow_lpm"]) for p in parts)
-            if estimated and r["flow_lpm"] is not None:
-                r["flow_basis"] += "; includes unit(s) not connected on this gas layer, entered at the riser of their floor (ESTIMATED)"
             unit = groups[next(t["group"] for t in net["terminals"] if t["unit"] == r["terminal"])].get("unit_type") if r["terminal"] else None
             r["unit_kind"] = unit
             r["design_m"] = (AP.design_length(max(r["drawn_m"], 0.0), floors_crossed=r["floors_crossed"], unit=unit)
@@ -259,8 +274,14 @@ def calculate(model, networks, answers=None, sizing=None):
             r["computed_state"] = "unknown" if r["flow_lpm"] is None else g_out["computed_state"]
             r["drop_computed"] = None if (r["flow_lpm"] is None or not pressure) else drop_c
             reads = sorted({x["written_mm"] for x in data if x["label_state"] == "read" and x["written_mm"] is not None})
-            if len(reads) == 1:
-                r["written_mm"], r["label_state"] = reads[0], "read"
+            froms = sorted({x.get("size_from") for x in data if x["label_state"] == "read" and x.get("size_from")})
+            r["size_from"] = None
+            if any(x["label_state"] == "conflict" for x in data):
+                r["written_mm"], r["label_state"] = None, "conflict"
+                out["questions"].append({"kind": "diameter_conflict", "gas": gas, "row": r["id"], "at": r["to_xy"],
+                                         "text": "layer diameter and size text disagree; neither is used"})
+            elif len(reads) == 1:
+                r["written_mm"], r["label_state"], r["size_from"] = reads[0], "read", "/".join(froms)
             elif len(reads) > 1:
                 r["written_mm"], r["label_state"] = None, "ambiguous"
                 note("%s: the section carries different written diameters (%s mm); none is used" % (r["id"], ", ".join(str(v) for v in reads)))
@@ -275,6 +296,27 @@ def calculate(model, networks, answers=None, sizing=None):
                 r["used_mm"], r["size_source"] = r["computed_mm"], "estimated"
             else:
                 r["used_mm"], r["size_source"] = None, "unknown"
+        # an estimated diameter is never smaller than the largest diameter written (or answered) downstream of it
+        kids = defaultdict(list)
+        for r in rows:
+            kids[r["_start"]].append(r)
+
+        memo = {}
+        for r in reversed(rows):                        # rows run source-outwards: children are settled first
+            m = 0
+            for k in kids.get(r["_end"], []):
+                own = k["used_mm"] if k["size_source"] in ("written", "engineer") else 0
+                m = max(m, own or 0, memo[k["id"]])
+            memo[r["id"]] = m
+        max_written_below = lambda r: memo[r["id"]]
+        for r in rows:
+            if r["size_source"] != "estimated":
+                continue
+            m = max_written_below(r)
+            if m and m > r["used_mm"]:
+                r["estimated_basis"] = "raised from the computed %d mm to %d mm, the largest diameter written downstream" % (r["used_mm"], m)
+                r["used_mm"] = m
+        for r in rows:
             r["drop"], r["table_ok"] = drop_of(r, r["used_mm"])
             r["diameter_mm"] = r["used_mm"]
             if pressure and r["table_ok"] is False:
@@ -292,18 +334,58 @@ def calculate(model, networks, answers=None, sizing=None):
             if up is not None and r["written_mm"] and up["written_mm"] and up["written_mm"] < r["written_mm"]:
                 note("%s: written %d mm is narrower than %d mm written downstream on %s" % (up["id"], up["written_mm"], r["written_mm"], r["id"]))
 
-        # ---- terminal paths on the used diameters
+        # counts of the group table against what stands on the network
+        on_net = defaultdict(set)
+        for gid, item, unit, virtual in below[source]:
+            on_net[gid].add(item)
+        for gid in sorted(g for g in groups if groups[g]["units"].get(gas)):
+            want, got = groups[gid]["units"][gas], len(on_net.get(gid, ()))
+            if want != got:
+                note("group %s: the reader counts %d unit(s) for this gas, %d stand on the network; section flows use what is on the network" % (gid, want, got))
+            listed = sum(1 for u in net.get("unconnected", []) if u["group"] == gid)
+            if want > got + listed:
+                out["excluded"].append({"kind": "unit_not_on_network", "gas": gas, "group": gid, "units": want - got - listed, "metres": 0.0,
+                                        "reason": "counted in the group (a drawn unit of the same block) but not on the %s network: its %s line is missing or ties to no valve box" % (gas, gas)})
+        # ---- terminal paths on the used diameters; a verdict only where every part was read and nothing is excluded
         lim = g_out["limit"]
+        gas_blockers = _verdict_blockers(out, gas)
+        g_out["not_judged_because"] = gas_blockers
+        narrow = set()
         if pressure:
             for unit in sorted(term_node):
                 p = EC._path_rows(T, sec_of_node, term_node[unit])
                 tot = round(sum(r["drop"] for r in p), 4) if all(r["drop"] is not None for r in p) else None
                 tot_c = round(sum(r["drop_computed"] for r in p), 4) if all(r["drop_computed"] is not None for r in p) else None
+                why = list(gas_blockers)
+                if any(r["provenance"] == "inferred" for r in p):
+                    why.append("the path passes a riser inferred from open ends, not read")
+                if tot is None:
+                    why.append("a section of the path has no drop (unknown flow, or a diameter the table cannot serve)")
+                if lim is None:
+                    why.append("no limit for this gas")
+                within = None if why else tot <= lim + 1e-9
                 g_out["terminals"].append({"demand": unit, "rows": [r["id"] for r in reversed(p)], "total": tot, "total_computed": tot_c,
                                            "length_m": round(sum(r["design_m"] for r in p), 1),
                                            "estimated_sizes": sum(1 for r in p if r["size_source"] == "estimated"),
-                                           "within_limit": None if tot is None or lim is None else tot <= lim + 1e-9,
+                                           "within_limit": within,
+                                           "verdict": "not judged" if within is None else "within limit" if within else "over limit",
+                                           "not_judged_because": why,
                                            "within_limit_computed": None if tot_c is None or lim is None else tot_c <= lim + 1e-9})
+                # a written diameter narrower than both its written neighbours along the path is listed (a misread text?)
+                seq = [r for r in reversed(p) if r["size_source"] == "written"]
+                for a, b, c in zip(seq, seq[1:], seq[2:]):
+                    if b["used_mm"] < a["used_mm"] and b["used_mm"] < c["used_mm"] and b["id"] not in {x[0] for x in narrow}:
+                        narrow.add((b["id"], a["id"], c["id"], a["used_mm"], b["used_mm"], c["used_mm"]))
+            for rid, up, down, ua, ub, uc in sorted(narrow):
+                note("%s: written %d mm is narrower than both its neighbours on the path (%s %d mm upstream, %s %d mm downstream); check the size text"
+                     % (rid, ub, up, ua, down, uc))
+                out["questions"].append({"kind": "narrow_written", "gas": gas, "row": rid, "text": "written %d mm between %d and %d mm" % (ub, ua, uc)})
+            judged = [t for t in g_out["terminals"] if t["within_limit"] is not None]
+            if g_out["terminals"] and not judged:
+                out["not_judged"].append({"gas": gas, "paths": len(g_out["terminals"]), "reasons": sorted({w for t in g_out["terminals"] for w in t["not_judged_because"]})})
+            elif len(judged) < len(g_out["terminals"]):
+                out["not_judged"].append({"gas": gas, "paths": len(g_out["terminals"]) - len(judged),
+                                          "reasons": sorted({w for t in g_out["terminals"] for w in t["not_judged_because"]})})
             if g_out["terminals"]:
                 g_out["index_path"] = max(g_out["terminals"], key=lambda t: (t["length_m"], t["total"] or 0, t["demand"]))
                 g_out["worst_path"] = max(g_out["terminals"], key=lambda t: ((t["total"] or 0), t["demand"]))
@@ -319,26 +401,134 @@ def calculate(model, networks, answers=None, sizing=None):
         if rest:
             note("%.1f m of pipe connected to the source is in no section: it ends at no read unit or closes a loop (%d drawn pieces)"
                  % (g_out["not_in_sections"]["length_m"], len(rest)))
+            out["excluded"].append({"kind": "pipe_in_no_section", "gas": gas, "units": 0, "metres": g_out["not_in_sections"]["length_m"],
+                                    "reason": "pipe connected to the source that ends at no read unit or closes a loop"})
         for r in rows:
             r.pop("_start"); r.pop("_end")
         g_out["rows"] = rows
-        # counts of the group table against what stands on the network
-        on_net = defaultdict(set)
-        for gid, item, unit, virtual in below[source]:
-            on_net[gid].add(item)
-        for gid in sorted(g for g in groups if groups[g]["units"].get(gas)):
-            want, got = groups[gid]["units"][gas], len(on_net.get(gid, ()))
-            if want != got:
-                note("group %s: the reader counts %d unit(s) for this gas, %d stand on the network; section flows use what is on the network" % (gid, want, got))
-
     for (gid, gas), why in sorted(unknown.items()):
         out["unknown_flow_groups"].append({"group": gid, "gas": gas, "reason": why})
+        out["excluded"].append({"kind": "unknown_flow", "gas": gas, "group": gid, "units": groups[gid]["units"].get(gas, 0), "metres": 0.0,
+                                "reason": "flow of the group unknown: %s" % why})
         out["issues"].append("%s: flow of group %s is UNKNOWN (%s); every section it loads has no flow value, not zero"
                              % (gas, gid, "its department was not read; the engineer decides" if why == "department unknown" else why))
     out["groups"] = [{"id": g["id"], "floor": g.get("floor"), "department": dep_of(g["id"]),
                       "department_state": "engineer" if g["id"] in dep_answers else g.get("department_state", "inferred"),
                       "unit_type": g.get("unit_type"), "units": dict(g["units"])} for g in model["groups"]]
+    _group_flows(out, model, dep_of)
+    _model_exclusions(out, model)
+    _status(out)
     return out
+
+
+def _exclusions(out, gas, net, model):
+    """What of this gas is left out of the calculation, with the reason per item."""
+    for c in net.get("conflicts", []):
+        if c.get("answer") is None:
+            out["questions"].append({"kind": "gas_conflict", "id": c["id"], "gas": gas, "options": [c["pipe_gas"], c["text_gas"]], "at": c["at"],
+                                     "text": "a size text says %s %d mm on a %s pipe" % (c["text_gas"], c["mm"], c["pipe_gas"])})
+    for cand in net.get("source_candidates", [])[:1] if net.get("source") is None else []:
+        out["questions"].append({"kind": "source", "gas": gas, "candidates": len(net["source_candidates"]), "first": cand})
+    if net.get("blocked"):
+        out["excluded"].append({"kind": "gas_blocked", "gas": gas, "units": len(net.get("terminals", [])) + len(net.get("unconnected", [])),
+                                "metres": 0.0, "reason": "conflict(s) %s unanswered: nothing of this gas along the pipes is calculated" % ", ".join(net["blocked"])})
+        return
+    by = defaultdict(list)
+    for u in net.get("unconnected", []):
+        by[u.get("reason", "not on the network")].append(u["unit"])
+    for why, units in sorted(by.items()):
+        out["excluded"].append({"kind": "unit_not_on_network", "gas": gas, "units": len(units), "metres": 0.0, "reason": why, "unit_ids": sorted(units)})
+    iso = net.get("isolated", [])
+    if iso and net.get("source") is not None:
+        out["excluded"].append({"kind": "isolated_pipe", "gas": gas, "units": 0, "metres": round(sum(i["length_m"] for i in iso), 2),
+                                "reason": "%d piece(s) of pipe not connected to the source" % len(iso), "at": [i["at"] for i in iso]})
+
+
+def _model_exclusions(out, model):
+    s = model.get("scale", 1.0)
+    for p in model.get("layer_questions", []):
+        # metres count as excluded pipe only when the layer is proposed as a gas; a layer whose gas nothing tells is a
+        # question about lines that may not be pipes at all (its line length is shown, not added)
+        out["excluded"].append({"kind": "layer_unconfirmed", "gas": p.get("gas"), "layer": p["layer"], "units": 0,
+                                "metres": p["length_m"] if p.get("gas") else 0.0, "line_m": p["length_m"],
+                                "reason": "layer not confirmed (%.1f m of lines): " % p["length_m"] + ("; ".join(p.get("evidence", [])) or "no evidence")})
+        out["questions"].append({"kind": "layer_gas", "layer": p["layer"], "proposed_gas": p.get("gas"), "proposed_mm": p.get("diameter_mm"),
+                                 "confidence": p.get("confidence")})
+    for c in model.get("conflicts", []):
+        if c.get("answer") is None:
+            out["excluded"].append({"kind": "colour_conflict", "gas": c["layer_gas"], "layer": c["layer"], "units": 0, "metres": c["length_m"],
+                                    "reason": "lines drawn in the colour of the %s layer: which gas?" % c["colour_gas"], "at": c["at"]})
+            out["questions"].append({"kind": "colour_conflict", "id": c["id"], "layer": c["layer"], "options": [c["layer_gas"], c["colour_gas"]]})
+    for u in model.get("unknown_symbols", []):
+        out["questions"].append({"kind": "symbol", "block": u["name"], "pipe_ends": u["pipe_ends"], "gases": u["gases"]})
+
+
+def _symbol_exclusions(out, model):
+    """Terminal symbols that stand outside every group: with no gas line at all, or on a line tied to no valve box."""
+    rows = [r for r in model.get("symbol_accounting", []) if r["state"] == "unconnected" and r.get("unit") is None]
+    if rows:
+        out["excluded"].append({"kind": "terminal_symbol_without_pipe", "gas": None, "units": len(rows), "metres": 0.0,
+                                "reason": "terminal symbol that no line of a confirmed gas layer reaches", "unit_ids": [r["h"] for r in rows]})
+    by = defaultdict(set)
+    for r in model.get("symbol_accounting", []):
+        if r["state"] == "unconnected" and r.get("unit") is not None:
+            for gas in r.get("gases", []):
+                by[gas].add(r["unit"])
+    for gas, units in sorted(by.items()):
+        out["excluded"].append({"kind": "unit_without_group", "gas": gas, "units": len(units), "metres": 0.0,
+                                "reason": "a %s line reaches the unit but it is tied to no valve-box group (no flow formula applies)" % gas, "unit_ids": sorted(units)})
+
+
+def _verdict_blockers(out, gas):
+    kinds = {"gas_blocked": "the gas is blocked by a conflict", "unit_not_on_network": "unit(s) of this gas are not on the network",
+             "isolated_pipe": "pipe of this gas is not connected to the source", "unknown_flow": "a group of this gas has an unknown flow",
+             "unit_without_group": "unit(s) on a line of this gas are tied to no valve-box group"}
+    return sorted({kinds[x["kind"]] for x in out["excluded"] if x["gas"] == gas and x["kind"] in kinds})
+
+
+def _group_flows(out, model, dep_of):
+    """Flow of every valve-box group per gas (approved formula, n = the reader's count) and their direct sum per floor
+    and per building. Independent of the pipes: given even when a gas has no proven source or is blocked."""
+    rows, floors = [], defaultdict(lambda: defaultdict(lambda: {"known_lpm": 0.0, "unknown_groups": []}))
+    for g in model["groups"]:
+        dep = dep_of(g["id"])
+        for gas, n in sorted(g["units"].items(), key=lambda kv: C.GAS_ORDER.index(kv[0]) if kv[0] in C.GAS_ORDER else 99):
+            q, why = None, None
+            if dep is None:
+                why = "department unknown"
+            else:
+                try:
+                    q = AP.approved_flow(dep, gas, n)
+                except KeyError as ex:
+                    why = str(ex.args[0]) if ex.args else "no approved formula"
+            rows.append({"group": g["id"], "floor": g.get("floor"), "department": dep, "gas": gas, "n": n, "flow_lpm": q, "unknown_because": why})
+            f = floors[g.get("floor")][gas]
+            if q is None:
+                f["unknown_groups"].append(g["id"])
+            else:
+                f["known_lpm"] = round(f["known_lpm"] + q, 2)
+    out["group_flows"] = rows
+    out["floor_flows"] = [{"floor": fl, "gas": gas, "flow_lpm": None if v["unknown_groups"] else v["known_lpm"], "known_lpm": v["known_lpm"],
+                           "unknown_groups": v["unknown_groups"]} for fl, per in floors.items() for gas, v in per.items()]
+    tot = defaultdict(lambda: {"known_lpm": 0.0, "unknown": 0})
+    for r in rows:
+        if r["flow_lpm"] is None:
+            tot[r["gas"]]["unknown"] += 1
+        else:
+            tot[r["gas"]]["known_lpm"] = round(tot[r["gas"]]["known_lpm"] + r["flow_lpm"], 2)
+    out["building_flows"] = {gas: {"flow_lpm": None if v["unknown"] else v["known_lpm"], "known_lpm": v["known_lpm"], "unknown_groups": v["unknown"],
+                                   "basis": "direct sum of group flows (no diversity between groups)"} for gas, v in sorted(tot.items())}
+
+
+def _status(out):
+    """COMPLETE only when nothing is excluded and every path is judged; otherwise INCOMPLETE with the counts."""
+    units = sum(x["units"] for x in out["excluded"])
+    metres = round(sum(x["metres"] for x in out["excluded"]), 2)
+    out["status"] = "COMPLETE" if not out["excluded"] and not out["not_judged"] and out["gases"] else "INCOMPLETE"
+    out["summary"] = {"status": out["status"], "units_excluded": units, "metres_excluded": metres,
+                      "unit_gas_pairs_excluded_note": "units are counted per gas: a unit missing for two gases counts twice",
+                      "excluded_items": len(out["excluded"]), "gases_not_judged": sorted({x["gas"] for x in out["not_judged"]}),
+                      "questions_open": len(out["questions"])}
 
 
 def _label(net, sheets, node):
