@@ -362,6 +362,8 @@ def calculate(model, networks, answers=None, sizing=None):
         # ---- terminal paths on the used diameters; a verdict only where every part was read and nothing is excluded
         lim = g_out["limit"]
         gas_blockers = _verdict_blockers(out, gas)
+        if net.get("source_choice"):
+            gas_blockers = sorted(gas_blockers + ["more than one pipe end touches a plant symbol: the source is a question"])
         g_out["not_judged_because"] = gas_blockers
         narrow = set()
         if pressure:
@@ -435,6 +437,9 @@ def _exclusions(out, gas, net, model):
         if c.get("answer") is None:
             out["questions"].append({"kind": "gas_conflict", "id": c["id"], "gas": gas, "options": [c["pipe_gas"], c["text_gas"]], "at": c["at"],
                                      "text": "a size text says %s %d mm on a %s pipe" % (c["text_gas"], c["mm"], c["pipe_gas"])})
+    if net.get("source_choice"):
+        out["questions"].append({"kind": "source_choice", "gas": gas, "candidates": net["source_choice"],
+                                 "text": "%d pipe ends touch plant symbols: which is the source of %s?" % (len(net["source_choice"]), gas)})
     for cand in net.get("source_candidates", [])[:1] if net.get("source") is None else []:
         out["questions"].append({"kind": "source", "gas": gas, "candidates": len(net["source_candidates"]), "first": cand})
     if net.get("blocked"):

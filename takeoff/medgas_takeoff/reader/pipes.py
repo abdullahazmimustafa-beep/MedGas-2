@@ -181,7 +181,8 @@ def _build(model, gas, review):
 
     def plant_ends(sid):
         g = per_sheet[sid][0]
-        plants = [r for r in model["symbols"] if r["sheet"] == sid and r["kind"] == "plant" and r["strong"]]
+        # a plant that names gases is a source only of those gases (a vacuum pump never feeds oxygen)
+        plants = [r for r in model["symbols"] if r["sheet"] == sid and r["kind"] == "plant" and r["strong"] and (not r.get("gases") or gas in r["gases"])]
         if not plants:
             return []
         return sorted((min(gread.bdist(g.nodes[n], r["bb"]) for r in plants) * s, n,
@@ -225,13 +226,19 @@ def _build(model, gas, review):
         if inferred:
             review.append("%s: the riser between %r and %r was inferred from an open end on the main (%.1f m apart on the two sheets); paths through it are not judged." % (gas, name(lo), name(hi), miss))
 
-    source, source_name, candidates = None, None, []
+    source, source_name, candidates, choice = None, None, [], []
     for sid in ordered:                              # the lowest sheet where a pipe end touches a plant symbol
         hit = proven(sid)
         if hit:
             d, n, plant = hit[0]
             source, source_name = (sid, n), "%s / %s" % (plant, name(sid))
             break
+    every = [(sid, d, n, plant) for sid in ordered + sorted(x for x in per_sheet if level[x] is None) for d, n, plant in proven(sid)]
+    if len(every) > 1:                               # more than one pipe end touches a plant symbol: the engineer chooses
+        choice = [{"id": "cand:%s" % nid((sid, n)), "node": nid((sid, n)), "sheet": sid, "plant": plant, "gap_m": round(d, 3),
+                   "why": "pipe end %.2f m from plant symbol %r on %r" % (d, plant, name(sid))} for sid, d, n, plant in every]
+        review.append("%s: %d pipe ends touch plant symbols (%s); the source is a question, paths are not judged until it is answered."
+                      % (gas, len(every), "; ".join(c["why"] for c in choice)))
     if source is None:
         for sid in ordered + sorted(x for x in per_sheet if level[x] is None):
             for d, n, plant in plant_ends(sid):
@@ -247,7 +254,7 @@ def _build(model, gas, review):
         for c in candidates:
             c.pop("rank")
     return {"adj": adj, "per_sheet": per_sheet, "ordered": ordered, "source": source, "source_name": source_name, "why": why,
-            "level": level, "riser_links": riser_links, "candidates": candidates, "riser_layer": riser_layer}
+            "level": level, "riser_links": riser_links, "candidates": candidates, "riser_layer": riser_layer, "choice": choice}
 
 
 def _key(node_id):
@@ -428,10 +435,12 @@ def networks(model, answers=None):
 
         source = B["source"]
         src_answer = (answers.get("sources") or {}).get(gas)
-        if source is None and src_answer:
+        source_choice = B["choice"]
+        if (source is None or source_choice) and src_answer:
             node = src_answer[5:] if str(src_answer).startswith("cand:") else str(src_answer)
             if node in {nid(u) for u in adj}:
                 source, B["source_name"] = _key(node), "set by the engineer at %s" % node
+                source_choice = []
             else:
                 review.append("%s: the answered source %r is not a node of this gas's network; ignored." % (gas, src_answer))
         if source is None:
@@ -544,7 +553,7 @@ def networks(model, answers=None):
         out[gas] = {
             "nodes": nodes, "edges": edges, "layers": sorted({e["layer"] for e in edges if e["layer"]}),
             "source": nid(source) if source is not None else None, "source_name": B["source_name"],
-            "source_candidates": B["candidates"],
+            "source_candidates": B["candidates"], "source_choice": source_choice,
             "parent": {nid(k): nid(v) for k, v in sorted(parent.items())},
             "risers": [dict(r, a=nid(r["a"]), b=nid(r["b"])) for r in B["riser_links"]],
             "labels": [dict({k: v for k, v in r.items() if k != "chains"},

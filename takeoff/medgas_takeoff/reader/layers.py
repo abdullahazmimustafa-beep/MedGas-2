@@ -31,6 +31,25 @@ _GAS_NUM = re.compile(r"^(%s)(\d{2,3})(?:MM)?$" % _ALL_GAS)
 _NUM = re.compile(r"^(?:DN|OD|D)?(\d{2,3})(?:MM)?$")
 
 
+def gases_in(text):
+    """Every gas a text names (block names, texts inside a block), whole tokens only."""
+    name = (text or "").upper()
+    spaced = " ".join(t for t in _SPLIT.split(name) if t)
+    out = set()
+    for g, rx in _MULTI:
+        if rx.search(spaced):
+            out.add(g)
+            spaced = rx.sub(" ", spaced)
+    for tok in spaced.split():
+        g = next((g for g, rx in _GAS_RX if rx.match(tok)), None)
+        if g is None:
+            m = _GAS_NUM.match(tok)
+            g = next((g for g, rx in _GAS_RX if rx.match(m.group(1))), None) if m else None
+        if g:
+            out.add(g)
+    return out
+
+
 def parse_name(layer):
     """(gas or None, diameter_mm or None, [evidence notes]) from a layer name alone."""
     name = (layer or "").upper()

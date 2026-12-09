@@ -299,3 +299,12 @@ def test_f1_pipe_in_no_section_blocks_the_verdict_of_its_gas(org):
     assert all(t["verdict"] == "not judged" for t in result["gases"]["O2"]["terminals"])
     assert any("in no section" in w for w in result["gases"]["O2"]["not_judged_because"])
     assert all(t["verdict"] != "not judged" for t in result["gases"]["VAC"]["terminals"])
+
+
+def test_f2_a_plant_named_for_another_gas_is_not_a_source(org):
+    # the only plant symbol is a vacuum pump: it is the VAC source, never the O2 or MA4 source
+    model, nets, result = org("wrong_plant")
+    assert nets["VAC"]["source"] is not None and result["gases"]["VAC"]["status"] == "calculated"
+    for gas in ("O2", "MA4"):
+        assert nets[gas]["source"] is None and result["gases"][gas]["status"] == "no_source"
+        assert all("VACUUM PUMP" not in c["why"] for c in nets[gas]["source_candidates"])

@@ -284,7 +284,11 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
                                  "reason": "larger than a gas symbol" if big else "outside every plan sheet"})
             continue
         strong = kind in ("box", "lva") or e["l"] in scaffold or not (vocab["family"] and vocab["family"].search(n))
-        syms.append({"h": e["h"], "n": n, "layer": e["l"], "kind": kind, "bb": bb, "c": c, "sheet": sh, "strong": strong})
+        rec = {"h": e["h"], "n": n, "layer": e["l"], "kind": kind, "bb": bb, "c": c, "sheet": sh, "strong": strong}
+        if kind == "plant":                            # the gases a plant names (block name, texts inside the block)
+            rec["gases"] = sorted(L.gases_in(n) | set().union(*[L.gases_in(plain(x.get("s") or "")) for x in blocks.get(n, {}).get("entities", [])
+                                                                  if x.get("t") in ("TEXT", "MTEXT", "ATTDEF", "ATTRIB")] or [set()]))
+        syms.append(rec)
     model["symbols"] = syms
     circ_all = [e for e in ents if e["t"] == "CIRCLE" and e["r"] * s <= C.RISER_RADIUS_MAX_M]
     circ = [e for e in circ_all if e["l"] in table]

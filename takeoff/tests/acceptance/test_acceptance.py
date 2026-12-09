@@ -17,7 +17,7 @@ def run(tmp_path, variant=None, extra=None):
     return model, nets, calc.calculate(model, nets, ans)
 
 
-def mismatches(variant, nets, res):
+def mismatches(variant, nets, res, paths=True):
     out = []
     for gas in F.GASES:
         e = X.expected(gas, variant)
@@ -37,7 +37,7 @@ def mismatches(variant, nets, res):
                 out.append((gas, k, g["drawn_m"], g["flow_lpm"], g["design_m"], g["used_mm"], g["drop"], w))
         term_xy = {t["unit"]: xy(t["node"]) for t in nets[gas]["terminals"]}
         gp = {term_xy[t["demand"]]: t for t in res["gases"][gas]["terminals"]}
-        for p in e["paths"]:
+        for p in (e["paths"] if paths else []):
             t = gp.get(tuple(round(c, 3) for c in p["terminal"]))
             if t is None or abs(t["total"] - p["total"]) > 1e-3 or abs(t["length_m"] - p["length_m"]) > 0.05 \
                     or t["verdict"] != ("within limit" if p["within"] else "over limit"):
@@ -111,3 +111,19 @@ def test_f1_attachment_beyond_drafting_tolerance_gets_a_note(tmp_path):
     # beyond the 0.08 m drafting tolerance, so they carry notes too); notes do not change the status
     assert sorted(n["gas"] for n in notes) == sorted(F.GASES) and all(n["gap_m"] == pytest.approx(0.30, abs=0.005) for n in notes)
     assert res["status"] == "COMPLETE"
+
+
+def test_f2_two_plant_symbols_on_one_gas_are_a_question(tmp_path):
+    # a reserve oxygen cylinder 0.05 m from a stub of the ground O2 header; the main plant 0.20 m from the source run
+    model, nets, res = run(tmp_path, "second_plant")
+    q = [x for x in res["questions"] if x["kind"] == "source_choice"]
+    assert len(q) == 1 and q[0]["gas"] == "O2" and len(q[0]["candidates"]) == 2
+    assert res["status"] == "INCOMPLETE"
+    assert all(t["verdict"] == "not judged" for t in res["gases"]["O2"]["terminals"])
+    assert any("source" in w for w in res["gases"]["O2"]["not_judged_because"])
+    assert not any(x["kind"] == "source_choice" and x["gas"] != "O2" for x in res["questions"])
+    # answered: the main plant; the O2 sections and flows are the reviewer's (the stub stays a dead end, listed)
+    main = next(c for c in q[0]["candidates"] if c["plant"] == "MEDICAL GAS PLANT")
+    model2, nets2, res2 = run(tmp_path / "x" if (tmp_path / "x").mkdir() is None else tmp_path, "second_plant", {"sources": {"O2": main["id"]}})
+    assert not [x for x in res2["questions"] if x["kind"] == "source_choice"]
+    assert mismatches("second_plant", nets2, res2, paths=False) == []

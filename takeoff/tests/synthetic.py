@@ -174,7 +174,7 @@ def build_organised(path, unit_m=0.001, variant=None):
 
     blk("VALVE BOX", BOX_X[1] - BOX_X[0], 1.5)
     blk("BED HEAD UNIT", 0.9, 0.4)
-    plant = {"no_plant": None, "unknown_plant": "QX-17"}.get(variant, "MANIFOLD")
+    plant = {"no_plant": None, "unknown_plant": "QX-17", "wrong_plant": "VACUUM PUMP"}.get(variant, "MANIFOLD")
     if plant:
         blk(plant, 1.0, 1.4)
     if variant == "extra_symbols":
