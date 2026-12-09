@@ -46,3 +46,64 @@ def test_a_zone_mark_in_a_room_gives_the_room_no_label(tmp_path):
     reg = sp.region_at(at[0], at[1])
     assert reg is not None and not any(txt == "Z01" for _, txt in reg.labels)
     assert not any(x.text == "Z01" for x in sp.room_texts)
+
+
+# ---- M4: a region signature does not depend on the order the drawing stores its texts -------------------------------
+def test_signature_labels_are_sorted_and_the_match_ignores_their_order():
+    from medgas_architect.answers import signature_of, _orphan_reason
+    a = NS(centroid=(10.0, 20.0), labels=[("T2", "WARD 3"), ("T1", "BED BAY")])
+    b = NS(centroid=(10.0, 20.0), labels=[("T1", "BED BAY"), ("T2", "WARD 3")])
+    assert signature_of(a, "GF", 1.0) == signature_of(b, "GF", 1.0)
+    assert signature_of(a, "GF", 1.0)["label"] == "BED BAY WARD 3"
+    old = {"floor_name": "GF", "centroid_m": [10.0, 20.0], "label": "WARD 3 BED BAY"}      # saved before the sort
+    assert _orphan_reason(b, old, 1.0, "GF") is None
+    assert _orphan_reason(a, dict(old, label="WARD 4 BED BAY"), 1.0, "GF") == "region label differs from the answered signature"
+
+
+# ---- I2: an answer that no longer matches the drawing is listed for the engineer, with its place --------------------
+def _orphan_answers(tmp_path):
+    from medgas_architect.answers import signature_of
+    from medgas_architect.understand.engine import understand, load_state
+    p = tmp_path / "floor.dxf"
+    truth = make_floor(str(p), {"rooms_per_side": 3})
+    understand(str(p), str(tmp_path / "u0"), unit="m", project=PROJECT, maps=False)
+    S0 = load_state(str(tmp_path / "u0"))
+    fid, reg = next((f_, r) for f_, sp in S0["spaces"].items() for r in sp.regions.values() if "WARD 1" in " ".join(t for _, t in r.labels))
+    name = next(fl.name for fl in S0["floors"] if fl.id == fid)
+    sig = signature_of(reg, name, S0["f"])
+    sig["centroid_m"][0] += 2.0                                  # the room moved since it was answered
+    a = tmp_path / "answers.json"
+    a.write_text(json.dumps({"format": "medgas-answers/1.0", "regions": [{"floor": fid, "region": reg.id, "signature": sig, "kind": "prohibited", "by": "engineer"}]}))
+    return p, truth, a, fid, reg, sig
+
+
+def test_an_orphan_carries_its_place_and_label(tmp_path):
+    from medgas_architect.answers import load_answers, to_project
+    from medgas_architect.understand.engine import understand
+    p, _, a, fid, reg, sig = _orphan_answers(tmp_path)
+    model = understand(str(p), str(tmp_path / "u1"), unit="m", project=to_project(load_answers(a), PROJECT), maps=False)
+    o = model["answers"]["orphans"]
+    assert len(o) == 1 and o[0]["floor"] == fid and o[0]["region"] == reg.id
+    assert o[0]["where_m"] == sig["centroid_m"] and o[0]["label"] == sig["label"] and o[0]["answer"] == "prohibited"
+
+
+def test_orphans_become_items_for_the_engineer():
+    from medgas_architect.validate.invariants import orphan_items
+    items = orphan_items([{"floor": "F1", "region": "R12", "why": "region centroid is more than 0.5 m from the answered signature",
+                           "where_m": [3.0, 4.0], "label": "WARD 1", "answer": "ward", "by": "engineer"}])
+    assert len(items) == 1
+    it = items[0]
+    assert it["code"] == "I-ORPHAN" and it["level"] == "confirm" and it["floor"] == "F1" and it["where_m"] == [3.0, 4.0]
+    assert "no longer matches the drawing" in it["message"] and "WARD 1" in it["message"] and "ward" in it["message"]
+    assert orphan_items([]) == [] and orphan_items(None) == []
+
+
+def test_a_draw_lists_an_orphan_answer_and_marks_it(tmp_path):
+    from medgas_architect.api import run_job
+    p, truth, a, fid, reg, sig = _orphan_answers(tmp_path)
+    r = run_job(p, tmp_path / "run", unit="m", answers_file=a, mode="auto-planned",
+                project=dict(PROJECT, source={"floor": fid, "xy": list(truth["source"])}))
+    orph = [x for x in r["for_engineer"] if x.get("code") == "I-ORPHAN"]
+    assert len(orph) == 1 and orph[0]["where_m"] == sig["centroid_m"]
+    doc = ezdxf.readfile(r["files"]["dxf"])
+    assert any(t.dxf.text == "I-ORPHAN" for t in doc.modelspace().query("TEXT[layer=='MG-CHECK']"))

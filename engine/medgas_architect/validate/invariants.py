@@ -16,6 +16,8 @@ re-sizes nothing. Every breach of an invariant becomes one item for the engineer
   I-PRESSURE  every gas with a pressure calculation meets its limit, or one item names the gas, the worst terminal and
               the drop against the limit; sections with no table value ("not calculated") are one item per gas
   I-ANSWERS   no question card asks about a subject the engineer or the agent already answered (answers-file signature)
+  I-ORPHAN    (final review I2) every answer that no longer matches the drawing (its region moved, was renamed or is
+              gone) is listed, with the place it was given for: it was not applied
 
 Every position of the registry also gets a state: settled (confirmed and, when planned, correctly connected; or
 decided not to be an outlet), assumed (connected, but the position itself was proposed by the program), unknown
@@ -28,7 +30,7 @@ from __future__ import annotations
 
 import math
 
-CODES = ("I-OUTLETS", "I-ENVELOPE", "I-PRESSURE", "I-ANSWERS")
+CODES = ("I-OUTLETS", "I-ENVELOPE", "I-PRESSURE", "I-ANSWERS", "I-ORPHAN")
 ENVELOPE = ("outside the building envelope", "outside every floor", "outside the floor raster")
 STATES = ("settled", "assumed", "unknown", "failed")
 AWAITING = "awaiting engineering clarification"
@@ -217,11 +219,12 @@ def _states(V, registry):
     return out, counts
 
 
-def check_run(V, P, N, C, registry, floors, f):
-    """{"items", "not_routed" (with where_m), "positions" (id, floor, state, basis), "state_counts"}."""
+def check_run(V, P, N, C, registry, floors, f, orphans=None):
+    """{"items", "not_routed" (with where_m), "positions" (id, floor, state, basis), "state_counts"}. ``orphans``: the
+    answers the reading could not apply (understanding.json answers.orphans), listed as I-ORPHAN items."""
     reg = {d["id"]: d for d in registry or []}
     nr = not_routed(V, N, P)
-    items = _outlets(V, nr, reg, f) + _envelope(V, floors, f) + _pressure(C, reg, f)
+    items = _outlets(V, nr, reg, f) + _envelope(V, floors, f) + _pressure(C, reg, f) + orphan_items(orphans)
     positions, counts = _states(V, registry or [])
     return {"items": items, "not_routed": nr, "positions": positions, "state_counts": counts}
 
@@ -233,7 +236,7 @@ def check_answers(cards, answers):
     card means the answer did not take effect (for example the room changed since it was answered)."""
     if not answers or not cards:
         return []
-    from ..answers import ORPHAN_M
+    from ..answers import ORPHAN_M, label_key
     from ..understand.rooms import _norm
     symbols = answers.get("symbols") or {}
     labels = {_norm(k): v for k, v in (answers.get("labels") or {}).items()}
@@ -244,7 +247,7 @@ def check_answers(cards, answers):
         for r, kind in regions:
             s = r.get("signature") or {}
             c, d = s.get("centroid_m") or [None, None], sig.get("centroid_m") or [None, None]
-            if (s.get("floor_name") == sig.get("floor_name") and _norm(s.get("label", "")) == _norm(sig.get("label", ""))
+            if (s.get("floor_name") == sig.get("floor_name") and label_key(s.get("label", "")) == label_key(sig.get("label", ""))
                     and None not in c and None not in d and math.hypot(c[0] - d[0], c[1] - d[1]) <= ORPHAN_M):
                 return r.get("by", "engineer"), kind
         return None
@@ -266,3 +269,19 @@ def check_answers(cards, answers):
                                   "Answer it again or check the drawing.",
                                   title="question already answered", floor=c.get("floor") or s.get("floor"), where_m=where))
     return sorted(items, key=lambda i: i["id"])
+
+
+# ---- I-ORPHAN (final review I2) -------------------------------------------------------------------------------------
+def orphan_items(orphans):
+    """One item per answer the engine did not apply because its region no longer matches the drawing
+    (answers.apply_region_overrides): floor, region, place (the answered centroid, metres) and the answer itself. It is
+    local, so it is marked on the output drawing; the question it answered is asked again on the next questions run."""
+    items = []
+    for o in sorted(orphans or [], key=lambda o: (str(o.get("floor")), len(str(o.get("region"))), str(o.get("region")))):
+        lab = f" '{o['label']}'" if o.get("label") else ""
+        items.append(item("I-ORPHAN", f"{o.get('floor')}-{o.get('region')}", "confirm",
+                          f"answer no longer matches the drawing: region {o.get('region')}{lab} on floor {o.get('floor')} was "
+                          f"answered '{o.get('answer')}' by the {o.get('by', 'engineer')}, but {o.get('why')}. The answer was not "
+                          "applied; answer the room again on the questions page.",
+                          title="answer no longer matches the drawing", floor=o.get("floor"), where_m=o.get("where_m")))
+    return items

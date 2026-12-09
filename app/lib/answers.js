@@ -35,6 +35,18 @@ function normalise(existing) {
 const offered = (card) => new Set((card.answers || []).map((a) => a.value));
 const subjectByKey = (card) => new Map((card.subjects || []).map((s) => [s.key, s]));
 const sameRoom = (s) => (x) => x.floor === s.floor && x.region === s.region;
+// Final review I2: the engine applies a region answer only when its signature still matches the room (answers.py,
+// ORPHAN_M): the same floor name, the same words of the label in any order (M4), the centroid within 0.5 m. The page
+// shows a saved answer as this subject's answer under the same test, so a room whose id now names another room is open.
+const ORPHAN_M = 0.5;
+const labelKey = (l) => String(l || '').toUpperCase().replace(/[^\p{L}\p{N}_]+/gu, ' ').trim().split(' ').filter(Boolean).sort().join(' ');
+function sameSignature(a, b) {
+  if (!isObj(a) || !isObj(b)) return false;
+  const c = a.centroid_m, d = b.centroid_m;
+  if (!Array.isArray(c) || !Array.isArray(d) || c.length !== 2 || d.length !== 2) return false;
+  return a.floor_name === b.floor_name && labelKey(a.label) === labelKey(b.label) && Math.hypot(c[0] - d[0], c[1] - d[1]) <= ORPHAN_M + 1e-9;
+}
+const answeredRoom = (s) => (x) => sameRoom(s)(x) && (!s.signature || sameSignature(x.signature, s.signature));
 
 // Writes one subject's value into the card's part (replacing an earlier answer for the same subject).
 function put(a, card, s, value) {
@@ -103,8 +115,8 @@ function choiceOf(answers, card) {
     let v;
     if (card.writes === 'symbols') v = a.symbols[s.key];
     else if (card.writes === 'labels') v = a.labels[s.key];
-    else if (card.writes === 'regions') { const x = a.regions.find(sameRoom(s)); v = x && x.kind; }
-    else if (card.writes === 'crossing') { const x = a.crossing.find(sameRoom(s)); v = x ? (x.pass ? 'pass' : 'no pass') : undefined; }
+    else if (card.writes === 'regions') { const x = a.regions.find(answeredRoom(s)); v = x && x.kind; }
+    else if (card.writes === 'crossing') { const x = a.crossing.find(answeredRoom(s)); v = x ? (x.pass ? 'pass' : 'no pass') : undefined; }
     if (v !== undefined) values[s.key] = v;
   }
   const n = a.notes.find((x) => x.card === card.id) || {};
@@ -152,4 +164,4 @@ function forEngine(answers) {
   return a;
 }
 
-module.exports = { FORMAT, ALL_AS_SUGGESTED, emptyAnswers, mergeAnswers, choiceOf, validateShape, forEngine };
+module.exports = { sameSignature, FORMAT, ALL_AS_SUGGESTED, emptyAnswers, mergeAnswers, choiceOf, validateShape, forEngine };

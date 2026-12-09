@@ -4,6 +4,9 @@
 'use strict';
 (function (root) {
   const EN = {
+ "{0} إجابة لم تعد تطابق الرسمة فلم تُطبَّق": "{0} answer(s) no longer match the drawing and were not applied",
+ "الغرفة التي أجبت عنها تغيّرت في الرسمة (مكانها أو اسمها)، فلم تُطبَّق إجابتك عليها.": "The room you answered changed on the drawing (its place or its name), so your answer was not applied to it.",
+ "أجب عن الغرفة مرة أخرى في صفحة الأسئلة.": "Answer the room again on the questions page.",
  "إكمال الوصل يعمل على رسمة معلَّمة فقط. هذه الرسمة خُطّطت آليًا: صِل المخارج الباقية بيدك في ملف التعديل.": "Complete connections works on a marked drawing only. This drawing was planned automatically: connect the remaining outlets by hand in the edit file.",
  "اللغة": "Language",
  "لغة واجهة التطبيق. ملفات النتائج (Excel وDXF) تبقى بلغتها.": "The language of the app. Result files (Excel and DXF) keep their own language.",

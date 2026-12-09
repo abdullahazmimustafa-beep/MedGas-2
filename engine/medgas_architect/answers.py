@@ -98,7 +98,12 @@ def apply_region_overrides(spaces, overrides, f, floor_names=None):
             why = _orphan_reason(reg, e.get("signature") or {}, f, (floor_names or {}).get(floor)) if reg is not None \
                 else "region not found on this floor"
             if why:
-                orphans.append({"floor": floor, "region": rid, "why": why})
+                # final review I2: the orphan keeps where and what was answered, so it is listed and marked for the engineer
+                sig = e.get("signature") or {}
+                c = sig.get("centroid_m")
+                orphans.append({"floor": floor, "region": rid, "why": why,
+                                "where_m": [round(float(v), 2) for v in c] if c and None not in c else None,
+                                "label": sig.get("label", ""), "answer": e.get("kind"), "by": e.get("by", "engineer")})
                 continue
             kind = e["kind"]
             if e.get("crossing_pass") and reg.kind == "clinical":
@@ -120,13 +125,19 @@ def _orphan_reason(reg, sig, f, floor_name=None):
     cx, cy = sig.get("centroid_m", (None, None))
     if cx is None or math.hypot(reg.centroid[0] * f - cx, reg.centroid[1] * f - cy) > ORPHAN_M:
         return "region centroid is more than 0.5 m from the answered signature"
-    have = RM._norm(" ".join(t for _, t in reg.labels))
-    if have != RM._norm(sig.get("label", "")):
+    if label_key(" ".join(t for _, t in reg.labels)) != label_key(sig.get("label", "")):
         return "region label differs from the answered signature"
     return None
+
+
+def label_key(label):
+    """Final review M4: the words of a region's label, normalised and sorted, so that the order in which the drawing
+    stores a room's texts (it changes when the DXF is saved again) never makes an answer an orphan. Signatures saved
+    before the labels were sorted still match."""
+    return sorted(RM._norm(label or "").split())
 
 
 def signature_of(region, floor_name, f):
     """The signature a question about ``region`` carries (centroid in metres, rounded to 0.01 m)."""
     return {"floor_name": floor_name, "centroid_m": [round(region.centroid[0] * f, 2), round(region.centroid[1] * f, 2)],
-            "label": " ".join(t for _, t in region.labels)}
+            "label": " ".join(sorted(t for _, t in region.labels))}      # M4: independent of the drawing's text order

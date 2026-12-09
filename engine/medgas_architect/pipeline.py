@@ -189,7 +189,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     reg = json.loads((out / "demand-registry.json").read_text())
     floors = [{"id": x.id, "bbox": x.bbox, "auxiliary": bool(x.auxiliary) and x.auxiliary != "False"} for x in state["floors"]]
     IV = verify_independent(dxf_out, state["drawing"], floors, reg, P, state["f"], project)
-    CHK = check_run(V, P, N, C, reg, floors, state["f"])       # task M: every breach of the run's invariants is an item
+    CHK = check_run(V, P, N, C, reg, floors, state["f"],        # task M: every breach of the run's invariants is an item
+                    orphans=(model.get("answers") or {}).get("orphans"))
     meta["check"] = CHK
     export_excel(xlsx_out, state, P, N, C, dict(V, independent=IV), meta)
     add_check_markers(dxf_out, CHK, state["f"], plan_items=P.get("unresolved"))
@@ -260,7 +261,8 @@ def resume_after_export(arch, out, *, project=None, maps=True):
     reg = json.loads((out / "demand-registry.json").read_text())
     floors = [{"id": x.id, "bbox": x.bbox, "auxiliary": bool(x.auxiliary) and x.auxiliary != "False"} for x in state["floors"]]
     IV = verify_independent(dxf_out, state["drawing"], floors, reg, P, state["f"], project)
-    CHK = check_run(V, P, N, C, reg, floors, state["f"])
+    U = json.loads((out / "understanding.json").read_text()) if (out / "understanding.json").exists() else {}
+    CHK = check_run(V, P, N, C, reg, floors, state["f"], orphans=(U.get("answers") or {}).get("orphans"))
     meta["check"] = CHK
     export_excel(xlsx_out, state, P, N, C, dict(V, independent=IV), meta)
     add_check_markers(dxf_out, CHK, state["f"], plan_items=P.get("unresolved"), clear=True)

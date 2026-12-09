@@ -200,6 +200,7 @@
     rules_review: (a) => tr('{0} من القواعد تحتاج مراجعتك', [a.count]),
     for_engineer: (a) => tr('{0} بند لا يحسمه إلا المهندس', [a.count]),
     answered_again: (a) => tr('{0} سؤال أُجيب عنه ويُسأل مجددًا', [a.count]),
+    orphan_answers: (a) => tr('{0} إجابة لم تعد تطابق الرسمة فلم تُطبَّق', [a.count]),
     repair_left: (a) => tr('{0} مخرج تُرك لك لتصله بيدك', [a.count]),
     recalc_notices: (a) => tr('{0} ملاحظة من قراءة خطوطك', [a.count]),
   };
@@ -258,8 +259,11 @@
         { value: show(sm.without_suggestion), of: null, label: tr('بلا اقتراح من الوكيل'), level: '' },
       ];
       // task M (I-ANSWERS): a card asked again although it was answered: the answer did not take effect
-      const again = r.for_engineer || [];
+      const again = (r.for_engineer || []).filter((x) => x.code !== 'I-ORPHAN');
       if (again.length) s.attention.push({ level: 'warn', code: 'answered_again', count: again.length, list: again });
+      // final review I2: saved answers that no longer match the drawing (not applied; the room is asked again)
+      const orphans = (r.for_engineer || []).filter((x) => x.code === 'I-ORPHAN');
+      if (orphans.length) s.attention.push({ level: 'warn', code: 'orphan_answers', count: orphans.length, list: orphans });
       s.next = n
         ? { text: tr('أجب عن الأسئلة، ثم اضغط «تابع» في صفحة الأسئلة.'), hint: tr('ما لا تجيب عنه يبقى على افتراضه.'), primary: { label: tr('افتح الأسئلة'), action: 'questions' } }
         : { text: tr('لا شيء يُسأل عنه: كل ما في الرسمة حُسم منها.') };

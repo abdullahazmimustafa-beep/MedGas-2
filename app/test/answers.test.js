@@ -150,3 +150,21 @@ test('choosing "not answered" for a room clears its saved answer', () => {
   assert.deepStrictEqual(s.symbols, {});
   assert.throws(() => mergeAnswers(a, unnamed, { action: 'clear', keys: ['nope'] }), /not on card/);
 });
+
+// ---- final review I2: a saved region answer counts for a card subject only when its signature still matches ----
+test('a saved answer whose room moved (ids shifted) does not show as this subject\'s answer', () => {
+  let a = mergeAnswers(emptyAnswers(), unnamed, { action: 'set', values: { 'F1|R7': 'ward' } });
+  assert.deepStrictEqual(choiceOf(a, unnamed).values, { 'F1|R7': 'ward' });
+  // the drawing changed: region id R7 is now another room, 4 m away
+  const shifted = Object.assign({}, unnamed, { subjects: [subject('R7', 7), subject('R8', 11)] });
+  assert.deepStrictEqual(choiceOf(a, shifted).values, {});
+  // a different label is another room too
+  const renamed = Object.assign({}, unnamed, { subjects: [Object.assign(subject('R7', 3), { signature: sig('STORE', 3) })] });
+  assert.deepStrictEqual(choiceOf(a, renamed).values, {});
+  // within 0.5 m, the same floor name and the same words in any order: the same room
+  a = mergeAnswers(emptyAnswers(), Object.assign({}, unnamed, { subjects: [Object.assign(subject('R7', 3), { signature: sig('WARD 3 bed bay', 3) })] }), { action: 'set', values: { 'F1|R7': 'ward' } });
+  const same = Object.assign({}, unnamed, { subjects: [Object.assign(subject('R7', 3.3), { signature: sig('Bed Bay  ward 3', 3.3) })] });
+  assert.deepStrictEqual(choiceOf(a, same).values, { 'F1|R7': 'ward' });
+  const { sameSignature } = require('../lib/answers');
+  assert.strictEqual(sameSignature(sig('A', 1), Object.assign(sig('A', 1), { floor_name: 'First' })), false);
+});

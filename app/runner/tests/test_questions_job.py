@@ -233,3 +233,18 @@ def test_the_reading_job_on_a_marked_drawing_gives_no_card(tmp_path):
     assert res["status"] == "none" and res["cards"] == 0
     assert "marked" in res["message"]
     assert json.loads((tmp_path / "q" / "questions.json").read_text())["cards"] == []
+
+
+# ---- final review I2: answers that no longer match the drawing are listed on the questions result -------------------
+def test_the_reading_job_lists_an_answer_that_no_longer_matches_the_drawing(unmarked, tmp_path):
+    from medgas_architect.understand.engine import load_state
+    J._questions(spec_for(unmarked, tmp_path / "q0"), tmp_path / "q0")
+    doc = json.loads((tmp_path / "q0" / "questions.json").read_text())
+    card = next(c for c in doc["cards"] if any(s.get("signature") for s in c["subjects"]))
+    s = next(s for s in card["subjects"] if s.get("signature"))
+    sig = dict(s["signature"], centroid_m=[s["signature"]["centroid_m"][0] + 3.0, s["signature"]["centroid_m"][1]])
+    ans = tmp_path / "answers.json"
+    ans.write_text(json.dumps({"format": "medgas-answers/1.0", "regions": [{"floor": s["floor"], "region": s["region"], "signature": sig, "kind": "ward", "by": "engineer"}]}))
+    res = J._questions(spec_for(unmarked, tmp_path / "q1", answers=str(ans)), tmp_path / "q1")
+    orph = [x for x in res["for_engineer"] if x["code"] == "I-ORPHAN"]
+    assert len(orph) == 1 and orph[0]["where_m"] == sig["centroid_m"] and "no longer match" in res["message"]

@@ -41,9 +41,9 @@ def _reading(spec, out, provider, project):
     if _marked(spec, state, project):
         # final review I1: a marked drawing is routed from its marks (the draw decides the mode the same way), so a
         # reading card could change nothing: none is built
-        return [], state, int((model.get("agent") or {}).get("live_calls") or 0), MARKED
+        return [], state, int((model.get("agent") or {}).get("live_calls") or 0), MARKED, model
     cards = Q.build_cards("reading", state, model)
-    return cards, state, int((model.get("agent") or {}).get("live_calls") or 0), None
+    return cards, state, int((model.get("agent") or {}).get("live_calls") or 0), None, model
 
 
 MARKED = "The drawing is marked: positions come from the marks, so there is nothing to ask before the draw."
@@ -71,7 +71,7 @@ def _crossing(spec, out, provider, project):
     res = ask_pictures(state, Q.crossed_unsettled(network, state["spaces"]), out, provider=provider, project=project)
     asked = {(e["floor"], e["region"]) for e in res["entries"]}
     model["pictures"] = [p for p in model.get("pictures") or [] if (p["floor"], p["region"]) not in asked] + res["entries"]
-    return Q.build_cards("crossing", state, model, network), state, res["calls"], None
+    return Q.build_cards("crossing", state, model, network), state, res["calls"], None, model
 
 
 def run_questions(spec, out):
@@ -84,7 +84,7 @@ def run_questions(spec, out):
     out.mkdir(parents=True, exist_ok=True)
     provider, note = _provider(spec.get("agent") or "none")
     project = _project(spec)
-    cards, state, calls, why_none = (_reading if stage == "reading" else _crossing)(spec, out, provider, project)
+    cards, state, calls, why_none, model = (_reading if stage == "reading" else _crossing)(spec, out, provider, project)
     Q.write_questions(cards, out, state=state, stage=stage)
     try:
         (out / "state.pkl").unlink()                  # the working state is not part of the result
@@ -102,7 +102,20 @@ def run_questions(spec, out):
         res["for_engineer"] = items
         if items:
             res["message"] += f" {len(items)} item(s) to check: a card asks again about something already answered."
+    orphans = _orphans(model)
+    if orphans:                                   # final review I2: answers that no longer match the drawing are shown
+        res["for_engineer"] = (res.get("for_engineer") or []) + orphans
+        res["message"] += f" {len(orphans)} answer(s) no longer match the drawing and were not applied."
     return res
+
+
+def _orphans(model):
+    """Final review I2: I-ORPHAN items for the answers the reading did not apply (engine 4.0 and later; none before)."""
+    try:
+        from medgas_architect.validate.invariants import orphan_items
+    except ImportError:
+        return []
+    return orphan_items(((model or {}).get("answers") or {}).get("orphans"))
 
 
 def _answered_again(cards, spec):

@@ -218,3 +218,15 @@ test('final review C1: an auto-planned draw with missing outlets offers the edit
   const marked = [run('R2', 'draw', drawDone(10, 12, { mode: 'equipment' }))];
   assert.strictEqual(S.summary(marked[0], { hasKey: true }).next.primary.action, 'repair');
 });
+
+test('final review I2: answers that no longer match the drawing are their own line on the questions stage', () => {
+  const again = { id: 'I-ANSWERS-c3-F1|R4', code: 'I-ANSWERS', level: 'confirm', question: 'question already answered', note: 'x' };
+  const orphan = { id: 'I-ORPHAN-F1-R12', code: 'I-ORPHAN', level: 'confirm', question: 'answer no longer matches the drawing', note: 'y', floor: 'F1', where_m: [1, 2] };
+  const s = S.summary(run('R2', 'questions', { status: 'none', stage: 'reading', cards: 0, summary: {}, for_engineer: [again, orphan] }), {});
+  const a = s.attention.find((x) => x.code === 'answered_again');
+  const o = s.attention.find((x) => x.code === 'orphan_answers');
+  assert.ok(a && o, JSON.stringify(s.attention));
+  assert.deepStrictEqual(a.list, [again]);
+  assert.deepStrictEqual(o.list, [orphan]);
+  assert.ok(o.text && o.text.includes('1'));
+});
