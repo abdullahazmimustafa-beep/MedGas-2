@@ -80,12 +80,17 @@ def test_a_small_room_labelled_as_a_shaft_is_still_a_shaft():
     assert reg.area_m2 <= 30 and reg.kind == "shaft"
 
 
-def test_a_large_room_whose_only_evidence_is_a_shaft_label_stays_a_shaft():
-    # rooms 6 x 6 m = 36 m2 named only as a shaft (a lift bank can be that large): nothing else says what it is, so it
-    # stays impassable rather than silently passable
-    sp = _space({"rooms_per_side": 4, "prohibited_label": "LIFT SHAFT"})
+def test_a_large_room_whose_only_evidence_is_a_shaft_label_is_not_a_shaft_and_is_listed():
+    # fix wave (Task 7t F4, ruling): a shaft label makes a region a shaft only when the region is no larger than
+    # shaft_max_area_m2. Rooms 6 x 6 m = 36 m2 named only as a shaft keep the kind they have without the label, and the
+    # overruled label is an item for the engineer with the region's place (a marker on MG-CHECK), never silent.
+    _, S, _ = understand_spec({"rooms_per_side": 4, "prohibited_label": "LIFT SHAFT"})
+    sp = next(iter(S["spaces"].values()))
     (reg,) = [r for r in sp.regions.values() if any("LIFT SHAFT" in t for _, t in r.labels)]
-    assert reg.area_m2 > 30 and reg.kind == "shaft"
+    assert reg.area_m2 > 30 and reg.kind != "shaft"
+    from medgas_architect.understand.rooms import shaft_label_items
+    items = [u for u in shaft_label_items(S["spaces"], S["f"]) if reg.id in u["id"]]
+    assert len(items) == 1 and "LIFT SHAFT" in items[0]["proposal"] and items[0]["where_m"]
 
 
 def test_no_engineer_item_when_no_shaft_label_is_overruled():

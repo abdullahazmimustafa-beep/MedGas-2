@@ -513,16 +513,17 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
         elif texts and not dept and (proh.search(joined) or _override_kind(texts) == "prohibited"):
             kind = "prohibited"
         else:
-            # engine 4.0: a shaft label decides the kind of a small region. A region larger than a shaft keeps another
-            # kind only when it has other evidence of one (a circulation text, the long-and-narrow corridor shape, or a
-            # department text): a riser or duct tag in a corridor must not close it. With no other evidence the region
-            # stays a shaft whatever its size (a lift bank can be large). An overruled label is reported to the engineer.
+            # engine 4.0 (fix wave, Task 7t F4): a shaft label decides the kind of a region only when the region is no
+            # larger than a shaft (config shaft_max_area_m2). A larger region keeps the kind it has without the label,
+            # whatever else it carries (a circulation or department text, the corridor shape, other names, or nothing):
+            # a riser or duct tag in a corridor, an open-plan floor or a plant area must not close it. The overruled
+            # label is always reported to the engineer (plan item P-SHAFTLABEL with the region's place).
             labelled_shaft = bool(texts and shaft.search(joined))
             ctexts = [t for t in texts if not shaft.search(t.text)] if labelled_shaft else texts
             cjoined = " | ".join(t.text.replace("\n", " ") for t in ctexts)
             circ_text = bool(ctexts and (circ.search(cjoined) or _override_kind(ctexts) == "circulation"))
             other_evidence = circ_text or elongated or bool(dept)
-            if labelled_shaft and (area <= shaft_max or not other_evidence):
+            if labelled_shaft and area <= shaft_max:
                 kind = "shaft"
                 if other_evidence:                  # task M: decided by the rule, but never silently (routing unchanged)
                     why = "circulation text" if circ_text else ("corridor shape" if elongated else "department text")
@@ -541,7 +542,8 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
                 kind = "unlabelled"
             if labelled_shaft and kind != "shaft":
                 tags = sorted({t.text.replace("\n", " ") for t in texts if shaft.search(t.text)})
-                why = "circulation text" if circ_text else ("corridor shape" if elongated else "department text")
+                why = ("circulation text" if circ_text else "corridor shape" if elongated else "department text" if dept
+                       else "other texts" if ctexts else "size")
                 notes.append(f"{SHAFT_OVERRULED} {', '.join(repr(x) for x in tags)} in a region of {area:.0f} m2 "
                              f"(shaft_max_area_m2 = {shaft_max:g}) that is {kind} by its {why}: kept as {kind}; "
                              "listed for the engineer (plan item P-SHAFTLABEL)")

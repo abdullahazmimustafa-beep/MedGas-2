@@ -107,3 +107,34 @@ def test_a_draw_lists_an_orphan_answer_and_marks_it(tmp_path):
     assert len(orph) == 1 and orph[0]["where_m"] == sig["centroid_m"]
     doc = ezdxf.readfile(r["files"]["dxf"])
     assert any(t.dxf.text == "I-ORPHAN" for t in doc.modelspace().query("TEXT[layer=='MG-CHECK']"))
+
+
+# ---- Task 7t F4: a shaft label makes a region a shaft only when the region is small (config cap) --------------------
+def test_a_large_room_whose_labels_are_a_shaft_tag_and_zone_marks_is_not_a_shaft():
+    """Task 7t F4, general form: a large room (12 x 10 m) carrying a riser tag plus the engineer's zone marks and a
+    room name is not closed as a shaft; its overruled tag is an item with the room's place (a marker on MG-CHECK)."""
+    from helpers import understand_spec
+    from medgas_architect.understand.rooms import shaft_label_items
+    for label in ("RISER", "RISER\\PSTAFF LOUNGE"):
+        _, S, _ = understand_spec({"rooms_per_side": 3, "room_w": 12.0, "room_d": 10.0, "prohibited_label": label.replace("\\P", " / ")})
+        sp = next(iter(S["spaces"].values()))
+        (reg,) = [r for r in sp.regions.values() if any("RISER" in t for _, t in r.labels)]
+        assert reg.area_m2 > 100 and reg.kind != "shaft", (label, reg.kind)
+        items = [u for u in shaft_label_items(S["spaces"], S["f"]) if reg.id in u["id"]]
+        assert len(items) == 1 and items[0]["where_m"] and items[0]["floor"] == reg.floor
+        assert "region labelled as a shaft but larger than a shaft" == items[0]["decision"]
+
+
+def test_a_small_room_with_only_a_shaft_label_stays_a_shaft():
+    from helpers import understand_spec
+    _, S, _ = understand_spec({"rooms_per_side": 4, "room_w": 4.0, "room_d": 5.0, "prohibited_label": "RISER"})
+    sp = next(iter(S["spaces"].values()))
+    (reg,) = [r for r in sp.regions.values() if any("RISER" in t for _, t in r.labels)]
+    assert reg.area_m2 <= 30 and reg.kind == "shaft"
+
+
+def test_the_cap_is_a_setting_justified_on_more_than_one_drawing():
+    cfg = json.loads((Path(__file__).resolve().parent.parent / "medgas_architect" / "config" / "conventions.json").read_text(encoding="utf-8"))
+    note = cfg["note_on_shaft_max_area_m2"]
+    assert cfg["shaft_max_area_m2"] == 30
+    assert "only when" in note and "whatever its size" not in note
