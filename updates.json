@@ -1,8 +1,8 @@
 {
   "format": "medgas-updates/1",
   "app": {
-    "latest": "2.0.0-alpha.1",
-    "notes": "MedGas 2, first alpha: the first application under its own name, identifiers, data folder and update feed. No behaviour change yet."
+    "latest": "2.0.0-alpha.2",
+    "notes": "MedGas 2, second alpha: reads unmarked drawings and asks focused picture questions (engine 4.0); complete connections only for marked drawings (an automatically planned drawing goes to the edit file); no reading question on a marked drawing; answers that no longer match the drawing are shown; what a run cannot settle (open positions, wall crossings to authorise, pipe not proved inside the building, a floor with nothing routed and its cause) is listed per floor and marked on the output drawing."
   },
   "bundles": [
     {
@@ -28,6 +28,14 @@
       "sha256": "60fdc22eece71a0d83d3167044d0fc95ab6a662e5d41d68fe3e0d56258ae07c4",
       "bytes": 265546,
       "notes": "3.3: gases of a unit and of a valve box are read from the labels inside the block definition (before: from the name only); a number in a terminal's name is its outlet count; labelled blocks with unknown names are units; sized line valves are never units; a group gas the valve box does not list is reported; no riser mark anywhere stops the run with the reason. Release ZIP sha256 b9c8fa3f41c8600953e2653b2213c35650f5a0c1d75ce57bbfc284fa42cc738f. 3.1 and 3.2 stay installed beside it."
+    },
+    {
+      "name": "medgas-architect",
+      "version": "4.0",
+      "file": "bundles/medgas-architect-v4.0.zip",
+      "sha256": "9448ce63ba12d9915dcf2f5713a03964fcfb65d096706703ac8ddd8ebe8d5dc4",
+      "bytes": 307927,
+      "notes": "4.0: a drawing with no marks is read and planned automatically (a drawing with marks is routed as before); the engine asks the engineer picture questions about what it could not settle (symbol roles, room kinds, rooms a pipe crosses) and takes the answers from an answers file; an agent can look at pictures of unnamed rooms; what a run cannot settle (outlets not accounted for, pipe outside the building, pressure over the limit or not calculated, a question asked again after its answer, a shaft label decided against other evidence) is listed for the engineer, in the workbook sheet \"Items to check\" and as markers on layer MG-CHECK of the output drawing; shaft and gas-layer words in more languages. Fix wave: a shaft label closes only a small region (larger ones are listed); zone marks are never room names; answers that no longer match the drawing are listed; open positions, wall crossings to authorise and pipe not proved inside the building are items per floor with a marker per place (wall crossings, open positions and unproved pipe on their own grey layers MG-CHECK-WALL, -OPEN, -ENVELOPE; MG-CHECK in red keeps what needs action); a floor with nothing routed names its cause. Earlier versions stay installed beside it."
     }
   ],
   "more_bundles": [
@@ -60,6 +68,16 @@
       "min_app": "0.3.0",
       "needs": "medgas-architect 3.1",
       "notes": "Stage 3: as 0.1; the edit file writes the current routes in cyan so that magenta means only what the engineer draws, and greys magenta in the architecture of the copy. Reading and calculation unchanged."
+    },
+    {
+      "name": "medgas-recalc",
+      "version": "0.3",
+      "file": "bundles/medgas-recalc-0.3.zip",
+      "sha256": "a1d6b9c3a36fd4ddcb05b7869e43f29c0108a1ff3d1cfd1454f8666d5da84af1",
+      "bytes": 44653,
+      "min_app": "0.3.0",
+      "needs": "medgas-architect 3.1 (marked drawings) or 4.0 (automatically planned runs)",
+      "notes": "Stage 3: as 0.2, and the edit file and the recalculation now also work for runs the engine planned automatically from an unmarked drawing; the mode and the sizing path are read from the run. Marked runs give the same results as 0.2. Earlier versions stay installed beside it."
     }
   ],
   "more_bundles_note": "Helper packages used by application 0.3.0 and later; application 0.2.0 reads only 'bundles' and ignores this list."

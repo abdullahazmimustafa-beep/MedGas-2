@@ -1,0 +1,72 @@
+{
+  "sources": {
+    "layers": "ملفات التدريب، D1 Medical Gas Drawing-2026-11-16.dwg، جدول LAYER، عمود aci. مكتبة D2 WALLOUTLET BOX.dwg، جدول LAYER، عمود aci_library. الطبقات والألوان ملاحظات هذين الملفين. في D1 يتطابق لون O2 وCO2 ولم تظهر كيانات نموذج على طبقة CO2؛ عيّن الغاز من الطبقة والرمز والتسمية، وراجع ملفات كل مشروع.",
+    "aliases": "أسماء إدخال تطبّعها الواجهة. MA7 اسم طبقة الهواء الجراحي في D1 و7 BAR اسم ورقة الفقد. بقية الأسماء بدائل تقبلها واجهة الحساب ولا تدل على وجود شبكة في الرسم.",
+    "pressure_tables": {
+      "400kPa": "HTM 02-01 Part A (2006), Appendix G, Table A2, printed p.167 (PDF p.183). تختار المكتبة الجدول لخدمات ٤ بار الواردة في قائمة الربط؛ ويظل ضغط المشروع ونطاق الخدمة مدخلين للتدقيق.",
+      "700kPa": "HTM 02-01 Part A (2006), Appendix G, Table A3, printed p.168 (PDF p.184), surgical air at 700 kPa.",
+      "vacuum": "HTM 02-01 Part A (2006), Appendix G, Table A5, printed p.170 (PDF p.186).",
+      "CO2": "تُهيّأ A2 حيث يؤكد ملف المشروع اتّباعها. من إفادة محمد عن استخدام جدول الأوكسجين للـCO2. يحتفظ pressure_tables في ملف المشروع بالاختيار.",
+      "AGSS": "لأداء نظام الطرد مرجعه الخاص، HTM 2006 §§10.15–10.16 ص93 (PDF 109). لا تعيّن المكتبة أيًّا من A2/A3/A5 افتراضيًا لهذه الخدمة."
+    }
+  },
+  "pressure_system_by_gas": {
+    "O2": "400kPa",
+    "N2O": "400kPa",
+    "MA4": "400kPa",
+    "SA7": "700kPa",
+    "VAC": "vacuum",
+    "CO2": null,
+    "AGSS": null,
+    "N2O_O2": "400kPa",
+    "HeO2": "400kPa"
+  },
+  "aliases": {
+    "MA7": "SA7",
+    "VACUUM": "VAC",
+    "AGS": "AGSS",
+    "OXYGEN": "O2",
+    "HEO2": "HeO2",
+    "HE/O2": "HeO2",
+    "N2O/O2": "N2O_O2",
+    "O2/N2O": "N2O_O2",
+    "ENTONOX": "N2O_O2"
+  },
+  "gas_layers": {
+    "O2": {
+      "layer": "O2",
+      "aci": 4,
+      "aci_library": 7
+    },
+    "VAC": {
+      "layer": "VAC",
+      "aci": 2,
+      "aci_library": 2
+    },
+    "MA4": {
+      "layer": "MA4",
+      "aci": 1,
+      "aci_library": 1
+    },
+    "N2O": {
+      "layer": "N2O",
+      "aci": 5,
+      "aci_library": 5
+    },
+    "SA7": {
+      "layer": "MA7",
+      "aci": 3,
+      "aci_library": 3
+    },
+    "AGSS": {
+      "layer": "AGSS",
+      "aci": 6,
+      "aci_library": null
+    },
+    "CO2": {
+      "layer": "CO2",
+      "aci": 4,
+      "aci_library": 41
+    }
+  }
+}

@@ -43,19 +43,24 @@
       title: (x.status === 'FAIL' ? tr('قاعدة لم تتحقّق: ') : tr('قاعدة للمراجعة: ')) + x.id, detail: x.statement + (x.measured ? ' — ' + x.measured : ''),
       text: [null, x.status === 'FAIL' ? tr('النتيجة تخالف قاعدة كتبتها أنت.') : tr('قاعدة لم يستطع المحرّك التحقق منها بالكامل.'), x.status === 'FAIL' ? tr('راجع القاعدة والقيمة المقاسة، وصحّح الرسم أو القاعدة.') : tr('تحقّق منها بنفسك.')] }));
     // decisions per group of the same kind are one written item each (the zone ids listed), not one per zone
-    const KIND_OF = [['P-AVSUGAS-', 'box_gas_gap'], ['P-PENDANTGAS-', 'pendant_gas_no_riser'], ['P-ZONEDEPT-', 'mixed_departments'], ['P-RISER-', 'no_riser'], ['P-ZONEFLOOR-', 'unit_on_other_floor'], ['P-SOURCE', 'source']];
+    const KIND_OF = [['P-AVSUGAS-', 'box_gas_gap'], ['P-PENDANTGAS-', 'pendant_gas_no_riser'], ['P-ZONEDEPT-', 'mixed_departments'], ['P-RISER-', 'no_riser'], ['P-ZONEFLOOR-', 'unit_on_other_floor'], ['P-SOURCE', 'source'],
+      // fix wave: the run's own per-floor items are one line each kind (their places are markers: MG-CHECK, or MG-CHECK-WALL/-OPEN/-ENVELOPE)
+      ['I-STOPPED-', 'nothing_routed'], ['I-POSITIONS-', 'open_positions'], ['I-WALLS-', 'walls_to_authorise'], ['I-ENVELOPE-VERIFY-', 'envelope_unproved'], ['I-ORPHAN-', 'orphan_answer']];
     const groups = new Map();
     (r.for_engineer || []).filter((x) => !/^E-/.test(String(x.id || ''))).forEach((x) => {       // E-* repeat the drawing's own issues
       const id = String(x.id || '');
       const k = KIND_OF.find(([pre]) => id.startsWith(pre));
-      const key = k ? k[1] : id;
-      const g = groups.get(key) || { code: k ? k[1] : null, ids: [], first: x };
+      const key = k ? k[1] + (x.level === 'fix' ? ':fix' : '') : id;      // a fix-level item never shares a confirm line
+      const FIX_CODE = { walls_to_authorise: 'walls_against_policy', envelope_unproved: 'envelope_outside' };   // re-review m1
+      const code = k ? (x.level === 'fix' && FIX_CODE[k[1]]) || k[1] : null;
+      const g = groups.get(key) || { code, ids: [], first: x };
       g.ids.push(k ? id.slice(k[0].length) || id : id);
       groups.set(key, g);
     });
     groups.forEach((g) => {
       const head = g.code && S().CHECK[g.code] ? S().CHECK[g.code] : (g.first.question || g.first.id);
-      add({ kind: 'decision', textOnly: true, chip: CHIP.decide, group: 'decide', title: g.ids.length > 1 ? tr('{0} ({1} مجموعة)', [head, g.ids.length]) : head,
+      const fix = g.first.level === 'fix';                       // task M: invariant items of level "fix" are fixes
+      add({ kind: 'decision', textOnly: true, chip: fix ? CHIP.fix : CHIP.decide, group: fix ? 'fix' : 'decide', title: g.ids.length > 1 ? tr('{0} ({1} مجموعة)', [head, g.ids.length]) : head,
         detail: (g.ids.length > 1 ? tr('المجموعات: ') : '') + g.ids.join('، ') + (g.ids.length === 1 && g.first.note ? ' — ' + g.first.note : ''),
         text: [null, tr('المحرّك افترض قيمة لا يحسمها إلا المهندس.'), tr('راجع البند، وصحّح الرسم إن لم يكن الافتراض صحيحًا.')] });
     });

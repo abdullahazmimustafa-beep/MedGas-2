@@ -1,0 +1,3 @@
+# Only for experiments/v2 (not needed to run the application; no experimental model is shipped)
+scikit-image==0.26.0
+scikit-learn==1.9.1

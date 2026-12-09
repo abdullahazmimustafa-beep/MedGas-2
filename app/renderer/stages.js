@@ -8,13 +8,16 @@
   const tr = (s, a) => (root.tr ? root.tr(s, a) : (a ? String(s).replace(/\{(\d+)\}/g, (m, i) => (a[i] === undefined || a[i] === null ? '' : String(a[i]))) : String(s)));
   const STATIONS = [
     { key: 'check', name: tr('فحص الرسمة') },
+    { key: 'questions', name: tr('الأسئلة'), optional: true },     // both rounds: reading (before the draw) and crossing (after it)
     { key: 'draw', name: tr('الرسم والحساب') },
     { key: 'repair', name: tr('إكمال الوصل'), optional: true },
     { key: 'edit3', name: tr('التعديل وإعادة الحساب') },
   ];
-  const KINDS = ['check', 'draw', 'repair', 'edit', 'recalc'];
-  const RUN_NAME = { check: tr('فحص الرسمة'), draw: tr('الرسم والحساب'), repair: tr('إكمال الوصل'), edit: tr('ملف التعديل'), recalc: tr('إعادة الحساب'), unknown: tr('تشغيل') };
+  const KINDS = ['check', 'questions', 'draw', 'repair', 'edit', 'recalc'];
+  const RUN_NAME = { check: tr('فحص الرسمة'), questions: tr('الأسئلة'), draw: tr('الرسم والحساب'), repair: tr('إكمال الوصل'), edit: tr('ملف التعديل'), recalc: tr('إعادة الحساب'), unknown: tr('تشغيل') };
   const UNKNOWN = tr('؟');
+  // Arabic counted nouns (i18n.js trn) when the page has it; else the plain form for 11+ with the number filled in.
+  const trn0 = (n, forms) => (root.trn ? root.trn(n, forms) : tr(forms[3], [n]));
   const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
   const show = (v) => (num(v) === null ? UNKNOWN : String(num(v)));
   const gas = (g) => (g === 'SA7' ? 'MA7' : g);
@@ -28,6 +31,8 @@
     const r = run && run.result;
     return !r || ['stopped', 'error', 'problems'].includes(r.status) || !!(r.check && r.check.stopped);
   }
+  // complete connections (medgas-repair 0.2) repairs runs of a marked drawing only; 3.x runs name no mode (final review C1)
+  const repairable = (r) => !(r && r.mode) || r.mode === 'equipment';
   function missing(run) {
     const o = (run && run.result && run.result.outlets) || {};
     return num(o.marked) !== null && num(o.routed) !== null ? num(o.marked) - num(o.routed) : null;
@@ -51,22 +56,25 @@
     // the newest finished run decides: if it failed, its stage is where the engineer is
     const latest = (runs || []).find((r) => r.result || (r.meta && r.meta.finished));
     if (latest && failed(latest) && st[stationOf(kindOf(latest))]) return stationOf(kindOf(latest));
+    if (latest && kindOf(latest) === 'questions' && latest.result.status === 'questions' && num(latest.result.cards) > 0) return 'questions';
     if (st.edit3.run) return 'edit3';
     if (st.repair.state === 'done') return 'edit3';
-    if (st.draw.state === 'done') return hasKey && (missing(st.draw.run) || 0) > 0 ? 'repair' : 'edit3';
+    if (st.draw.state === 'done') return hasKey && (missing(st.draw.run) || 0) > 0 && repairable(st.draw.run.result || {}) ? 'repair' : 'edit3';
     if (st.check.state === 'done') return 'draw';
     return 'check';
   }
 
   // Who does the work of a step or a button. Shares are rough, by the decisions each makes: in a draw the agent only
   // names symbols and rooms Python could not read; in complete connections Python finds and proves every candidate and
-  // the agent chooses among proven ones. Everything else is Python; the manual edit is the engineer's.
+  // the agent chooses among proven ones; in the questions it names the kind of unnamed rooms from their pictures (only
+  // when a key is saved). Everything else is Python; the manual edit is the engineer's.
   // written the same in both languages (technical names, left to right)
-  const WHO = { python: 'Python only', drawAgent: 'Python ≈95% + AI agent ≈5%', repair: 'Python ≈80% + AI agent ≈20%', engineer: 'Engineer + Python', chain: 'Python · AI agent in step 3 only' };
+  const WHO = { python: 'Python only', drawAgent: 'Python ≈95% + AI agent ≈5%', repair: 'Python ≈80% + AI agent ≈20%', engineer: 'Engineer + Python', chain: 'Python · AI agent only in questions, draw and complete connections', questionsAgent: 'Python + AI agent (room pictures)' };
   // Steps that call the agent need the internet and use some of the API balance.
-  function usesApi(kind, opts) { return kind === 'repair' || ((kind === 'draw' || kind === 'chain') && !!(opts && opts.agent)); }
+  function usesApi(kind, opts) { return kind === 'repair' || ((kind === 'draw' || kind === 'questions' || kind === 'chain') && !!(opts && opts.agent)); }
   function who(kind, opts) {
     if (kind === 'draw') return opts && opts.agent ? WHO.drawAgent : WHO.python;
+    if (kind === 'questions') return opts && opts.agent ? WHO.questionsAgent : WHO.python;
     if (kind === 'repair') return WHO.repair;
     if (kind === 'edit3') return WHO.engineer;
     if (kind === 'chain') return opts && opts.agent ? WHO.chain : WHO.python;
@@ -127,6 +135,10 @@
       if (r.check && r.check.stopped) return { text: tr('لا تُرسم كما هي'), level: 'bad' };
       return fix ? { text: tr('{0} للتصحيح', [fix]), level: 'bad' } : { text: items.length ? tr('جاهزة · {0} للتأكيد', [items.length]) : tr('جاهزة'), level: 'ok' };
     }
+    if (k === 'questions') {
+      const n = num(r.cards);
+      return n ? { text: trn0(n, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا']), level: 'warn' } : { text: tr('لا أسئلة'), level: 'ok' };
+    }
     if (k === 'edit') { const t = num(r.edit && r.edit.todo); return { text: t ? tr('{0} مخرج بلا أنبوب', [t]) : tr('ملف التعديل جاهز'), level: t ? 'warn' : 'ok' }; }
     if (k === 'recalc') {
       const q = r.recalc || {};
@@ -149,6 +161,7 @@
     unknown_block: tr('بلوك على طبقة غاز باسم غير معروف وخارج كل مضلّع: أُهمل.'),
     outside_floor: tr('وحدة خارج حدود كل الطوابق: لن تُرسم.'),
     not_on_gas_layer: tr('بلوكات باسم يشبه المخارج أو الصناديق على طبقة ليست طبقة غاز: لم تُقرأ. إن كانت مخارج فانقلها إلى طبقة غاز.'),
+    terminal_off_gas_layer: tr('مخارج داخل مضلّع MG-ZONE على طبقة ليست طبقة غاز: لن يصلها غاز. انقلها إلى طبقة غاز.'),
     no_riser: tr('طابق بلا دوائر صاعد: لن يُرسم فيه شيء.'),
     unit_on_other_floor: tr('وحدة في طابق غير طابق صندوقها: لن تُرسم.'),
     pendant_gas_no_riser: tr('غاز يحتاجه pendant وليس له دائرة صاعد في الطابق: لن يُرسم ذلك الغاز.'),
@@ -161,6 +174,13 @@
     assumed_gases: tr('غازات هذه البلوكات غير مكتوبة لا في أسمائها ولا داخلها: التطبيق افترضها. تأكد منها.'),
     gas_name_vs_labels: tr('اسم البلوك يذكر غازات غير المكتوبة داخله: اعتُمد الاسم. تأكد أيهما الصحيح.'),
     box_gas_gap: tr('مجموعة تحتاج غازًا لا يذكره صندوق صماماتها: يُرسم الأنبوب مارًّا بجانب الصندوق. تأكد من طريقة عزله.'),
+    nothing_routed: tr('طابق لم يُوصل فيه أي مخرج: السبب مذكور في البند.'),
+    open_positions: tr('مواضع بقيت مفتوحة بانتظار قرارك: لم تدخل الرسم ولا الحساب. علامة OPEN على طبقة MG-CHECK-OPEN (رمادية).'),
+    walls_to_authorise: tr('اختراقات جدران تحتاج موافقتك: علامة WALL على طبقة MG-CHECK-WALL (رمادية) عند كل اختراق.'),
+    envelope_unproved: tr('أنابيب لا يمكن إثبات أنها داخل المبنى: علامة ENVELOPE على طبقة MG-CHECK-ENVELOPE (رمادية).'),
+    walls_against_policy: tr('اختراقات جدران تخالف سياسة الاختراق: علامة WALL حمراء على طبقة MG-CHECK. غيّر مسار الأنبوب.'),
+    envelope_outside: tr('أنبوب خارج المبنى: علامة ENVELOPE حمراء على طبقة MG-CHECK. أعد رسمه داخل المبنى ثم أعد الحساب.'),
+    orphan_answer: tr('إجابة لم تعد تطابق الرسمة فلم تُطبَّق: أجب عن الغرفة مرة أخرى.'),
     other: tr('ملاحظة من المحرّك (نصّه كما هو)'),
   };
   const CODE = {
@@ -186,6 +206,8 @@
     rules_failed: (a) => tr('{0} من قواعد المهندس لم تتحقّق', [a.count]),
     rules_review: (a) => tr('{0} من القواعد تحتاج مراجعتك', [a.count]),
     for_engineer: (a) => tr('{0} بند لا يحسمه إلا المهندس', [a.count]),
+    answered_again: (a) => tr('{0} سؤال أُجيب عنه ويُسأل مجددًا', [a.count]),
+    orphan_answers: (a) => tr('{0} إجابة لم تعد تطابق الرسمة فلم تُطبَّق', [a.count]),
     repair_left: (a) => tr('{0} مخرج تُرك لك لتصله بيدك', [a.count]),
     recalc_notices: (a) => tr('{0} ملاحظة من قراءة خطوطك', [a.count]),
   };
@@ -211,7 +233,7 @@
     if (r.status === 'stopped' || r.status === 'error') {
       s.stopped = { reason: r.status, message: r.message || '' };
       s.next = { text: r.status === 'error' ? tr('أرسل تقرير المشكلة للمطوّر، ثم أعد التشغيل.') : tr('صحّح الرسمة كما في السبب، ثم أعد التشغيل.'),
-        primary: { label: k === 'check' ? tr('أعد الفحص') : tr('أعد التشغيل'), action: k === 'unknown' ? 'draw' : k } };
+        primary: { label: k === 'check' || k === 'questions' ? tr('أعد الفحص') : tr('أعد التشغيل'), action: k === 'unknown' ? 'draw' : k === 'questions' ? 'check' : k } };
       return s;
     }
     if (k === 'check') {
@@ -232,6 +254,26 @@
       s.next = ready
         ? { text: tr('الرسمة جاهزة. الخطوة التالية: الرسم والحساب.'), primary: { label: tr('ارسم'), action: 'draw' }, secondary: { label: tr('أعد الفحص'), action: 'check' } }
         : { text: tr('صحّح ما في القائمة الحمراء في ملفك الأصلي واحفظه، ثم أعد الفحص.'), hint: tr('التطبيق يقرأ ملفك من جديد إن تغيّر.'), primary: { label: tr('أعد الفحص'), action: 'check' }, secondary: { label: anyway, action: 'draw' } };
+      return s;
+    }
+    if (k === 'questions') {
+      const sm = r.summary || {};
+      const n = num(r.cards);
+      const crossing = (r.stage || (run.meta && run.meta.stage)) === 'crossing';
+      s.title = crossing ? tr('أسئلة المرور بعد الرسم الأول') : tr('أسئلة قراءة الرسمة');
+      s.figures = [
+        { value: show(n), of: null, label: tr('سؤال'), level: n ? 'warn' : 'ok' },
+        { value: show(sm.without_suggestion), of: null, label: tr('بلا اقتراح من الوكيل'), level: '' },
+      ];
+      // task M (I-ANSWERS): a card asked again although it was answered: the answer did not take effect
+      const again = (r.for_engineer || []).filter((x) => x.code !== 'I-ORPHAN');
+      if (again.length) s.attention.push({ level: 'warn', code: 'answered_again', count: again.length, list: again });
+      // final review I2: saved answers that no longer match the drawing (not applied; the room is asked again)
+      const orphans = (r.for_engineer || []).filter((x) => x.code === 'I-ORPHAN');
+      if (orphans.length) s.attention.push({ level: 'warn', code: 'orphan_answers', count: orphans.length, list: orphans });
+      s.next = n
+        ? { text: tr('أجب عن الأسئلة، ثم اضغط «تابع» في صفحة الأسئلة.'), hint: tr('ما لا تجيب عنه يبقى على افتراضه.'), primary: { label: tr('افتح الأسئلة'), action: 'questions' } }
+        : { text: tr('لا شيء يُسأل عنه: كل ما في الرسمة حُسم منها.') };
       return s;
     }
     if (k === 'edit') {
@@ -275,6 +317,9 @@
       s.figures.splice(1, 0, { value: show(r.repair.connected), of: null, label: tr('وصلة أُضيفت وثبتت'), level: 'ok' });
       s.figures.length = 4;
     }
+    // task M: the run's own count of what is left to check (outlets not routed + items for the engineer)
+    const nItems = (o.not_routed || []).length + (r.for_engineer || []).length;
+    s.done = { count: nItems, text: nItems ? tr('انتهى التشغيل، وبقي {0} بند للمراجعة.', [nItems]) : tr('انتهى التشغيل، ولا بند للمراجعة.') };
     const att = [];
     if (m) att.push({ level: 'bad', code: 'not_routed', count: m, list: o.not_routed || [] });
     if (over.length) att.push({ level: 'bad', code: 'pressure', count: over.length, gases: over });
@@ -290,7 +335,7 @@
       r.repair && r.repair.report ? { kind: 'report', path: r.repair.report } : null, q && q.report ? { kind: 'report', path: q.report } : null].filter(Boolean);
     if (r.status === 'nothing') {
       s.next = { text: tr('لم تثبت أي وصلة جديدة، فبقي التشغيل السابق كما هو. أكمل بيدك.'), primary: { label: tr('عدّل بيدك'), action: 'edit' } };
-    } else if (k === 'draw' && hasKey && (m || 0) > 0) {
+    } else if (k === 'draw' && hasKey && (m || 0) > 0 && repairable(r)) {   // final review C1: marked runs only
       s.next = { text: tr('الخطوة التالية: أكمل وصل {0} مخرج بالـ agent، أو عدّل بيدك مباشرة.', [m]), hint: tr('إكمال الوصل يحاول وصلها آليًا ويترك لك ما لم يستطعه.'),
         primary: { label: tr('أكمل الوصل'), action: 'repair' }, secondary: { label: tr('عدّل بيدك'), action: 'edit' } };
     } else if (k === 'recalc') {

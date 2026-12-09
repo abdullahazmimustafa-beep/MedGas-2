@@ -1,0 +1,258 @@
+# Changelog
+
+## 4.0 (in development)
+- Source moved into the MedGas 2 repository (`engine/`); the engine is developed and tested here from now on.
+- Reproducible bundle builder: `tools/build_bundle.py <src> <out_zip>` writes the runtime bundle with sorted entries,
+  a fixed timestamp and fixed permissions, so the same tree always gives a byte-identical zip (prints its sha256).
+- Answers file `medgas-answers/1.0` (`answers.py`, `config/answers-1.0.schema.json`): symbol roles, label departments, and
+  region-level answers (`regions`, `crossing`) tied to a region by a signature (floor name, centroid in metres, label). A
+  signature that no longer matches is an orphan: reported in `understanding.json` `answers.orphans`, never applied.
+  `run_job(..., answers_file=...)` loads it; engineer answers come after any agent override and win.
+  An optional `notes` list (`{card, kind, text, not_sure}`) keeps the engineer's free text and "not sure" per question
+  card; the engine reads past it.
+- **Picture task** (`understand/region_pictures.py`, task `region_kind`, thresholds in `config/questions.json`): for unnamed
+  regions (kind `unlabelled`, at least 4 m2) that hold an ambiguous or unresolved position, the agent gets the plan's own line
+  work with the region ids written on it (`vision/regions/<floor>-<nn>.png`, at most 40 regions and aspect at most 3:1 per
+  picture) and names the kind of each. Answers with confidence 0.8 or more and a kind other than `unknown` become region
+  overrides `by: "agent"`; the engineer's answers are applied again afterwards and win. Demands are recomputed once. Every
+  answer, weak ones too, is kept in `understanding.json` `pictures`. The contract takes a number 0..1 as confidence for this
+  task only. With no provider and no cached reply nothing changes and the request is recorded in `agent-requests/`.
+- **Question builder** (`questions.py`, `config/question_catalogue.json`): `build_cards("reading" | "crossing", state, model,
+  network)` turns the reading into picture cards under the focused rule (spec 6.1): a `symbol_role` card for each family not
+  confirmed or rejected that makes an unsettled position, a `room_kind_label` card for each distinct room label holding
+  unsettled positions, one `room_kind_unnamed` card per floor for unnamed rooms the picture task did not settle, and, after the
+  first drafted route, one `crossing` card per floor for the unnamed rooms a pipe crosses (`pass` / `no pass`). Every card
+  carries its default ("assumed, not asked"), the agent's not-confident reply as a pre-selected suggestion (none without one),
+  and, for rooms, the signature an answers file needs. Card ids are a hash of kind, floor and subjects, so they are stable.
+  `write_questions` writes `questions.json` (`medgas-questions/1.0`) and `questions/<id>.png` (enlarged area, floor thumbnail
+  top left). Sizes live in `config/questions.json`.
+  Suggestions are keyed by subject key and use only values the card offers (`circulation` reads as `corridor`); "all as
+  suggested" appears only when a subject has a suggestion; label cards group by the engine's own room-text key; positions
+  without a region still get a whole-floor picture; `questions.json` carries a `summary`.
+- **Mode** (`api.run_job(..., mode="auto")`): a drawing is marked when the equipment reader finds a terminal unit on a gas layer.
+  `auto` routes the marks of a marked drawing (equipment mode, unchanged) and plans an unmarked one automatically; `equipment`
+  and `auto-planned` force one. The mode is written to `job-result.json` (`"equipment"` | `"auto-planned"`). With
+  `stop_after="plan"` an unmarked drawing returns after the reading. `understand.ask_pictures` asks the picture task for chosen
+  regions outside `understand` (the crossing stage), with the same answer cache.
+- **Three general faults** (first seen on a large test drawing; fixed by general rules, tested on synthetic floors in
+  `tests/test_v40_atrium_faults.py`):
+  - *Shaft size* (`understand/rooms.py`, setting `shaft_max_area_m2` = 30 in `config/conventions.json` with its reason):
+    a label matching `shaft_vocabulary` makes a region a shaft when the region is at most 30 m2, or when nothing else
+    says what the region is. A larger region with other evidence of its kind (a circulation text, the long-and-narrow
+    corridor shape, or a department text) keeps that kind (a RISER tag in a corridor no longer closes the corridor); the
+    overruled label is written in the region's notes and listed for the engineer as plan item
+    `P-SHAFTLABEL-<floor>-<region>` (label, area, kept kind), in both planning modes. A large region labelled only as
+    a shaft (a lift bank) stays a shaft. The drawn-cross shaft rule is unchanged.
+  - *Zero routed is not done* (`api.run_job`): a run that routes 0 of its planned outlets (at least one) ends with status
+    `stopped`, the most frequent reasons in the message; outlets, files and the detail are still in the result.
+  - *Upsizing past a maxed section* (`calc/calculate.py` `_size`): the section to enlarge is chosen among the sections
+    that can still grow (same order and tie-breaks as before); the gas stops with "largest table diameter still
+    insufficient" only when none can. Results are unchanged wherever no section reached the largest table diameter.
+  - *Terminals off the gas layers inside a group* (`equipment/read.py`): a terminal-unit block (same name/definition
+    rules) on a non-gas layer inside an MG-ZONE group is reported as issue `terminal_off_gas_layer` with its place and
+    group (it gets no gas); the app's check shows it as a "fix" item. Such blocks outside every group stay counted in
+    `ignored` only.
+- **Reading faults of blind test 1** (general rules, tested on synthetic floors turned through a sweep of angles in
+  `tests/test_v40_b1_reading.py`; marked drawings give the same network and calculation as before, pinned there):
+  - *Rotation* (`understand/rooms.py`): the corridor shape test measures a region's length as the long side of its
+    minimum-area rectangle (`oriented_extents`), not of its axis-aligned box, which on a turned drawing is longer than
+    the room (7.5 x 6 m bed rooms at 15-60 degrees were read as corridors and their questions lost). `line_of_sight`
+    no longer slips through the corner pair of a wall rasterised as a staircase.
+  - *Shape is not enough to drop a bed* (`understand/demand.py`): a position of a confirmed patient role (vocabulary,
+    engineer or agent) in a space read as circulation from its shape alone (no circulation text) is `ambiguous`
+    ("holds a patient position") instead of `excluded`; the space keeps the kind `circulation` (routing unchanged)
+    and gets a note (`note_bedded_shape_circulation`); the picture task and the unnamed-room card include it. A region
+    the engineer or the agent answered is never reopened (its shape notes are dropped by the answer). Positions of an
+    unconfirmed role keep their earlier outcome.
+  - *Unnamed rooms asked as unnamed* (`questions.py`): a position whose own region carries no name and whose label
+    came by line of sight from another region is asked in its region's unnamed card, not under that other label.
+  - *Lost outlet* (`plan/grid.py`, `api.py`): in the automatic planner a routing cell is passable only when every gas
+    of the parallel bundle drawn at it stays out of regions read as outside or exterior (`Prefs.envelope_clearance`;
+    an upright floor routes as before; off in equipment mode, whose
+    export fits the offsets); on a turned drawing an outer gas was drawn outside an oblique outer wall and the check
+    found the outlet invalid. `job-result.json` `outlets.not_routed` now lists every planned outlet the check does not
+    find connected (router failure, the floor's failure such as no riser, or the check's finding), never an empty list
+    when fewer outlets are routed than planned.
+  - *Unknown room names* (`understand/rooms.py`, `understand/demand.py`): a named room whose names no vocabulary reads
+    and that neither the engineer nor the agent decided keeps its kind for routing but carries the note
+    "room name not recognised"; its positions of a confirmed patient role are `ambiguous` with that reason instead of
+    `excluded`, so a `room_kind_label` card is built (unconfirmed roles keep their earlier outcome). A label answer settles them. Recognised non-clinical names and
+    rooms named only by codes or numbers are unchanged.
+- **Never silently wrong** (task M, `validate/invariants.py`; owner decision 2026-12-09: what the run cannot settle reaches
+  the engineer as a visible item instead of being fixed case by case). At the end of every draw run (and of a resumed
+  run) the engine checks its own outputs: `I-OUTLETS` (routed + listed not routed = planned; every outlet not routed has
+  id, floor, position and reason), `I-ENVELOPE` (no pipe segment outside the building by the validator's own test; one
+  item per connected run of one gas), `I-PRESSURE` (each gas within its limit, or the worst terminal, drop and limit are
+  named together with the sections of that path still below the largest diameter the gas uses; a section without a table
+  value is a "not calculated" item). On the questions stage `I-ANSWERS` reports a card about a subject the answers file
+  already answers. Each breach is a `for_engineer` item `{id, question, note, code, level, gas, floor, where_m, message}`,
+  a row of the workbook sheet "Items to check", and, when it has a place, a circle (0.5 m) with its code on layer
+  `MG-CHECK` of the output DXF (outlets not routed too). `check-items.json` holds the items, `not_routed` (with
+  `where_m`) and the state of every position (`settled | assumed | unknown | failed`); `job-result.json` adds
+  `outlets.states` and `outlets.not_routed[].where_m`, and the message starts "Done with N items to check" (N = outlets
+  not routed + for_engineer items). Nothing is re-routed or re-sized: network.json and calculation.json are unchanged.
+- **Vocabulary** (configuration only, `config/conventions.json`): shaft words `SCHACHT\b` (German compounds such as
+  INSTALLATIONSSCHACHT read; SCHACHTEL does not), `\bGAINES?\b`, `\bŞAFT\b`, `\bCAVEDIO`, `\bDUCTO\b`, ШАХТА, مجرى, شافت
+  (Arabic and Cyrillic unbounded so an article prefix reads); gas-layer words `gas_layer_words` (SAUERSTOFF, OXYGÈNE,
+  SURGICAL AIR, MEDICAL AIR alone; VAKUUM, VIDE, DRUCKLUFT, AIR only in a medical-gas name, `medical_context`: MEDICAL GAS,
+  MED GAS, GAZ MEDICAUX, MEDIKAL GAZ, MEDIZINISCHE GASE, MGPS, MG- prefix; a plain GAS or GAZ is fuel gas and not enough,
+  so NATURAL GAS AIR or GAZ VIDE are not gas layers; AIR and DRUCKLUFT yield to a specific gas id). Every vocabulary of
+  the file is matched ignoring case and diacritics.
+- **Items with a place are marked** (review I3): P-SHAFTLABEL plan items carry `floor` and `where_m` (region centroid) in
+  plan.json and `for_engineer`, and get an MG-CHECK marker and a row in "Items to check". A resumed run replaces the
+  MG-CHECK markers instead of adding a second set.
+- **Shaft label kept against other evidence** is listed (`P-SHAFTLABEL`): a small room the rule keeps as a shaft although it
+  also carries a circulation or department text is no longer decided silently (its kind and the routing are unchanged).
+- **Final fix wave** (plan 2 final review and Task 7t; general rules, tested in `tests/test_v40_fixwave.py`; marked drawings
+  give the same network and calculation as before, pinned on the CI sample):
+  - *Shaft label only for a small region* (Task 7t F4, `understand/rooms.py`): a shaft label makes a region a shaft only
+    when the region is at most `shaft_max_area_m2` (30 m2, reason and measurements in `config/conventions.json`). A larger
+    region keeps the kind it has without the label, whatever else it carries, and is listed (`P-SHAFTLABEL`, marker on
+    MG-CHECK). Replaces "a large region labelled only as a shaft stays a shaft": on one test hospital a 3,900-4,800 m2
+    open-plan region per floor carrying a RISER tag closed every route (0 of 900 routed).
+  - *Zone marks are never room names* (final review I1): a text on a zone layer (`zone_layer_patterns`) is not a room-name
+    candidate (`rooms.is_zone_mark`). The questions job builds no reading card for a marked drawing (the app's runner).
+  - *Answers that no longer match the drawing* (final review I2): an orphan keeps its place, label and answer; it is an item
+    `I-ORPHAN` (questions result, draw result, workbook, marker). Region signatures sort their labels and the match ignores
+    the order of the words (M4), so a re-saved DXF does not orphan an answer.
+  - *What was silent is an item* (Task 7t F1-F3, `validate/invariants.py`), one item per floor, one marker per place:
+    `I-POSITIONS` positions left open (marker `OPEN <id>`); `I-WALLS` wall crossings the independent verifier finds needing
+    the engineer's authorisation (G7 UNVERIFIED, confirm) or against the policy (G7 FAIL, fix) (marker `WALL`); `I-ENVELOPE`
+    also takes the verifier's G1 (pipe not provable inside the building; marker `ENVELOPE` per run of segments). The
+    verifier keeps its G7 and G1 lists whole (other checks stay capped at 400). The places are listed in `check-items.json`
+    `markers` and on the workbook sheet "Items to check" ("Marked places"); the run message counts the items.
+  - *Marker layers* (re-review N1): confirm-level places go on their kind's layer in grey (ACI 8): `MG-CHECK-WALL`,
+    `MG-CHECK-OPEN`, `MG-CHECK-ENVELOPE`; `MG-CHECK` (red) keeps what needs action, fix-level markers included. A resumed
+    run removes exactly these four layers' entities (never `MG-CHECK-FAIL`). The workbook's "Marked places" names the
+    layer of each place; markers carry `level` in `check-items.json`.
+  - *A floor with nothing routed names its cause* (`I-STOPPED`): the router's failure for the floor, or the region the riser
+    or source stands in when no pipe may pass it, or the most frequent reasons; a stopped run's message quotes it.
+
+## 3.3 (2026-12-07)
+One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own
+block library and quantities workbook, the name misreads 8 of his blocks (a bed-head unit named "6 gases" has six
+outlets of three services; the engine drew five services). v3.1 and v3.2 are kept unchanged beside this version.
+Rules are general: none names a block, a drawing or a result.
+- **Gases from inside the block:** `equipment/definition.py` reads the BLOCKS section in one pass and takes, for every
+  block, the gas labels written inside it (whole texts only: `O2`, `Vac`, `Air`, `Air7`...; spellings are settings,
+  `conventions.json` `gas_names_in_text`), the outlet symbols named by a gas and the outlet symbols on a gas layer,
+  through nested blocks. Order for a terminal unit: an engineer rule, then gases written in the name, then the labels
+  inside the block (`block labels`), then the old readings from type and count (still shown as assumed).
+- **A number in a terminal's name is its outlet count.** Outlets per gas are recorded only when the labels add up to
+  that number; otherwise they stay unknown. Flows were and are counted per unit position, not per outlet.
+- **A block with an unknown name and gas labels is a terminal unit** on its own evidence (before: only inside an
+  AVSU group, with the bed-head default). A role the name gives (AVSU, plant, line valve) is never overridden.
+- **Valve boxes:** the valves a box lists inside its block are its gases (before: a set assumed from the count, which
+  put AGSS into 5- and 6-gas boxes). When a group needs a gas its box does not list, the plan says so
+  (`P-AVSUGAS-<group>`); the pipe is still drawn past the box and the engineer confirms how that gas is isolated.
+- **Name against labels:** when the name gives a full gas set that differs from the labels, the name is used and the
+  difference is reported (`gas_name_vs_labels`), never settled silently.
+- **Count spelling:** `5 GASESS`, `5 GASES2` are read as a count.
+- **Line valves:** a block named with a size (`LV 28 mm`, `BALL VALVE 22`) is a line valve, never a terminal unit
+  (v3.2 counted it as a unit with the bed-head default when it stood inside a group).
+- **No riser anywhere:** when groups exist but no floor that holds them has a riser mark, the run stops with that
+  reason instead of finishing with 0 outlets routed.
+- **Test tool:** `equipment/strip.py` no longer fails on entities whose vertex list holds plain points (MLINE, MESH).
+- Unchanged where a block has no labels and no gases in its name (a pendant drawn as plain geometry): the engineer
+  marks its role in the name, as before.
+- Not in this version: several risers on one floor; dead stubs; the feed of a valve box none of whose units
+  connected; a layer/colour disagreement on a drawn line.
+
+## 3.2 (2026-12-07)
+Corrections found by an independent review of a first real test in the desktop application (a 300-bed, two-floor
+drawing no rule had seen). v3.1 is kept unchanged beside this version. Rules are general: none names a drawing, a
+coordinate or a result of that test.
+- **Riser:** every gas ends on the riser circle the engineer drew for it. v3.1 kept only the centre of the row of
+  circles, moved it to the nearest passable routing cell and ended all pipes there (2 to 5 m from the circles on the
+  test drawing). The circles are now carried through plan and network (`risers[floor].by_gas`); the exporter draws
+  the last piece of each gas from the routing cell to its circle (xdata level `riser-tail`), and the calculation
+  counts that length in the riser section. A gas with no drawn circle gets no tail. Two circles of one gas in the
+  row are reported (`repeated_riser_gas`).
+- **Last piece at a unit:** the per-gas drawing offset is no longer applied past the unit on the wall it hangs on
+  (`terminal_gas_points`), and at any network point the offset is reduced (1, 1/2, 1/4, 0) until the way to the
+  offset position is clear of walls, structure and outside regions (`fitted_offset`). Valve points, ports and riser
+  tails use the same fitted offset. v3.1 drew the outer gas inside or beyond the wall.
+  A reduction that would lay a gas's line on another line of the same gas that the network does not join it to
+  (a branch beside its valve touching the main) is taken back to the full offset (`resolve_offsets`).
+- **Department of a unit:** a pendant or column says "theatre" on its own only when it carries a theatre-only gas
+  (N2O, AGSS, surgical air, CO2). With bed gases only, in a room that names another department, the room stands
+  (a ceiling column in an ICU). A unit whose gases are not known keeps the v3.1 reading; a unit with a theatre gas
+  in a room named otherwise stays theatre with the conflict shown, as before.
+- **Zone layer spellings are settings:** `config/conventions.json` `zone_layer_patterns` (rings: MG-ZONE, MG-ZONES;
+  labels also on MG-ZONE-ID / -NAME / -LABEL / -TEXT / -TAG). v3.1 read the one name MG-ZONE.
+- **Workbook:** a section that ends at a unit whose drop is not applied says `NOT INCLUDED` in the "Unit drop"
+  column, and the Audit sheet says the pressure margin is larger than the real one until the levels are set.
+- Not changed, waiting for the engineer: whether an anaesthesia preparation room counts as a theatre; the pipe and
+  outlet levels for the drop; real storey heights instead of 5 m per crossing.
+- Not in this version (known from v3.1, still open): dead stubs that feed nothing; the feed of a valve box none of
+  whose units connected.
+
+## 3.1 (2026-12-05)
+The engineer's rules of 2026-12-05 entered the strict rule book (ENG-010..110) in code and in the agent prompt.
+New rule types: `route.forbidden_fixtures`, `sizing.start_diameter`, `sizing.min_diameter`,
+`terminal.theatre_pendants`, `check.gas_companion`, `check.gas_rooms`, `note.design`.
+- Closed spaces: toilets, showers, drain/sewage rooms, dirty utility, waste, chemical rooms, lifts, water
+  tanks/treatment, flammable stores (by room name) and basins/sinks (by block). A region shared by a room and a
+  closed space is divided among its names and marked units; only the closed share is shut. The drop to a unit may
+  not cross a closed space (failure with a red marker).
+- Sizing: his starting and minimum diameters by gas, beds, theatres, department, length and hospital size, as
+  minimums under the HTM 02-01 pressure sizing. AGSS now gets diameters. VAC final branches of 5 m or less start at
+  15 mm (was 22 mm everywhere); CO2 starts at 15 mm (was 12 mm).
+- Theatre pendants: gases and outlet counts by speciality and role; unnamed speciality = general surgery; a gas
+  without a riser on the floor is listed, not invented. Theatres count once per room in the flow formulas.
+- Router: cells at a terminal unit are kept for its zone. A unit named NICU is NICU before its type.
+- Application entry point `medgas_architect.api.run_job` (one call, one `job-result.json`, never raises, the agent
+  key only from the environment) and `docs/APP_INTEGRATION.md`.
+- Excel: minimum and its rule per section; outlets per pendant. Tests 184 → 256. Code review of the rule entries: department conflicts between unit type and room name shown, VAC 15 mm only on the pipe to the first split, hospital-size rules UNVERIFIED on an estimated size, tighter room-name patterns.
+
+## 3.0 (2026-12-03)
+Equipment-given mode (`--equipment`): the engineer marks source, risers, AVSUs, terminal units and AVSU groups;
+the package routes, sizes and draws in his style. New: `equipment/` (reader, vocabulary, test-input builder),
+`plan/from_equipment.py`, `export/engineer_style.py`, `rules/` (strict engineer rule book), learned style
+(`config/learned_style.json`, `reports/V3_PATTERNS.md`), `experiments/v3/` (input builder, pattern learner,
+agreement score, comparison images), Claude Code setup (`CLAUDE.md`, `.claude/`, `.mcp.json`). Router: wall band in
+every space, room cost 1.3, wall crossing 40 (chosen on the learning drawings), orthogonal drops. Review fixes:
+unverified is never a pass, missing rule book stops, nothing routable stops, defaults flagged. Tests 87 → 126.
+After the first held-out run (Hospital 7, failed on reading the drawing) and the learning finals: a gas named inside
+a layer name in any language; floors and walls drawn inside inserted plan blocks; stacked plans joined by a stray
+line split between their titles; overlapping AVSU-group rings keep their own labels; A* never stops on a fixed budget
+(Karbala trunk 0/83 → 81/83 connected). Code-review round on those fixes: frames inserted as blocks never outline
+a floor; titled tower floors smaller than the podium are floors; room names inside plan blocks are read; other
+building services are not gas layers; an unreachable target is refused at once; the independent verifier reads walls
+inside plan blocks; T-junction splitting is linear (the validator had never finished on Hospital 7). Tests 126 → 184.
+
+
+## 2.1 — 2026-11-29 (built on 2.0)
+Thirty-three fixes, each from a demonstrated failure on Royal, Al-Warith, Karbala or Hospital 7 (reports/V21_FIXES.md):
+room-name tags in blocks, multilingual not-patient veto, live agent contract + batching + confidence policy
+(`confirmed_by: agent`), clearer room-category prompt, floor alignment as a graph over all floors by columns → labelled grid axes → vertical cores →
+unambiguous footprint → distinct wall pattern (SciPy FFT), tested both ways, consensus of agreeing links, provisional source when none is drawn, provisional riser common to the served floors, floors ordered by level, floors crossed by rank,
+ceiling pendants not columns, riser out of enclosed pockets, partition walls crossable inside the building
+(structure stays hard), AVSU never on a trunk or riser cell, streamed DXF reading and memory release (Hospital 7),
+`--resume-from`, sheet frame / title block treated as outside, verifier ports and mixed-cell rule, `OR` read as a
+conjunction inside phrases, a source at the riser foot feeds the riser (validator and verifier), preflight profile, "not calculated" pressure status. Tests 43 → 87.
+
+## 2.0 — 2026-11-29 (built on 1.0; v1.1 source unavailable)
+- New: independent vector verifier (`verify/independent.py`, `config/verification.json`) run on every pipeline.
+- Fix: AVSU isolation — network ownership on the routing grid (`plan/grid.py`, `generate/router.py`): a path shares
+  cells only with its own network and crosses others straight, perpendicular, never at a vertex; AVSU cells are
+  backbone leaves, unique and at least 1 m apart.
+- Fix: exterior-label regions are impassable (`understand/rooms.py`, `config/conventions.json`); restricted labels
+  get a cost (`Prefs.cost_restricted`).
+- Export: per-gas valve points at every AVSU (`MGA-VALVE`).
+- Tests: 21 → 43 (12 verifier cases, 5 mutation tests, 2 verifier properties, 2 isolation tests, 1 regression from a Hypothesis counterexample; the 21 earlier tests kept and passing).
+- Fix: terminal connector shares the rounded network node (latent since 1.0; found by Hypothesis).
+- Fix: explicit stop instead of a planner crash when nothing is plannable (found on the held-out drawing).
+- Experiments E1–E8 with pre-registered thresholds; no machine-learning model shipped.
+
+## 1.0 — 2026-11-28
+New package (separate from MedGas-Unified, which is unchanged). Understand → Plan → Generate → Validate.
+- Hospital Understanding Engine: recursive block extraction, family/geometry classification, multi-scale room
+  segmentation, X-mark shafts, demand registry with statuses, diagnostic maps, grouped questions.
+- Royal diagnosis: three root causes fixed at their source, each with a failing synthetic test before the fix.
+- Hierarchical planner (source, aligned riser, zones/AVSUs, circuits) and hierarchical generator (trunk → zone →
+  room → terminal) with a bundle-aware clearance.
+- Calculation on the generated tree with the v1.6 engine reused unchanged; non-monotonic diversity guard.
+- Independent validator that reads the exported DXF; one Excel workbook carrying the validator's status per demand.
+- Agent contract 1.0 with request- and item-level validated caching.
+- Routing pattern library from two hospitals' drawn networks (RP-01…RP-10).

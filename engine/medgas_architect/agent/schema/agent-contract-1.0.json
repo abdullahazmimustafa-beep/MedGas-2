@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "medgas-architect/agent-contract/1.0",
+  "title": "MedGas Architect agent contract 1.0",
+  "description": "Every agent reply is one JSON object validated against this schema and then by Python semantic checks. The agent names existing ids only; it never returns coordinates in drawing units, never calculates, and never edits the network.",
+  "type": "object",
+  "required": [
+    "contract",
+    "task",
+    "request_id",
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "const": "1.0"
+    },
+    "task": {
+      "enum": [
+        "classify_symbol_families",
+        "locate_missed_elements",
+        "room_department",
+        "plan_network",
+        "region_kind"
+      ]
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 8
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 2000
+    }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "required": [
+        "ref",
+        "decision",
+        "confidence",
+        "why"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "description": "an id taken from the request: family name, candidate id, region id, image id"
+        },
+        "decision": {
+          "type": "string"
+        },
+        "gas_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 12
+        },
+        "pixel_box": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "locate_missed_elements only: [x0, y0, x1, y1] in pixels of the named image"
+        },
+        "members": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "plan_network only: existing ids grouped by this decision"
+        },
+        "confidence": {
+          "oneOf": [
+            {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ]
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "a word (high, medium, low) for every task except region_kind, which takes a number from 0 to 1"
+        },
+        "needs_engineer": {
+          "type": "boolean"
+        },
+        "why": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        }
+      }
+    }
+  },
+  "x-allowed-decisions": {
+    "classify_symbol_families": [
+      "patient_bed",
+      "operating_table",
+      "infant_cot_or_incubator",
+      "delivery_bed",
+      "examination_couch",
+      "headwall_unit",
+      "ceiling_pendant",
+      "terminal_outlet",
+      "avsu",
+      "source_plant",
+      "furniture",
+      "not_a_medical_gas_element",
+      "cannot_tell"
+    ],
+    "locate_missed_elements": [
+      "patient_bed",
+      "operating_table",
+      "infant_cot_or_incubator",
+      "headwall_unit",
+      "ceiling_pendant",
+      "terminal_outlet",
+      "avsu",
+      "shaft",
+      "source_plant"
+    ],
+    "room_department": [
+      "ward",
+      "treatment",
+      "radiology",
+      "critical",
+      "recovery",
+      "newborn",
+      "nicu",
+      "ldr",
+      "emergency",
+      "theatre",
+      "non_clinical",
+      "cannot_tell",
+      "circulation",
+      "prohibited"
+    ],
+    "plan_network": [
+      "backbone_corridor",
+      "share_branch",
+      "own_branch",
+      "needs_engineer"
+    ],
+    "region_kind": [
+      "ward",
+      "treatment",
+      "radiology",
+      "critical",
+      "recovery",
+      "newborn",
+      "nicu",
+      "ldr",
+      "emergency",
+      "theatre",
+      "corridor",
+      "prohibited",
+      "non_clinical",
+      "exterior",
+      "unknown"
+    ]
+  }
+}

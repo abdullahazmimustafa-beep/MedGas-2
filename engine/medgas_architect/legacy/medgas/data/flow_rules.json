@@ -1,0 +1,1624 @@
+{
+  "source": "HTM 02-01 Part A (2006), complete PDF with text layer (203 pages, NHS Wales copy), chapter 4",
+  "flow_unit": "L/min",
+  "counts": {
+    "O2": 33,
+    "N2O": 8,
+    "MA4": 20,
+    "SA7": 4,
+    "VAC": 35,
+    "AGSS": 6,
+    "N2O_O2": 4,
+    "HeO2": 1,
+    "CO2": 0
+  },
+  "gases": {
+    "O2": {
+      "htm_table": "Table 13",
+      "page": 26,
+      "ward_block": {
+        "additional_ward_fraction": 0.5,
+        "source": "HTM 02-01 Part A (2006), Table 13, p. 26, ward block/department. Paragraphs 4.16–4.17, p. 25, address individual ward loads and markedly unequal wards."
+      },
+      "rows": [
+        {
+          "key": "inpatient.ward",
+          "label": "In-patient: single 4-bed rooms and treatment room",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          },
+          "symbol": "Qw"
+        },
+        {
+          "key": "inpatient.ward_block",
+          "label": "In-patient: ward block/department",
+          "design_flow": 10,
+          "rule": {
+            "kind": "ward_block",
+            "base": "inpatient.ward"
+          },
+          "symbol": "Qd"
+        },
+        {
+          "key": "ae.resuscitation",
+          "label": "A&E: resuscitation room, per trolley space",
+          "design_flow": 100,
+          "rule": {
+            "kind": "linear",
+            "a": 100,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "ae.major_treatment",
+          "label": "A&E: major treatment/plaster room, per trolley space",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "ae.post_anaesthesia_recovery",
+          "label": "A&E: post-anaesthesia recovery, per trolley space",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              8
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "ae.treatment_room",
+          "label": "A&E: treatment room/cubicle",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              10
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "operating.anaesthetic_rooms",
+          "label": "Operating: anaesthetic rooms",
+          "design_flow": 100,
+          "rule": {
+            "kind": "no_additional"
+          }
+        },
+        {
+          "key": "operating.operating_rooms",
+          "label": "Operating: operating rooms",
+          "design_flow": 100,
+          "rule": {
+            "kind": "linear",
+            "a": 100,
+            "step": [
+              10,
+              1
+            ],
+            "count": "nT"
+          }
+        },
+        {
+          "key": "operating.post_anaesthesia_recovery",
+          "label": "Operating: post-anaesthesia recovery",
+          "design_flow": null,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              1
+            ],
+            "count": "n"
+          },
+          "note": "design flow cell is blank in the source"
+        },
+        {
+          "key": "maternity.ldrp_mother",
+          "label": "Maternity: LDRP rooms, mother",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.ldrp_baby",
+          "label": "Maternity: LDRP rooms, baby",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              3,
+              2
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.suite_anaesthetist",
+          "label": "Maternity: operating suites, anaesthetist",
+          "design_flow": 100,
+          "rule": {
+            "kind": "linear",
+            "a": 100,
+            "step": [
+              6,
+              1
+            ],
+            "count": "nS"
+          }
+        },
+        {
+          "key": "maternity.suite_paediatrician",
+          "label": "Maternity: operating suites, paediatrician",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              3,
+              1
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.post_anaesthesia_recovery",
+          "label": "Maternity: post-anaesthesia recovery",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              3,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.inpatient_wards",
+          "label": "Maternity in-patient: single/multi-bed wards",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              6
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.nursery",
+          "label": "Maternity in-patient: nursery, per cot space",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              3,
+              2
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.scbu",
+          "label": "Maternity in-patient: special care baby unit",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              1
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "radiological",
+          "label": "Radiological: all anaesthetic and procedures rooms",
+          "design_flow": 100,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              3
+            ],
+            "count": "n"
+          },
+          "note": "PDF prints 'Q = 10 + [(n-1)6/3]' with design flow 100; Mohammed's Excel copy types '100 + [(n-1)6/3'. PDF value used; confirm."
+        },
+        {
+          "key": "critical_care",
+          "label": "Critical care areas",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              18,
+              4
+            ],
+            "count": "n"
+          },
+          "printed": "Q = 10 + [(n-1)6]3/4"
+        },
+        {
+          "key": "ccu",
+          "label": "Coronary care unit (CCU)",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              18,
+              4
+            ],
+            "count": "n"
+          },
+          "printed": "Q = 10 + [(n-1)6]3/4"
+        },
+        {
+          "key": "hdu",
+          "label": "High-dependency unit (HDU)",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              18,
+              4
+            ],
+            "count": "n"
+          },
+          "printed": "Q = 10 + [(n-1)6]3/4"
+        },
+        {
+          "key": "renal",
+          "label": "Renal",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "cpap",
+          "label": "CPAP ventilation",
+          "design_flow": 75,
+          "rule": {
+            "kind": "per_unit",
+            "a": 75,
+            "factor": 0.75
+          },
+          "printed": "Q = 75n x 75%"
+        },
+        {
+          "key": "mental.ect",
+          "label": "Adult mental illness: ECT room",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "mental.post_anaesthesia",
+          "label": "Adult mental illness: post-anaesthesia, per bed space",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "daycare.treatment",
+          "label": "Adult acute day care: treatment rooms",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "daycare.post_anaesthesia_recovery",
+          "label": "Adult acute day care: post-anaesthesia recovery per bed space",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "day_patient",
+          "label": "Day patient accommodation",
+          "design_flow": null,
+          "rule": {
+            "kind": "alias",
+            "base": "inpatient.ward"
+          },
+          "note": "source says: as \"In-patient accommodation\" without naming the row. Alias points to inpatient.ward as a default; pick the in-patient rule that fits the group."
+        },
+        {
+          "key": "oral.type1",
+          "label": "Oral surgery/orthodontic: consulting rooms, type 1",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              2
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "oral.type2_3",
+          "label": "Oral surgery/orthodontic: consulting rooms, types 2 & 3",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              3
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "oral.recovery",
+          "label": "Oral surgery/orthodontic: recovery room, per bed space",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              6
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "outpatient.treatment",
+          "label": "Out-patient: treatment rooms",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "equipment_service",
+          "label": "Equipment service rooms, sterile services etc",
+          "design_flow": 100,
+          "rule": {
+            "kind": "no_additional"
+          },
+          "note": "residual capacity adequate; no additional allowance"
+        }
+      ],
+      "verified_against_text_layer": true
+    },
+    "N2O": {
+      "htm_table": "Table 15",
+      "page": 28,
+      "rows": [
+        {
+          "key": "ae.resuscitation",
+          "label": "A&E: resuscitation room, per trolley space",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "operating",
+          "label": "Operating",
+          "design_flow": 15,
+          "rule": {
+            "kind": "linear",
+            "a": 15,
+            "step": [
+              6,
+              1
+            ],
+            "count": "nT"
+          }
+        },
+        {
+          "key": "maternity.suites",
+          "label": "Maternity: operating suites",
+          "design_flow": 15,
+          "rule": {
+            "kind": "linear",
+            "a": 15,
+            "step": [
+              6,
+              1
+            ],
+            "count": "nS"
+          }
+        },
+        {
+          "key": "radiological",
+          "label": "Radiological: all anaesthetic and procedures rooms",
+          "design_flow": 15,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "critical_care",
+          "label": "Critical care areas",
+          "design_flow": 15,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "oral.type1",
+          "label": "Oral surgery/orthodontic: consulting rooms, type 1",
+          "design_flow": 10,
+          "rule": {
+            "kind": "linear",
+            "a": 10,
+            "step": [
+              6,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "other",
+          "label": "Other departments",
+          "design_flow": 10,
+          "rule": {
+            "kind": "no_additional"
+          }
+        },
+        {
+          "key": "equipment_service",
+          "label": "Equipment service rooms",
+          "design_flow": 15,
+          "rule": {
+            "kind": "no_additional"
+          }
+        }
+      ],
+      "verified_against_text_layer": true
+    },
+    "MA4": {
+      "htm_table": "Table 18",
+      "page": 31,
+      "ward_block": {
+        "additional_ward_fraction": 0.5,
+        "source": "HTM 02-01 Part A (2006), Table 18, p. 31, medical air 400 kPa, in-patient ward block/department."
+      },
+      "rows": [
+        {
+          "key": "inpatient.ward",
+          "label": "In-patient: single/multi-bed and treatment rooms",
+          "design_flow": 20,
+          "rule": {
+            "kind": "linear",
+            "a": 20,
+            "step": [
+              10,
+              4
+            ],
+            "count": "n"
+          },
+          "symbol": "Qw"
+        },
+        {
+          "key": "inpatient.ward_block",
+          "label": "In-patient: ward block/department",
+          "design_flow": 20,
+          "rule": {
+            "kind": "ward_block",
+            "base": "inpatient.ward"
+          },
+          "symbol": "Qd"
+        },
+        {
+          "key": "ae.resuscitation",
+          "label": "A&E: resuscitation room, per trolley space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              20,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "ae.major_treatment",
+          "label": "A&E: major treatment/plaster room, per trolley space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              20,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "ae.post_anaesthesia_recovery",
+          "label": "A&E: post-anaesthesia recovery, per trolley space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "operating.anaesthetic_rooms",
+          "label": "Operating: anaesthetic rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "no_additional"
+          }
+        },
+        {
+          "key": "operating.operating_rooms",
+          "label": "Operating: operating rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "nT"
+          }
+        },
+        {
+          "key": "operating.post_anaesthesia_recovery",
+          "label": "Operating: post-anaesthesia recovery",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              10,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.ldrp",
+          "label": "Maternity: LDRP rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.ldrp_baby",
+          "label": "Maternity: LDRP rooms, baby",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          },
+          "note": "where two cot spaces are provided assume only one needs medical air"
+        },
+        {
+          "key": "maternity.suite_anaesthetist",
+          "label": "Maternity: operating suites, anaesthetist",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              10,
+              4
+            ],
+            "count": "nS"
+          }
+        },
+        {
+          "key": "maternity.post_anaesthesia_recovery",
+          "label": "Maternity: post-anaesthesia recovery",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.scbu",
+          "label": "Maternity: neonatal unit (SCBU)",
+          "design_flow": 40,
+          "rule": {
+            "kind": "per_unit",
+            "a": 40,
+            "factor": 1
+          },
+          "printed": "Q = 40n"
+        },
+        {
+          "key": "radiological",
+          "label": "Radiological: all anaesthetic and procedures rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "critical_care",
+          "label": "Critical care areas",
+          "design_flow": 80,
+          "rule": {
+            "kind": "linear",
+            "a": 80,
+            "step": [
+              80,
+              2
+            ],
+            "count": "n"
+          },
+          "note": "also used for helium/oxygen mixture"
+        },
+        {
+          "key": "hdu",
+          "label": "High-dependency units",
+          "design_flow": 80,
+          "rule": {
+            "kind": "linear",
+            "a": 80,
+            "step": [
+              80,
+              2
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "renal",
+          "label": "Renal",
+          "design_flow": 20,
+          "rule": {
+            "kind": "linear",
+            "a": 20,
+            "step": [
+              10,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "oral.major",
+          "label": "Oral surgery/orthodontic: major dental/oral surgery rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              2
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "other",
+          "label": "All other departments",
+          "design_flow": 40,
+          "rule": {
+            "kind": "no_additional"
+          }
+        },
+        {
+          "key": "equipment_service",
+          "label": "Equipment service rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "no_additional"
+          }
+        }
+      ],
+      "verified_against_text_layer": true
+    },
+    "SA7": {
+      "htm_table": "Table 20",
+      "page": 32,
+      "confirmed_against_pdf": true,
+      "rows": [
+        {
+          "key": "operating.lt4",
+          "label": "Orthopaedic/neurosurgical operating rooms: fewer than 4 rooms",
+          "design_flow": 350,
+          "rule": {
+            "kind": "linear",
+            "a": 350,
+            "step": [
+              350,
+              2
+            ],
+            "count": "n",
+            "valid_n": {
+              "max": 3
+            }
+          }
+        },
+        {
+          "key": "operating.gt4",
+          "label": "Orthopaedic/neurosurgical operating rooms: more than 4 rooms",
+          "design_flow": 350,
+          "rule": {
+            "kind": "linear",
+            "a": 350,
+            "step": [
+              350,
+              4
+            ],
+            "count": "n",
+            "valid_n": {
+              "min": 5
+            }
+          }
+        },
+        {
+          "key": "other",
+          "label": "Other departments, eg equipment workshops, fracture clinic",
+          "design_flow": 350,
+          "rule": {
+            "kind": "constant",
+            "a": 350
+          }
+        },
+        {
+          "key": "equipment_service",
+          "label": "Equipment service rooms",
+          "design_flow": 350,
+          "rule": {
+            "kind": "no_additional"
+          }
+        }
+      ],
+      "notes": [
+        "4.50: design for 350 L/min at 700 kPa at the terminal unit outlet.",
+        "Table 20 prints \"<4 operating rooms\" and \">4 operating rooms\"; exactly 4 is not covered and flow.py refuses it. Paragraph 4.56 describes the diversity as 350 L/min for the first theatre and a quarter of the remainder, which is the \">4\" formula; Mohammed must decide for 4 rooms.",
+        "Previously taken from the typed copy in the workbook; now confirmed against page 32 of the complete PDF (identical)."
+      ],
+      "verified_against_text_layer": true
+    },
+    "VAC": {
+      "htm_table": "Table 21",
+      "page": 34,
+      "rows": [
+        {
+          "key": "inpatient.ward_unit",
+          "label": "In-patient: ward unit",
+          "design_flow": 40,
+          "rule": {
+            "kind": "constant",
+            "a": 40
+          }
+        },
+        {
+          "key": "inpatient.multiple_ward_units",
+          "label": "In-patient: multiple ward units",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          },
+          "symbol": "Qd"
+        },
+        {
+          "key": "ae.resuscitation",
+          "label": "A&E: resuscitation room, per trolley space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "ae.major_treatment",
+          "label": "A&E: major treatment/plaster room, per trolley space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "ae.post_anaesthesia_recovery",
+          "label": "A&E: post-anaesthesia recovery, per trolley space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "ae.treatment_room",
+          "label": "A&E: treatment room/cubicle",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              8
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "operating.anaesthetic_rooms",
+          "label": "Operating: anaesthetic rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "no_additional"
+          }
+        },
+        {
+          "key": "operating.room_anaesthetist",
+          "label": "Operating rooms: anaesthetist",
+          "design_flow": 40,
+          "rule": {
+            "kind": "constant",
+            "a": 40
+          }
+        },
+        {
+          "key": "operating.room_surgeon",
+          "label": "Operating rooms: surgeon",
+          "design_flow": 40,
+          "rule": {
+            "kind": "constant",
+            "a": 40
+          }
+        },
+        {
+          "key": "operating.suites",
+          "label": "Operating suites",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 80,
+            "step": [
+              80,
+              2
+            ],
+            "count": "nS"
+          },
+          "symbol": "Qs"
+        },
+        {
+          "key": "operating.post_anaesthesia_recovery",
+          "label": "Operating: post-anaesthesia recovery",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.ldrp_mother",
+          "label": "Maternity: LDRP rooms, mother",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          },
+          "printed": "Q = 40 + [(n-1)40]/4"
+        },
+        {
+          "key": "maternity.ldrp_baby",
+          "label": "Maternity: LDRP rooms, baby",
+          "design_flow": 40,
+          "rule": {
+            "kind": "no_additional"
+          }
+        },
+        {
+          "key": "maternity.suite_anaesthetist",
+          "label": "Maternity operating suites: anaesthetist",
+          "design_flow": 40,
+          "rule": {
+            "kind": "constant",
+            "a": 40
+          }
+        },
+        {
+          "key": "maternity.suite_obstetrician",
+          "label": "Maternity operating suites: obstetrician",
+          "design_flow": 40,
+          "rule": {
+            "kind": "constant",
+            "a": 40
+          }
+        },
+        {
+          "key": "maternity.suites",
+          "label": "Maternity: operating suites",
+          "design_flow": null,
+          "rule": {
+            "kind": "linear",
+            "a": 80,
+            "step": [
+              80,
+              2
+            ],
+            "count": "nS"
+          },
+          "symbol": "Qs"
+        },
+        {
+          "key": "maternity.post_anaesthesia_recovery",
+          "label": "Maternity: post-anaesthesia recovery",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.ward_unit",
+          "label": "Maternity in-patient: ward unit (single, multi-bed and treatment room)",
+          "design_flow": 40,
+          "rule": {
+            "kind": "constant",
+            "a": 40
+          }
+        },
+        {
+          "key": "maternity.multi_ward_units",
+          "label": "Maternity in-patient: multi-ward units",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              2
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "maternity.nursery",
+          "label": "Maternity in-patient: nursery, per cot space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "no_additional"
+          }
+        },
+        {
+          "key": "maternity.scbu",
+          "label": "Maternity in-patient: SCBU",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "radiological",
+          "label": "Radiology/diagnostic: all anaesthetic and procedures rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              8
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "critical_care",
+          "label": "Critical care areas",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "hdu",
+          "label": "High-dependency units",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "renal",
+          "label": "Renal",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          },
+          "symbol": "Qd"
+        },
+        {
+          "key": "mental.ect",
+          "label": "Adult mental illness: ECT room",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "mental.post_anaesthesia",
+          "label": "Adult mental illness: post-anaesthesia, per bed space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "daycare.treatment",
+          "label": "Adult acute day care: treatment rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "daycare.post_anaesthesia_recovery",
+          "label": "Adult acute day care: post-anaesthesia recovery per bed space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              8
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "day_patient",
+          "label": "Day patient accommodation",
+          "design_flow": null,
+          "rule": {
+            "kind": "alias",
+            "base": "inpatient.multiple_ward_units"
+          },
+          "note": "source says: as \"In-patient accommodation\" without naming the row. Alias points to inpatient.multiple_ward_units as a default; pick the in-patient rule that fits the group."
+        },
+        {
+          "key": "oral.type1",
+          "label": "Oral surgery/orthodontic: consulting rooms, type 1",
+          "design_flow": 40,
+          "rule": {
+            "kind": "no_additional"
+          },
+          "note": "dental vacuum only: served by a separate dental vacuum system. 0 is the load on the MEDICAL vacuum pipeline, not the dental suction demand (HTM Appendix L, printed p.182, gives about 300 L/min as a typical dental vacuum flow, on a separate system).",
+          "separate_system": "dental vacuum"
+        },
+        {
+          "key": "oral.type2_3",
+          "label": "Oral surgery/orthodontic: consulting rooms, types 2 & 3",
+          "design_flow": 40,
+          "rule": {
+            "kind": "no_additional"
+          },
+          "note": "dental vacuum only: served by a separate dental vacuum system. 0 is the load on the MEDICAL vacuum pipeline, not the dental suction demand (HTM Appendix L, printed p.182, gives about 300 L/min as a typical dental vacuum flow, on a separate system).",
+          "separate_system": "dental vacuum"
+        },
+        {
+          "key": "oral.recovery",
+          "label": "Oral surgery/orthodontic: recovery room, per bed space",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              8
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "outpatient.treatment",
+          "label": "Out-patient: treatment rooms",
+          "design_flow": 40,
+          "rule": {
+            "kind": "linear",
+            "a": 40,
+            "step": [
+              40,
+              8
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "equipment_service",
+          "label": "Equipment service rooms, sterile services etc",
+          "design_flow": 40,
+          "rule": {
+            "kind": "no_additional"
+          },
+          "note": "residual capacity adequate; no additional allowance"
+        }
+      ],
+      "verified_against_text_layer": true
+    },
+    "AGSS": {
+      "htm_table": "unnumbered table after paragraph 4.75",
+      "page": 35,
+      "V_options_L_min": [
+        130,
+        80
+      ],
+      "V_default": 130,
+      "rows": [
+        {
+          "key": "ae.resuscitation",
+          "label": "A&E resuscitation room (per trolley space)",
+          "design_flow": "V",
+          "rule": {
+            "kind": "linear_V",
+            "step": [
+              1,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "operating",
+          "label": "Operating departments",
+          "design_flow": "V",
+          "rule": {
+            "kind": "linear_V",
+            "step": [
+              1,
+              1
+            ],
+            "count": "nT"
+          }
+        },
+        {
+          "key": "maternity.suites",
+          "label": "Maternity operating suites",
+          "design_flow": "V",
+          "rule": {
+            "kind": "linear_V",
+            "step": [
+              1,
+              1
+            ],
+            "count": "nS"
+          }
+        },
+        {
+          "key": "radiological",
+          "label": "Radiodiagnostic (all anaesthetic and procedures room)",
+          "design_flow": "V",
+          "rule": {
+            "kind": "linear_V",
+            "step": [
+              1,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "oral.type1",
+          "label": "Oral surgery/orthodontic consulting rooms (type 1)",
+          "design_flow": "V",
+          "rule": {
+            "kind": "linear_V",
+            "step": [
+              1,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "other",
+          "label": "Other departments",
+          "design_flow": "V",
+          "rule": {
+            "kind": "linear_V",
+            "step": [
+              1,
+              8
+            ],
+            "count": "n"
+          }
+        }
+      ],
+      "notes": [
+        "V is 130 or 80 L/min for sizing the AGS disposal pump. Mohammed's sheet uses V = 130 L/min @ 1 kPa."
+      ],
+      "verified_against_text_layer": true,
+      "V_options": [
+        {
+          "V": 130,
+          "standard": "BS 6834:1987",
+          "max_flow_at_kPa": 1,
+          "min_flow_L_min": 80,
+          "min_flow_at_kPa": 4,
+          "max_static_kPa": -20
+        },
+        {
+          "V": 80,
+          "standard": "ISO DIS 7396-2:2005",
+          "max_flow_at_kPa": 1,
+          "min_flow_L_min": 50,
+          "min_flow_at_kPa": 2,
+          "max_static_kPa": -15
+        }
+      ],
+      "plant_sizing": "10.15: one AGS terminal unit in use per room, but the anaesthetic room and the operating room of a suite may be in use together, so the plant is sized for TWO terminal units per operating suite. 10.14: one disposal pump per air-handling unit / operating suite (duplex when an AHU serves two or more suites).",
+      "pipe_sizing": "HTM gives no pressure-loss table for AGS disposal pipework (copper or PVC, 10.12); the pipe is sized by the disposal system manufacturer to meet the flow/resistance criteria above."
+    },
+    "N2O_O2": {
+      "htm_table": "Table 16",
+      "page": 29,
+      "verified_against_text_layer": true,
+      "rows": [
+        {
+          "key": "maternity.ldrp_lt12",
+          "label": "Maternity: fewer than 12 LDRP rooms, mother",
+          "design_flow": 275,
+          "rule": {
+            "kind": "linear",
+            "a": 275,
+            "step": [
+              6,
+              2
+            ],
+            "count": "n",
+            "valid_n": {
+              "max": 11
+            }
+          }
+        },
+        {
+          "key": "maternity.ldrp_ge12",
+          "label": "Maternity: 12 or more LDRP rooms",
+          "design_flow": 275,
+          "rule": {
+            "kind": "linear",
+            "a": 550,
+            "step": [
+              6,
+              2
+            ],
+            "count": "n",
+            "valid_n": {
+              "min": 12
+            }
+          },
+          "printed": "Q = 275 x 2 + [(n - 1)6/2]",
+          "note": "table prints \">12\"; paragraph 4.32 says \"twelve or more LDRP rooms\", so n = 12 uses this rule. Design flow cell is blank in the table (275 per terminal unit applies)."
+        },
+        {
+          "key": "other",
+          "label": "Other areas",
+          "design_flow": 20,
+          "rule": {
+            "kind": "linear",
+            "a": 20,
+            "step": [
+              10,
+              4
+            ],
+            "count": "n"
+          }
+        },
+        {
+          "key": "equipment_service",
+          "label": "Equipment service rooms",
+          "design_flow": 275,
+          "rule": {
+            "kind": "no_additional"
+          }
+        }
+      ],
+      "notes": [
+        "4.31: every terminal unit passes 275 L/min for about 5 s (inhalation \"gasp\") and 20 L/min continuously.",
+        "Nominal pressure in LDRP rooms 310 kPa minimum at 275 L/min (Table 12)."
+      ]
+    },
+    "HeO2": {
+      "htm_table": "Table 18, note 3 (with paragraph 4.73)",
+      "page": 31,
+      "rows": [
+        {
+          "key": "critical_care",
+          "label": "Critical care areas (helium/oxygen mixture)",
+          "design_flow": 100,
+          "rule": {
+            "kind": "linear",
+            "a": 80,
+            "step": [
+              80,
+              2
+            ],
+            "count": "n"
+          },
+          "note": "Table 18 note 3: the medical-air critical-care diversified flow is also used for helium/oxygen. Design flow 100 L/min is from Table 12."
+        }
+      ],
+      "notes": [
+        "4.74: outside critical care He/O2 is normally supplied from cylinders, not a pipeline."
+      ]
+    },
+    "CO2": {
+      "htm_table": null,
+      "rows": [],
+      "notes": [
+        "HTM 02-01 (2006) gives NO design or diversified flow for carbon dioxide. Chapter 11 (11.11-11.13): used for insufflation during surgery; when a pipeline is installed \"the general requirements for other medical gas pipelines should be followed\"; terminal unit = NIST connector with check valve in the surgeon's pendant; a semi-automatic manifold installed locally is normally enough. Table 11 note 14: two NIST connector bodies per operating room, project team option.",
+        "Chapter 11, paragraphs 11.11–11.13, printed p. 94, covers the installation. The simultaneous outlet rate used by group_flow comes from the selected group or project profile; a project rate is not part of the approved rulessions.json."
+      ]
+    }
+  },
+  "version": "1.1",
+  "legend": {
+    "Q": "diversified flow for the department",
+    "Qw": "diversified flow for the ward",
+    "Qd": "diversified flow for the department (two or more wards)",
+    "n": "number of beds, treatment spaces or single rooms in which the clinical procedure is being performed - NOT the number of terminal units",
+    "nS": "number of operating suites (anaesthetic room + operating room)",
+    "nW": "number of wards",
+    "nT": "number of theatres"
+  },
+  "design_sequence": [
+    "4.2d flow in each sub-branch (e.g. the four terminal units of a four-bed ward)",
+    "4.2e total flow to the ward/department = sum of the diversified flows of its sub-branches",
+    "4.2f flow in main branches/risers = summation of all diversified flows",
+    "4.2g flow at the plant = (f), except vacuum which is not used continuously"
+  ],
+  "sub_branch_rules": [
+    {
+      "gas": "O2",
+      "para": "4.14",
+      "text": "28-bed ward unit: one bed space 10 L/min + one in four of the rest at 6 L/min = 50 L/min at the ward entry"
+    },
+    {
+      "gas": "O2",
+      "para": "4.15",
+      "text": "sub-branch to a four-bed ward: 28 L/min (10 + 3 x 6, all four may use oxygen); for larger wards no flow is added until the Table 13 formula exceeds it"
+    },
+    {
+      "gas": "O2",
+      "para": "4.16-4.17",
+      "text": "department of several ward units: Qw of the LARGEST ward unit + 50 % of the others; if one unit is much larger, average the ward flows first"
+    },
+    {
+      "gas": "O2",
+      "para": "4.18",
+      "text": "operating suite = operating room + anaesthetic room = 110 L/min"
+    },
+    {
+      "gas": "VAC",
+      "para": "4.64-4.65",
+      "text": "28-bed ward unit: 40 L/min; sub-branch to a four-bed ward: 160 L/min (all four terminal units)"
+    },
+    {
+      "gas": "VAC",
+      "para": "4.67",
+      "text": "inside bedhead units serving two or more beds use the largest pipe that fits (typically 22 mm)"
+    },
+    {
+      "gas": "VAC",
+      "para": "4.70",
+      "text": "each operating room 80 L/min (surgeon + anaesthetist), each terminal unit 40 L/min"
+    },
+    {
+      "gas": "SA7",
+      "para": "4.54-4.58",
+      "text": "only orthopaedic/neurosurgery theatres (extend to 2-4 adjacent theatres), not maternity or ophthalmology; equipment workshop total 350 L/min; dental use: no diversity"
+    }
+  ],
+  "upstream_version": "v6"
+}

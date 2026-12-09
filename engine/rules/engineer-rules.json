@@ -1,0 +1,860 @@
+{
+ "format": "medgas-engineer-rules/1",
+ "engineer": "Mohammed Rabee",
+ "note": "Rules in the engineer's own words with their machine form. Applied strictly: see rules/README.md. Calculation rules he approved on 2026-11-22 (flow formulas, pressure limits, 5 m per floor, +10 % length, drop heights) are built into the calculation engine (medgas_architect/legacy/approved_rules.json) and are not repeated here. From 2026-12-05 the starting and minimum diameters are in this file (sizing.* rules) and replace the engine's per-gas minimum where they speak of a gas. 'interpretation' records how a statement was turned into its machine form.",
+ "rules": [
+  {
+   "id": "ENG-001",
+   "status": "active",
+   "statement": "لا يخرج أي جزء من بدن أي أنبوب خارج المبنى، ولو كان طرفاه في الداخل",
+   "statement_en": "No part of any pipe may lie outside the building, even when both ends are inside.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-11-24",
+    "channel": "routing rules X-1"
+   },
+   "type": "check.verifier",
+   "params": {
+    "check": "G1_exterior"
+   }
+  },
+  {
+   "id": "ENG-002",
+   "status": "active",
+   "statement": "كل صندوق صمامات مجموعة مستقلة، وكل مخارج المنطقة تتغذى عبر صندوقها فقط",
+   "statement_en": "Each AVSU is an independent group; every outlet of a zone is fed only through its own AVSU.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-11-22",
+    "channel": "written answers, question 9"
+   },
+   "type": "check.verifier",
+   "params": {
+    "check": "N3_avsu_isolation"
+   }
+  },
+  {
+   "id": "ENG-003",
+   "status": "active",
+   "statement": "المسار ينتهي عند المصدر دائماً",
+   "statement_en": "Every path ends at the source.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-11-22",
+    "channel": "written answers, question 14"
+   },
+   "type": "check.verifier",
+   "params": {
+    "check": "N1_required_terminals"
+   }
+  },
+  {
+   "id": "ENG-010",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: فوق الحمامات (Toilets)",
+   "statement_en": "No medical gas pipe over toilets.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_rooms",
+   "params": {
+    "room_text_regex": "\\bW\\.?\\s?C\\b|TOILET|LAVATOR|RESTROOM|TUVALET|حمام|مرافق صحية|دورة مياه"
+   }
+  },
+  {
+   "id": "ENG-011",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: فوق غرف الاستحمام (Showers)",
+   "statement_en": "No medical gas pipe over shower rooms.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_rooms",
+   "params": {
+    "room_text_regex": "SHOWER|BATH|DUŞ|BANYO|استحمام|دوش"
+   }
+  },
+  {
+   "id": "ENG-012",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: فوق أحواض الغسيل والمغاسل (Wash Basins & Sinks)",
+   "statement_en": "No medical gas pipe over wash basins and sinks.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_fixtures",
+   "params": {
+    "block_name_regex": "BASIN|SINK|LAVABO|WASH\\s*HAND|\\bWHB\\b|EVIYE|مغسل",
+    "clearance_m": 0.0
+   },
+   "interpretation": "The plan box of every block whose name says basin or sink is closed. A basin drawn as loose lines (not a block) cannot be recognised: the engineer checks those."
+  },
+  {
+   "id": "ENG-013",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: داخل مجاري الصرف الصحي أو غرف المجاري",
+   "statement_en": "Not inside drains or sewage rooms.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_rooms",
+   "params": {
+    "room_text_regex": "SEWAGE|SEWER|(?<![A-Z])DRAIN|MANHOLE|SEPTIC|مجاري|صرف\\s*(ال)?صحي"
+   }
+  },
+  {
+   "id": "ENG-014",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: غرف النفايات الطبية (Dirty Utility Rooms)",
+   "statement_en": "Not through dirty utility rooms.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_rooms",
+   "params": {
+    "room_text_regex": "DIRTY\\s*(UTIL|ROOM|LINEN|HOLD)|^\\s*DIRTY\\s*$|SLUICE|SOILED|DISPOSAL|نفايات طبية"
+   },
+   "interpretation": "A 'dirty corridor' of a theatre suite is a corridor, not a dirty utility room: it stays open."
+  },
+  {
+   "id": "ENG-015",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: غرف النفايات العامة (Waste Rooms)",
+   "statement_en": "Not through waste rooms.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_rooms",
+   "params": {
+    "room_text_regex": "WASTE|GARBAGE|REFUSE|TRASH|(?<![A-Z])ATIK|نفايات|قمامة"
+   }
+  },
+  {
+   "id": "ENG-016",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: غرف المواد الكيميائية",
+   "statement_en": "Not through chemical rooms.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_rooms",
+   "params": {
+    "room_text_regex": "(?<![A-Z])CHEMICALS?(?![A-Z])|(?<![A-Zİ])K[Iİ]MYASAL|مواد\\s*(ال)?كيمي|كيمياوي"
+   }
+  },
+  {
+   "id": "ENG-017",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: داخل مصاعد الأشخاص أو آبار المصاعد (Lift Shafts)",
+   "statement_en": "Not inside passenger lifts or lift shafts.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_rooms",
+   "params": {
+    "room_text_regex": "(?s)^(?!.*(LOBBY|HALL|CORR|PATIENT\\s*LIFT|CEILING\\s*LIFT|ردهة|ممر|صالة)).*?((?<![A-Z])(LIFTS?|ELEVATORS?|ASANS[OÖ]R\\w*)(?![A-Z])|مصعد|مصاعد)"
+   },
+   "interpretation": "A lift lobby, lift hall or lift corridor is circulation and stays open; a level mark (ELEV. +3.50) and a patient or ceiling lift (a hoist) are not passenger lifts."
+  },
+  {
+   "id": "ENG-018",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: داخل خزانات المياه أو غرف معالجة المياه",
+   "statement_en": "Not inside water tanks or water treatment rooms.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_rooms",
+   "params": {
+    "room_text_regex": "WATER\\s*TANK|WATER\\s*TREAT|\\bR\\.?O\\.?\\s*(PLANT|ROOM|UNIT)|SU\\s*DEPOSU|خزان\\s*(ال)?ما|خزانات\\s*(ال)?مياه|معالجة\\s*(ال)?مياه"
+   }
+  },
+  {
+   "id": "ENG-019",
+   "status": "active",
+   "statement": "مناطق يُمنع مرور أنابيب الغازات الطبية خلالها: المناطق المعرضة لمواد قابلة للاشتعال أو الانفجار",
+   "statement_en": "Not through areas exposed to flammable or explosive materials.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "route.forbidden_rooms",
+   "params": {
+    "room_text_regex": "FLAMMABLE|EXPLOSI|FUEL|DIESEL|\\bLPG\\b|PETROL|قابلة للاشتعال|وقود"
+   }
+  },
+  {
+   "id": "ENG-020",
+   "status": "active",
+   "statement": "يجب عدم مرور الأنابيب داخل الخرسانة إلا عند نقاط العبور الضرورية على ان الا تعبر من خلال عامود كونكريتي.",
+   "statement_en": "Pipes do not run inside concrete except at necessary crossing points, and never through a concrete column.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "check.verifier",
+   "params": {
+    "check": "G6_structure"
+   },
+   "interpretation": "Checked: no pipe through a column or other structure (G6). Wall crossings stay listed one by one for the engineer's authorisation (G7)."
+  },
+  {
+   "id": "ENG-021",
+   "status": "active",
+   "statement": "عند تقاطع الأنابيب مع خدمات أخرى: تكون أنابيب الغازات الطبية أعلى من أنابيب الصرف الصحي.",
+   "statement_en": "Where pipes cross other services, medical gas pipes run above drainage pipes.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "note.design",
+   "params": {
+    "topic": "levels at crossings"
+   }
+  },
+  {
+   "id": "ENG-022",
+   "status": "active",
+   "statement": "يفضل الفصل عن كابلات الكهرباء بمسافة مناسبة.",
+   "statement_en": "Keep a suitable separation from electrical cables.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "note.design",
+   "params": {
+    "topic": "separation from electrical cables"
+   }
+  },
+  {
+   "id": "ENG-023",
+   "status": "active",
+   "statement": "تجنب مشاركة الحوامل (Supports) مع أنظمة أخرى.",
+   "statement_en": "Do not share supports with other systems.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "note.design",
+   "params": {
+    "topic": "supports"
+   }
+  },
+  {
+   "id": "ENG-024",
+   "status": "active",
+   "statement": "قاعدة ذهبية في MGPS: أي مسار قد يعرض شبكة الغازات الطبية للتلوث أو المياه أو الحرارة أو المواد الكيميائية أو يصعب صيانته يجب تجنبه.",
+   "statement_en": "Any route that may expose the medical gas pipeline to contamination, flooding, excessive heat, corrosive substances, or difficult maintenance access should be avoided.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "note.design",
+   "params": {
+    "topic": "golden rule"
+   },
+   "interpretation": "Applied through ENG-010..019; a hazard no room name or block shows needs the engineer's eye."
+  },
+  {
+   "id": "ENG-030-O2",
+   "status": "active",
+   "statement": "12 mm: غالبًا يستخدم لمخارج O₂, MA4, MA7, N₂O, N₂.",
+   "statement_en": "12 mm is mostly used for the outlets of O2, MA4, MA7, N2O, N2.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.start_diameter",
+   "params": {
+    "gas": "O2",
+    "diameter_mm": 12
+   }
+  },
+  {
+   "id": "ENG-030-MA4",
+   "status": "active",
+   "statement": "12 mm: غالبًا يستخدم لمخارج O₂, MA4, MA7, N₂O, N₂.",
+   "statement_en": "12 mm is mostly used for the outlets of O2, MA4, MA7, N2O, N2.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.start_diameter",
+   "params": {
+    "gas": "MA4",
+    "diameter_mm": 12
+   }
+  },
+  {
+   "id": "ENG-030-N2O",
+   "status": "active",
+   "statement": "12 mm: غالبًا يستخدم لمخارج O₂, MA4, MA7, N₂O, N₂.",
+   "statement_en": "12 mm is mostly used for the outlets of O2, MA4, MA7, N2O, N2.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.start_diameter",
+   "params": {
+    "gas": "N2O",
+    "diameter_mm": 12
+   }
+  },
+  {
+   "id": "ENG-031",
+   "status": "active",
+   "statement": "15 mm: يفضل استخدامه كفرع نهائي لـ VAC و AGSS بسبب معدلات التدفق الأعلى مقارنة بالغازات الموجبة.",
+   "statement_en": "15 mm is preferred as the final branch for VAC and AGSS.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.start_diameter",
+   "params": {
+    "gas": "VAC",
+    "diameter_mm": 15
+   },
+   "interpretation": "Applied to VAC. For AGSS his own AGSS note starts at 22 mm (ENG-081); the two statements differ and the gas-specific one is used. Replaces the earlier minimum of 22 mm for VAC (answer 18, 2026-11-22) only on the pipe to the first split when it is 5 m or less: see ENG-040 and ENG-044."
+  },
+  {
+   "id": "ENG-032",
+   "status": "active",
+   "statement": "اختيار القطر النهائي يبقى خاضعًا لحسابات Flow و Pressure Drop وفق HTM 02-01",
+   "statement_en": "The final diameter stays subject to flow and pressure-drop calculation to HTM 02-01.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "note.design",
+   "params": {
+    "topic": "method"
+   },
+   "interpretation": "This is how the calculation works: every size below is a minimum; the pressure-loss sizing enlarges a section that needs it."
+  },
+  {
+   "id": "ENG-040",
+   "status": "active",
+   "statement": "الفاكيوم يبدأ عادة عند 15 ملم اذا كان طول أنبوب النحاس الواصل لأول تقسيم 5 متر او اقل و يبدأ قياس الانبوب من 22 ملم اذا كان طول الانبوب اكثر من 8 متر",
+   "statement_en": "Vacuum starts at 15 mm when the copper run to the first split is 5 m or less, and at 22 mm when it is longer than 8 m.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "VAC",
+    "diameter_mm": 22,
+    "section": "tail",
+    "tail_length_gt_m": 5
+   },
+   "interpretation": "Between 5 m and 8 m the statement gives no size: 22 mm is used there (his earlier minimum for vacuum). To confirm with the engineer."
+  },
+  {
+   "id": "ENG-041",
+   "status": "active",
+   "statement": "عند وجود اكثر من سريرين القياس يكون تلقائيا 22 ملم لانبوب الفاكيوم",
+   "statement_en": "With more than two beds the vacuum pipe is 22 mm.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "VAC",
+    "diameter_mm": 22,
+    "units_gt": 2
+   }
+  },
+  {
+   "id": "ENG-042",
+   "status": "active",
+   "statement": "عند تجاوز الخمس اسرة القياس يكون تلقائيا 28 ملم",
+   "statement_en": "Beyond five beds the vacuum pipe is 28 mm.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "VAC",
+    "diameter_mm": 28,
+    "units_gt": 5
+   }
+  },
+  {
+   "id": "ENG-043",
+   "status": "active",
+   "statement": "عند تجاوز المستشفى سعة ال200 سرير يكون الخط الرئيسي تلقائيا 108 ملم",
+   "statement_en": "In a hospital of more than 200 beds the vacuum main is 108 mm.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "VAC",
+    "diameter_mm": 108,
+    "section": "main",
+    "hospital_beds_gt": 200
+   },
+   "interpretation": "Main = the sections that carry every vacuum terminal (source to the first split)."
+  },
+  {
+   "id": "ENG-044",
+   "status": "active",
+   "statement": "الفاكيوم يبدأ عادة عند 15 ملم اذا كان طول أنبوب النحاس الواصل لأول تقسيم 5 متر او اقل و يبدأ قياس الانبوب من 22 ملم اذا كان طول الانبوب اكثر من 8 متر",
+   "statement_en": "Vacuum starts at 15 mm when the copper run to the first split is 5 m or less, and at 22 mm when it is longer than 8 m.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "VAC",
+    "diameter_mm": 22,
+    "section": "not_tail"
+   },
+   "interpretation": "The statement gives 15 mm only to the pipe that reaches the first split. Every other vacuum section keeps his earlier minimum of 22 mm (answer 18, 2026-11-22), whatever the number of beds."
+  },
+  {
+   "id": "ENG-050",
+   "status": "active",
+   "statement": "الاوكسجين يبدأ من قياس 12 ملم في كل اجنحة المستشفى باستثناء صالات العمليات والعناية المركزة فهي تبدأ من 15 ملم لصالة العمليات الواحدة وتعطي لكل pendant قياس 12 ملم اما في العناية المركزة فهو يبدأ من قياس 12 ملم لأول سرير ثم يتحول مباشرة الى 15 ملم بعد اول تقسيم",
+   "statement_en": "O2 starts at 12 mm in all wards; in theatres 15 mm for one theatre with 12 mm to each pendant; in critical care 12 mm to the first bed, then 15 mm after the first split.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "O2",
+    "diameter_mm": 15,
+    "section": "not_tail",
+    "departments": [
+     "theatre",
+     "critical"
+    ]
+   },
+   "interpretation": "The pipe that ends at a pendant or a bed is 12 mm; every section before it in a theatre or critical-care group is at least 15 mm."
+  },
+  {
+   "id": "ENG-051",
+   "status": "active",
+   "statement": "للمستشفيات التي تحتوي على اكثر 200 سرير يكون فيها خط الاوكسجين بين 42 ملم و 54 ملم",
+   "statement_en": "In hospitals of more than 200 beds the O2 main is between 42 mm and 54 mm.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "O2",
+    "diameter_mm": 42,
+    "section": "main",
+    "hospital_beds_gt": 200,
+    "expected_max_mm": 54
+   },
+   "interpretation": "Minimum 42 mm on the main; a main the pressure calculation makes larger than 54 mm is listed for review."
+  },
+  {
+   "id": "ENG-060",
+   "status": "active",
+   "statement": "الهواء الطبي يبدأ من قياس 12 ملم في كل اجنحة المستشفى باستثناء صالات العمليات والعناية المركزة فهي تبدأ من 15 ملم لصالة العمليات الواحدة وتعطي لكل pendant قياس 12 ملم اما في العناية المركزة فهو يبدأ من قياس 12 ملم لأول سرير ثم يتحول مباشرة الى 15 ملم بعد اول تقسيم",
+   "statement_en": "MA4 starts at 12 mm in all wards; in theatres 15 mm for one theatre with 12 mm to each pendant; in critical care 12 mm to the first bed, then 15 mm after the first split.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "MA4",
+    "diameter_mm": 15,
+    "section": "not_tail",
+    "departments": [
+     "theatre",
+     "critical"
+    ]
+   },
+   "interpretation": "The pipe that ends at a pendant or a bed is 12 mm; every section before it in a theatre or critical-care group is at least 15 mm."
+  },
+  {
+   "id": "ENG-061",
+   "status": "active",
+   "statement": "للمستشفيات التي تحتوي على اكثر 200 سرير يكون فيها خط الهواء الطبي بين 42 ملم و 54 ملم",
+   "statement_en": "In hospitals of more than 200 beds the MA4 main is between 42 mm and 54 mm.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "MA4",
+    "diameter_mm": 42,
+    "section": "main",
+    "hospital_beds_gt": 200,
+    "expected_max_mm": 54
+   },
+   "interpretation": "Minimum 42 mm on the main; a main the pressure calculation makes larger than 54 mm is listed for review."
+  },
+  {
+   "id": "ENG-070",
+   "status": "active",
+   "statement": "النايتروز عادة يصل لغلاف العمليات وال procedure room وال plaster room وال anesthesia room وقطره يبدأ عادة من 12 ملم لصالة ول 3 صالات 15 ملم ول 4 صالات 22 ملم ول 10 صالات 28 ملم ول 30 صالة 35 ملم",
+   "statement_en": "N2O: 12 mm for one theatre, 15 mm for 3, 22 mm for 4, 28 mm for 10, 35 mm for 30.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "N2O",
+    "diameter_mm": 15,
+    "theatres_gt": 2
+   },
+   "interpretation": "Read as steps: from 3 theatres 15 mm, from 4 theatres 22 mm, from 10 theatres 28 mm, from 30 theatres 35 mm (two theatres stay at 12 mm)."
+  },
+  {
+   "id": "ENG-071",
+   "status": "active",
+   "statement": "النايتروز عادة يصل لغلاف العمليات وال procedure room وال plaster room وال anesthesia room وقطره يبدأ عادة من 12 ملم لصالة ول 3 صالات 15 ملم ول 4 صالات 22 ملم ول 10 صالات 28 ملم ول 30 صالة 35 ملم",
+   "statement_en": "N2O: 12 mm for one theatre, 15 mm for 3, 22 mm for 4, 28 mm for 10, 35 mm for 30.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "N2O",
+    "diameter_mm": 22,
+    "theatres_gt": 3
+   },
+   "interpretation": "Read as steps: from 3 theatres 15 mm, from 4 theatres 22 mm, from 10 theatres 28 mm, from 30 theatres 35 mm (two theatres stay at 12 mm)."
+  },
+  {
+   "id": "ENG-072",
+   "status": "active",
+   "statement": "النايتروز عادة يصل لغلاف العمليات وال procedure room وال plaster room وال anesthesia room وقطره يبدأ عادة من 12 ملم لصالة ول 3 صالات 15 ملم ول 4 صالات 22 ملم ول 10 صالات 28 ملم ول 30 صالة 35 ملم",
+   "statement_en": "N2O: 12 mm for one theatre, 15 mm for 3, 22 mm for 4, 28 mm for 10, 35 mm for 30.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "N2O",
+    "diameter_mm": 28,
+    "theatres_gt": 9
+   },
+   "interpretation": "Read as steps: from 3 theatres 15 mm, from 4 theatres 22 mm, from 10 theatres 28 mm, from 30 theatres 35 mm (two theatres stay at 12 mm)."
+  },
+  {
+   "id": "ENG-073",
+   "status": "active",
+   "statement": "النايتروز عادة يصل لغلاف العمليات وال procedure room وال plaster room وال anesthesia room وقطره يبدأ عادة من 12 ملم لصالة ول 3 صالات 15 ملم ول 4 صالات 22 ملم ول 10 صالات 28 ملم ول 30 صالة 35 ملم",
+   "statement_en": "N2O: 12 mm for one theatre, 15 mm for 3, 22 mm for 4, 28 mm for 10, 35 mm for 30.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "N2O",
+    "diameter_mm": 35,
+    "theatres_gt": 29
+   },
+   "interpretation": "Read as steps: from 3 theatres 15 mm, from 4 theatres 22 mm, from 10 theatres 28 mm, from 30 theatres 35 mm (two theatres stay at 12 mm)."
+  },
+  {
+   "id": "ENG-074",
+   "status": "active",
+   "statement": "النايتروز عادة يصل لغلاف العمليات وال procedure room وال plaster room وال anesthesia room وقطره يبدأ عادة من 12 ملم لصالة ول 3 صالات 15 ملم ول 4 صالات 22 ملم ول 10 صالات 28 ملم ول 30 صالة 35 ملم",
+   "statement_en": "N2O usually reaches the theatre suite, procedure rooms, plaster rooms and anaesthesia rooms.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "check.gas_rooms",
+   "params": {
+    "gas": "N2O",
+    "strict": false,
+    "room_text_regex": "OPERAT|THEAT|\\bO\\.?R\\b|PROCEDURE|PLASTER|AN[A]?ESTH|عمليات|تخدير|جبس",
+    "departments": [
+     "theatre"
+    ]
+   },
+   "interpretation": "'Usually': a unit with N2O elsewhere is listed for review, not failed."
+  },
+  {
+   "id": "ENG-080",
+   "status": "active",
+   "statement": "يتم وضع غاز الـAGSS اين مايوضع غاز النايتروز عادة يبدأ عند 22 ملم واذا كان اكثر 13 متر فهو 28 ملم",
+   "statement_en": "AGSS is provided wherever N2O is provided.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "check.gas_companion",
+   "params": {
+    "gas": "N2O",
+    "requires": "AGSS"
+   }
+  },
+  {
+   "id": "ENG-081",
+   "status": "active",
+   "statement": "يتم وضع غاز الـAGSS اين مايوضع غاز النايتروز عادة يبدأ عند 22 ملم واذا كان اكثر 13 متر فهو 28 ملم",
+   "statement_en": "AGSS usually starts at 22 mm.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.start_diameter",
+   "params": {
+    "gas": "AGSS",
+    "diameter_mm": 22
+   }
+  },
+  {
+   "id": "ENG-082",
+   "status": "active",
+   "statement": "يتم وضع غاز الـAGSS اين مايوضع غاز النايتروز عادة يبدأ عند 22 ملم واذا كان اكثر 13 متر فهو 28 ملم",
+   "statement_en": "AGSS longer than 13 m is 28 mm.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "AGSS",
+    "diameter_mm": 28,
+    "path_length_gt_m": 13
+   },
+   "interpretation": "Length = the design length of the AGSS line from the plant to the terminal unit: every section on a line longer than 13 m is 28 mm. To confirm with the engineer."
+  },
+  {
+   "id": "ENG-090",
+   "status": "active",
+   "statement": "الهواء الجراحي يعطى فقط لغرف العمليات وغرف plaster room ويبدأ عادة من 15 ملم لأول صالة ويكون الخط الرئيسي لمستشفى بسعة 200 سرير 35 ملم او 42 ملم",
+   "statement_en": "Surgical air is given only to operating theatres and plaster rooms.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "check.gas_rooms",
+   "params": {
+    "gas": "SA7",
+    "strict": true,
+    "room_text_regex": "OPERAT|THEAT|\\bO\\.?R\\b|PLASTER|عمليات|جبس",
+    "departments": [
+     "theatre"
+    ]
+   }
+  },
+  {
+   "id": "ENG-091",
+   "status": "active",
+   "statement": "الهواء الجراحي يعطى فقط لغرف العمليات وغرف plaster room ويبدأ عادة من 15 ملم لأول صالة ويكون الخط الرئيسي لمستشفى بسعة 200 سرير 35 ملم او 42 ملم",
+   "statement_en": "Surgical air usually starts at 15 mm for the first theatre.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.start_diameter",
+   "params": {
+    "gas": "SA7",
+    "diameter_mm": 15
+   }
+  },
+  {
+   "id": "ENG-092",
+   "status": "active",
+   "statement": "الهواء الجراحي يعطى فقط لغرف العمليات وغرف plaster room ويبدأ عادة من 15 ملم لأول صالة ويكون الخط الرئيسي لمستشفى بسعة 200 سرير 35 ملم او 42 ملم",
+   "statement_en": "The surgical air main of a 200-bed hospital is 35 mm or 42 mm.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.min_diameter",
+   "params": {
+    "gas": "SA7",
+    "diameter_mm": 35,
+    "section": "main",
+    "hospital_beds_ge": 200,
+    "expected_max_mm": 42
+   }
+  },
+  {
+   "id": "ENG-100",
+   "status": "active",
+   "statement": "الـ CO2 يصل الى بعض غرف العمليات ويصل مختبرات وصالات الIVF وendoscopy room وعادة يبدأ من 15 ملم",
+   "statement_en": "CO2 reaches some theatres, laboratories, IVF rooms and endoscopy rooms.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "check.gas_rooms",
+   "params": {
+    "gas": "CO2",
+    "strict": false,
+    "room_text_regex": "OPERAT|THEAT|\\bO\\.?R\\b|(?<![A-Z])LAB(S|ORATOR(Y|IES))?(?![A-Z])|IVF|ENDOSCOP|عمليات|مختبر|ناظور",
+    "departments": [
+     "theatre"
+    ]
+   }
+  },
+  {
+   "id": "ENG-101",
+   "status": "active",
+   "statement": "الـ CO2 يصل الى بعض غرف العمليات ويصل مختبرات وصالات الIVF وendoscopy room وعادة يبدأ من 15 ملم",
+   "statement_en": "CO2 usually starts at 15 mm.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "sizing.start_diameter",
+   "params": {
+    "gas": "CO2",
+    "diameter_mm": 15
+   },
+   "interpretation": "Replaces the earlier minimum of 12 mm for CO2 (answer 18, 2026-11-22)."
+  },
+  {
+   "id": "ENG-110",
+   "status": "active",
+   "statement": "الغازات المطلوبة للمخدر والجراح حسب نوع صالة العمليات: الكسور orthopedic وجراحة المخ والاعصاب Neurosurgery: الجراح SA7*2, VAC*2, CO2*1؛ المخدر O2*2, N2O*1, MA4*2, AGSS*1. الجراحة العامة General surgery: الجراح والمخدر O2*2, N2O*2, SA7*2, VAC*2, CO2*1, MA4*2, AGSS*1. الولادة القيصرية Cesarean: الجراح O2*2, VAC*2؛ المخدر O2*2, N2O*1, VAC*1, MA4*1, AGSS*1. عند عدم ذكر تخصص الصالة فانها تأخذ كجراحة عامة واذا كان تخصص الصالة غير موجود هنا او في الHTM فانها أيضا تأخذ كجراحة عامة",
+   "statement_en": "Gases of the surgeon's and the anaesthetist's pendant by theatre speciality; a theatre with no speciality written, or one not in the table or in the HTM, is general surgery.",
+   "source": {
+    "by": "Mohammed Rabee",
+    "date": "2026-12-05",
+    "channel": "written rules sent through the owner"
+   },
+   "type": "terminal.theatre_pendants",
+   "params": {
+    "pendant_block_regex": "PENDANT|COLUMN|(?<![A-Z])PEN\\s*\\d*(?![A-Z])",
+    "surgeon_regex": "SURG|جراح",
+    "anaesthetist_regex": "AN[A]?EST|مخدر|تخدير",
+    "default": "general surgery",
+    "specialities": [
+     {
+      "name": "orthopaedic",
+      "room_text_regex": "ORTHOP|FRACTURE|كسور|عظام",
+      "surgeon": {
+       "SA7": 2,
+       "VAC": 2,
+       "CO2": 1
+      },
+      "anaesthetist": {
+       "O2": 2,
+       "N2O": 1,
+       "MA4": 2,
+       "AGSS": 1
+      }
+     },
+     {
+      "name": "neurosurgery",
+      "room_text_regex": "NEURO|اعصاب|أعصاب",
+      "surgeon": {
+       "SA7": 2,
+       "VAC": 2,
+       "CO2": 1
+      },
+      "anaesthetist": {
+       "O2": 2,
+       "N2O": 1,
+       "MA4": 2,
+       "AGSS": 1
+      }
+     },
+     {
+      "name": "caesarean",
+      "room_text_regex": "C[A]?ESAR|C\\W*SECTION|قيصري",
+      "surgeon": {
+       "O2": 2,
+       "VAC": 2
+      },
+      "anaesthetist": {
+       "O2": 2,
+       "N2O": 1,
+       "MA4": 1,
+       "VAC": 1,
+       "AGSS": 1
+      }
+     },
+     {
+      "name": "general surgery",
+      "surgeon": {
+       "O2": 2,
+       "N2O": 2,
+       "MA4": 2,
+       "SA7": 2,
+       "VAC": 2,
+       "AGSS": 1,
+       "CO2": 1
+      },
+      "anaesthetist": {
+       "O2": 2,
+       "N2O": 2,
+       "MA4": 2,
+       "SA7": 2,
+       "VAC": 2,
+       "AGSS": 1,
+       "CO2": 1
+      }
+     }
+    ]
+   },
+   "interpretation": "Applies to pendant blocks standing in an operating theatre. Gases written on the block itself stay and any difference is shown. A gas the table gives but that has no riser on the floor is listed, not invented. HTM theatre types beyond these four are not encoded: they fall to general surgery, as the footnote says."
+  }
+ ]
+}

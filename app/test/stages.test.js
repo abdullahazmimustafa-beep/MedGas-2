@@ -21,7 +21,7 @@ test('kind of an old run without meta.kind comes from its result', () => {
 
 test('no runs: the check is current and every station is idle', () => {
   const st = S.stationStates([]);
-  assert.deepStrictEqual(Object.values(st).map((x) => x.state), ['idle', 'idle', 'idle', 'idle']);
+  assert.deepStrictEqual(Object.values(st).map((x) => x.state), ['idle', 'idle', 'idle', 'idle', 'idle']);
   assert.strictEqual(S.currentStation([]), 'check');
 });
 
@@ -144,7 +144,7 @@ test('each step shows the time of the run it shows, and the edit step adds its e
     timed('R2', 'draw', '2026-12-07T08:20:00Z', 38, { status: 'done', outlets: { routed: 2, marked: 3 } }),
     timed('R1', 'check', '2026-12-07T08:18:00Z', 0.75, { status: 'checked', check: { ready: true, items: [] } })];
   const t = S.times(runs);
-  assert.deepStrictEqual(t.station, { check: 45, draw: 2280, repair: 3000, edit3: 330 });
+  assert.deepStrictEqual(t.station, { check: 45, questions: null, draw: 2280, repair: 3000, edit3: 330 });
   assert.strictEqual(t.total, 45 + 2280 + 3000 + 330);
 });
 test('a step not run has no time, and unknown is not zero', () => {
@@ -175,4 +175,87 @@ test('the recalculation of the same edit file keeps one clear name on every scre
   const bad = S.summary(run('R5', 'recalc', { status: 'problems', stage: 'recalc', recalc: { blocking: [{ code: 'LOOP' }] } }), {});
   assert.strictEqual(bad.next.primary.action, 'recalc-again');
   assert.strictEqual(bad.next.primary.label, 'أعد الحساب على ملف التعديل بعد حفظه');
+});
+
+// review finding 6: questions runs call the picture task when a key is saved
+test('questions runs count as using the agent when a key is saved', () => {
+  assert.strictEqual(S.usesApi('questions', { agent: true }), true);
+  assert.strictEqual(S.usesApi('questions', { agent: false }), false);
+  assert.strictEqual(S.who('questions', { agent: true }), 'Python + AI agent (room pictures)');
+  assert.strictEqual(S.who('questions', { agent: false }), 'Python only');
+  assert.match(S.who('chain', { agent: true }), /questions/);
+  const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
+  assert.ok(!app.includes('خطوتان فقط تستعملان'));
+  assert.match(app, /«الأسئلة»/);
+});
+
+// task M review I2: what the run could not settle is shown, on the questions stage and on draw runs
+test('questions summary lists the cards asked again after their answer (I-ANSWERS)', () => {
+  const item = { id: 'I-ANSWERS-c3-F1|R4', question: 'question already answered', note: 'card c3 asks again', code: 'I-ANSWERS', level: 'confirm', floor: 'F1', where_m: [12.3, 4.5], message: 'card c3 asks again' };
+  const s = S.summary(run('R2', 'questions', { status: 'questions', stage: 'reading', cards: 3, summary: { without_suggestion: 3 }, for_engineer: [item] }), {});
+  const a = s.attention.find((x) => x.code === 'answered_again');
+  assert.ok(a, JSON.stringify(s.attention));
+  assert.strictEqual(a.count, 1);
+  assert.deepStrictEqual(a.list, [item]);
+  assert.ok(a.text && a.text.includes('1'));
+  const none = S.summary(run('R3', 'questions', { status: 'questions', stage: 'reading', cards: 3, summary: {}, for_engineer: [] }), {});
+  assert.ok(!none.attention.some((x) => x.code === 'answered_again'));
+});
+
+test('a done draw says how many items there are to check (outlets not routed + items for the engineer)', () => {
+  const r = drawDone(170, 173, { for_engineer: [{ id: 'P-RISER' }, { id: 'I-PRESSURE-VAC', code: 'I-PRESSURE', level: 'fix' }],
+    outlets: { routed: 170, marked: 173, not_routed: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } });
+  const s = S.summary(run('R2', 'draw', r), {});
+  assert.strictEqual(s.done.count, 5);
+  assert.ok(s.done.text.includes('5'));
+  assert.strictEqual(S.summary(run('R4', 'draw', drawDone(5, 5)), {}).done.count, 0);
+});
+
+test('final review C1: an auto-planned draw with missing outlets offers the edit file, not complete connections', () => {
+  const runs = [run('R2', 'draw', drawDone(130, 131, { mode: 'auto-planned' })), run('R1', 'check', checkOk)];
+  assert.strictEqual(S.currentStation(runs, { hasKey: true }), 'edit3');
+  assert.strictEqual(S.summary(runs[0], { hasKey: true }).next.primary.action, 'edit');
+  const marked = [run('R2', 'draw', drawDone(10, 12, { mode: 'equipment' }))];
+  assert.strictEqual(S.summary(marked[0], { hasKey: true }).next.primary.action, 'repair');
+});
+
+test('final review I2: answers that no longer match the drawing are their own line on the questions stage', () => {
+  const again = { id: 'I-ANSWERS-c3-F1|R4', code: 'I-ANSWERS', level: 'confirm', question: 'question already answered', note: 'x' };
+  const orphan = { id: 'I-ORPHAN-F1-R12', code: 'I-ORPHAN', level: 'confirm', question: 'answer no longer matches the drawing', note: 'y', floor: 'F1', where_m: [1, 2] };
+  const s = S.summary(run('R2', 'questions', { status: 'none', stage: 'reading', cards: 0, summary: {}, for_engineer: [again, orphan] }), {});
+  const a = s.attention.find((x) => x.code === 'answered_again');
+  const o = s.attention.find((x) => x.code === 'orphan_answers');
+  assert.ok(a && o, JSON.stringify(s.attention));
+  assert.deepStrictEqual(a.list, [again]);
+  assert.deepStrictEqual(o.list, [orphan]);
+  assert.ok(o.text && o.text.includes('1'));
+});
+
+test('fix wave: the per-floor items of a run are one problem line per kind, fix-level apart', () => {
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const win = { MGStages: S, MGViewer: { itemsOf: () => [] } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'problems.js'), 'utf8'), { window: win, tr: (s, a) => (a ? s.replace(/\{(\d)\}/g, (_, i) => a[i]) : s) });
+  const it = (id, level) => ({ id, code: id.split('-').slice(0, 2).join('-'), level, question: id, note: 'n' });
+  const r = drawDone(10, 10, { for_engineer: [it('I-WALLS-F1-UNVERIFIED', 'confirm'), it('I-WALLS-F2-UNVERIFIED', 'confirm'), it('I-WALLS-F2-FAIL', 'fix'),
+    it('I-POSITIONS-F1', 'confirm'), it('I-POSITIONS-F2', 'confirm')] });
+  const list = win.MGProblems.problemsOf(run('R2', 'draw', r), null).filter((x) => x.kind === 'decision');
+  assert.strictEqual(list.length, 3);
+  assert.strictEqual(JSON.stringify(list.map((x) => x.group)), JSON.stringify(['fix', 'decide', 'decide']));
+});
+
+test('re-review N1 + m1: line texts name the marker layer; fix-level walls and envelope lines have their own wording', () => {
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const win = { MGStages: S, MGViewer: { itemsOf: () => [] } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'problems.js'), 'utf8'), { window: win, tr: (s, a) => (a ? s.replace(/\{(\d)\}/g, (_, i) => a[i]) : s) });
+  const it = (id, level) => ({ id, code: id.split('-').slice(0, 2).join('-'), level, question: id, note: 'n' });
+  const r = drawDone(10, 10, { for_engineer: [it('I-WALLS-F1-UNVERIFIED', 'confirm'), it('I-WALLS-F2-FAIL', 'fix'),
+    it('I-ENVELOPE-VERIFY-F1-UNVERIFIED', 'confirm'), it('I-ENVELOPE-VERIFY-F2-FAIL', 'fix'), it('I-POSITIONS-F1', 'confirm')] });
+  const titles = win.MGProblems.problemsOf(run('R2', 'draw', r), null).filter((x) => x.kind === 'decision').map((x) => x.title);
+  assert.strictEqual(titles.length, 5);
+  assert.ok(titles.includes(S.CHECK.walls_against_policy) && titles.includes(S.CHECK.envelope_outside), titles.join(' | '));
+  assert.notStrictEqual(S.CHECK.walls_against_policy, S.CHECK.walls_to_authorise);
+  assert.match(S.CHECK.walls_to_authorise, /MG-CHECK-WALL/);
+  assert.match(S.CHECK.open_positions, /MG-CHECK-OPEN/);
+  assert.match(S.CHECK.envelope_unproved, /MG-CHECK-ENVELOPE/);
+  assert.match(S.CHECK.walls_against_policy, /MG-CHECK[^-]/);
 });

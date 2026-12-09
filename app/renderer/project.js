@@ -44,7 +44,7 @@
       const node = h(o.onPick && st.run ? 'button' : 'div', { class: cls, 'aria-label': label, title: o.mini ? label : null, onclick: o.onPick && st.run ? () => o.onPick(s.key) : null },
         h('span', { class: 'valve' }, mark),
         o.mini ? null : h('span', { class: 'nm' }, s.name),
-        o.mini ? null : whoTag(s.key, { agent: s.key === 'draw' ? (st.run ? !!(st.run.meta && st.run.meta.agent) : !!C.state.settings.hasKey) : false }),
+        o.mini ? null : whoTag(s.key, { agent: s.key === 'draw' || s.key === 'questions' ? (st.run ? !!(st.run.meta && st.run.meta.agent) : !!C.state.settings.hasKey) : false }),
         o.mini || !o.times || o.times.station[s.key] === null || o.times.station[s.key] === undefined ? null : h('span', { class: 'tm', title: tr('وقت هذه الخطوة') }, '⏱ ' + S.duration(o.times.station[s.key])),
         o.mini ? null : h('span', { class: 'fig' }, o.running === s.key || st.state === 'running' ? '' : (st.run ? st.figure : [s.optional ? tr('عند الحاجة') : '', s.key === current ? tr('الخطوة التالية') : tr('لم يبدأ')].filter(Boolean).join(' · '))));
       wrap.append(node);
@@ -91,7 +91,7 @@
   }
 
   // Groups the engineer acts on: correct the drawing, decide, or just review.
-  const GROUP = { not_routed: 'fix', excluded: 'fix', rules_failed: 'fix', repair_left: 'fix', pressure: 'decide', for_engineer: 'decide', rules_review: 'decide', recalc_notices: 'info' };
+  const GROUP = { not_routed: 'fix', excluded: 'fix', rules_failed: 'fix', repair_left: 'fix', pressure: 'decide', for_engineer: 'decide', answered_again: 'decide', orphan_answers: 'decide', rules_review: 'decide', recalc_notices: 'info' };
   const GROUP_NAME = { fix: tr('يتطلب تصحيح الرسم'), decide: tr('يحتاج قرارًا هندسيًا'), info: tr('معلومة للمراجعة') };
   const GROUP_ICON = { fix: '✗', decide: '?', info: 'i' };
   const groupOf = (a) => GROUP[a.code] || (a.level === 'bad' ? 'fix' : a.level === 'warn' ? 'decide' : 'info');
@@ -104,6 +104,8 @@
     pressure: [tr('أسوأ مسار في هذا الغاز يتجاوز حد فقد الضغط.'), tr('افتح «الحسابات» وراجع المسار والمقاطع ذات الفقد الأكبر.')],
     for_engineer: [tr('المحرّك افترض قيمة لا يحسمها إلا المهندس.'), tr('راجع كل بند، وصحّح الرسم إن لم يكن الافتراض صحيحًا.')],
     rules_review: [tr('قاعدة لم يستطع المحرّك التحقق منها بالكامل.'), tr('تحقّق منها بنفسك.')],
+    answered_again: [tr('إجابتك عن هذا البند لم تُطبَّق، فعاد السؤال. ربما تغيّرت الغرفة في الرسمة منذ أجبت.'), tr('أجب عنه مرة أخرى، أو راجع الرسمة.')],
+    orphan_answers: [tr('الغرفة التي أجبت عنها تغيّرت في الرسمة (مكانها أو اسمها)، فلم تُطبَّق إجابتك عليها.'), tr('أجب عن الغرفة مرة أخرى في صفحة الأسئلة.')],
     recalc_notices: [tr('ملاحظات من قراءة خطوطك لم تمنع الحساب.'), tr('راجعها؛ لا يلزم إجراء إن كانت متوقعة.')],
   };
   const CHECK_EFFECT = { fix: [tr('ما لم يُصحَّح يبقى خارج الرسم.'), tr('صحّح في ملفك الأصلي ثم أعد الفحص.')], confirm: [tr('التطبيق سيكمل بافتراض.'), tr('تأكد من الافتراض قبل الرسم.')] };
@@ -210,6 +212,7 @@
       case 'recalc': return C.launch({ projectId: p.id, kind: 'recalc', editRunId: run.id });
       case 'recalc-other': return C.api.pickDxf().then((f) => (f ? C.launch({ projectId: p.id, kind: 'recalc', editRunId: run.id, editedPath: f }) : null));
       case 'recalc-again': return C.launch({ projectId: p.id, kind: 'recalc', fromRunId: meta.from, editedPath: (r.recalc || {}).edited });
+      case 'questions': return C.go('questions', { projectId: p.id, runId: run.id });
       case 'open-edit': return (r.recalc && r.recalc.edited) ? C.api.openFile(r.recalc.edited) : null;
       default: return null;
     }
@@ -250,6 +253,7 @@
       rr);
     const stop = stopBlock(s);
     if (stop) box.append(h('div', { class: 'pbody' }, stop));
+    else if (s.done) box.append(h('p', { class: 'pbody runmsg' }, s.done.text));     // task M: "done with N items to check"
     const computed = COMPUTED.includes(kind) && !stop && run.result && run.result.status !== 'problems';
     const cover = computed ? h('div', { class: 'cover-slot' }) : null;
     if (cover) box.append(cover);
@@ -427,6 +431,7 @@
   const STEPS = [['read', tr('قراءة الرسمة')], ['plan', tr('التخطيط')], ['route', tr('رسم المسارات')], ['export', tr('الحساب والتصدير')], ['verify', tr('التدقيق')]];
   const RUN_HINT = {
     check: tr('يقرأ الرسمة فقط ويعدّ ما يجب تصحيحه. من ثوانٍ إلى دقيقتين.'),
+    questions: tr('يقرأ ما لم يُحسم من الرسمة ويجهّز صور الأسئلة. من ثوانٍ إلى دقائق.'),
     draw: tr('نحو 5 دقائق لكل مئة مخرج، ونحو ساعة لألف مخرج. يمكنك ترك التطبيق مفتوحًا والعودة لاحقًا.'),
     repair: tr('يبحث عن وصلات مثبتة للمخارج غير الموصولة ثم يعيد الحساب والتدقيق. قد يستغرق أكثر من ساعة في مستشفى كبير.'),
     edit: tr('يكتب ملف DXF فيه المسارات خطًّا واحدًا على الطبقة MG-ROUTE. دقائق قليلة.'),
