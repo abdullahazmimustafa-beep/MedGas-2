@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -32,20 +33,55 @@ UNAMBIGUOUS_GAS_TOKENS = {"N2O", "MA4", "MA7", "SA7", "AGSS", "OXYGEN"}   # no o
 MEDICAL_SIGNAL = re.compile(r"GAZ|MED\W*GAS|MEDICAL\W*GAS|^MG[-_]|MGPS|\bGAS(ES)?\b", re.I)
 
 
+def _fold(s):
+    s = str(s or "")
+    if s.isascii():
+        return s
+    return "".join(ch for ch in unicodedata.normalize("NFKD", s) if not unicodedata.combining(ch))
+
+
+def _layer_words():
+    """task M: further gas words for layer names, from config/conventions.json "gas_layer_words" (configuration only)."""
+    try:
+        words = json.loads((CONFIG / "conventions.json").read_text(encoding="utf-8")).get("gas_layer_words", {}).get("words", [])
+    except (OSError, ValueError):
+        words = []
+    return {norm(_fold(w["word"])): (w["gas"], bool(w.get("alone")), bool(w.get("generic")), _fold(w["word"]).upper()) for w in words}
+
+
+LAYER_WORDS = _layer_words()
+# phrases first, then longer words, so that SURGICAL AIR is read before AIR; the package's own tokens keep their order
+_EXTRA = sorted({v[3] for v in LAYER_WORDS.values()}, key=lambda w: (-len(w.split()), -len(w), w))
+LAYER_GAS_TOKEN = re.compile(r"(?<![A-Z0-9])(" + "|".join([r"\s*".join(map(re.escape, w.split())) for w in _EXTRA] + [GAS_TOKEN.pattern[len("(?<![A-Z0-9])("):-len(")(?![A-Z0-9])")]])
+                             + r")(?![A-Z0-9])", re.I)
+
+
+def _layer_canon(tok):
+    k = norm(_fold(tok))
+    return LAYER_WORDS[k][0] if k in LAYER_WORDS else _canon(tok)
+
+
 def gas_of_layer(name: str):
     """The gas a layer carries: the whole name is a gas alias, or exactly one gas token appears in it as a word
     ("+MEDİKAL GAZ O2 HATTI", "MEDICAL GAS VACUUM LINE"). Words other services also use (O2, CO2, VAC, VACUUM,
     SUCTION, AGS: fire CO2, pump suction, vacuum cleaning, O2 sensors) count only in a name that also says medical
-    gas. Two different gases in one name: None (ambiguous)."""
+    gas. Two different gases in one name: None (ambiguous). task M: the further words of config/conventions.json
+    "gas_layer_words" (other languages; case and diacritics ignored) follow the same rule; a generic word (AIR) yields
+    to a specific gas id in the same name."""
     n = norm(name)
     for g, al in ALIASES.items():
         if n in al:
             return g
-    up = (name or "").upper()
-    toks = [m.group(1) for m in GAS_TOKEN.finditer(up)]
-    if not toks or not (MEDICAL_SIGNAL.search(up) or all(t in UNAMBIGUOUS_GAS_TOKENS for t in toks)):
+    up = _fold(name).upper()
+    nf = norm(up)
+    if nf in LAYER_WORDS and LAYER_WORDS[nf][1]:
+        return LAYER_WORDS[nf][0]
+    toks = [m.group(1) for m in LAYER_GAS_TOKEN.finditer(up)]
+    alone = lambda t: t in UNAMBIGUOUS_GAS_TOKENS or (norm(t) in LAYER_WORDS and LAYER_WORDS[norm(t)][1])
+    if not toks or not (MEDICAL_SIGNAL.search(up) or all(alone(t) for t in toks)):
         return None
-    found = {_canon(t) for t in toks}
+    specific = {_layer_canon(t) for t in toks if not (norm(t) in LAYER_WORDS and LAYER_WORDS[norm(t)][2])}
+    found = specific or {_layer_canon(t) for t in toks}
     return found.pop() if len(found) == 1 else None
 
 

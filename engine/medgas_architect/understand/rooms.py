@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -78,8 +79,28 @@ class FloorSpace:
         return None
 
 
+def fold(s):
+    """task M: text without diacritics (NFKD, combining marks dropped): ŞAFT -> SAFT, KORİDOR -> KORIDOR, oxygène -> oxygene.
+    Text without combining marks is returned unchanged."""
+    s = str(s or "")
+    if s.isascii():
+        return s
+    return "".join(ch for ch in unicodedata.normalize("NFKD", s) if not unicodedata.combining(ch))
+
+
+class _Folded:
+    """A vocabulary pattern matched ignoring case and diacritics (task M): pattern and text are both folded."""
+    __slots__ = ("rx",)
+
+    def __init__(self, rx):
+        self.rx = rx
+
+    def search(self, text, *a):
+        return self.rx.search(fold(text), *a)
+
+
 def _rx(words):
-    return re.compile("|".join(f"(?:{w})" for w in words), re.I)
+    return _Folded(re.compile("|".join(f"(?:{fold(w)})" for w in words), re.I))
 
 
 def layer_role(layer, cfg=None):
@@ -485,6 +506,11 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
             other_evidence = circ_text or elongated or bool(dept)
             if labelled_shaft and (area <= shaft_max or not other_evidence):
                 kind = "shaft"
+                if other_evidence:                  # task M: decided by the rule, but never silently (routing unchanged)
+                    why = "circulation text" if circ_text else ("corridor shape" if elongated else "department text")
+                    notes.append(f"{SHAFT_KEPT} {', '.join(repr(t.text.replace(chr(10), ' ')) for t in texts)} in a region of "
+                                 f"{area:.0f} m2 (shaft_max_area_m2 = {shaft_max:g}) that also has a {why}: kept as a shaft "
+                                 "(no pipes); listed for the engineer (plan item P-SHAFTLABEL)")
             elif circ_text or (not dept and not ctexts and (elongated or area >= 100)):
                 kind = "circulation"
             elif ctexts and src.search(cjoined) and not dept:
@@ -521,6 +547,7 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
 
 
 SHAFT_OVERRULED = "shaft label overruled:"     # engine 4.0: note prefix read by shaft_label_items
+SHAFT_KEPT = "shaft label kept against other evidence:"   # task M: note prefix read by shaft_label_items
 CIRC_BY_SHAPE = "circulation inferred from shape:"          # B1: note prefix read by the demand registry
 NAME_NOT_RECOGNISED = "room name not recognised:"           # B1: note prefix read by the demand registry
 BEDDED_NOT_CIRCULATION = "holds a patient position:"        # B1: reason / note prefix: shape circulation kept open
@@ -586,17 +613,24 @@ def note_bedded_shape_circulation(spaces, demands):
 
 def shaft_label_items(spaces):
     """engine 4.0: one plan item per region whose shaft label was overruled (see classify): floor, region, label and
-    area, for the engineer to confirm that the region is not a shaft. Sorted by floor and region id."""
+    area, for the engineer to confirm that the region is not a shaft. task M: also one per small region kept as a
+    shaft although it carries other evidence (a circulation or department text, the corridor shape), so that the
+    rule's decision is visible. Sorted by floor and region id."""
     items = []
     for fid in sorted(spaces):
         regs = spaces[fid].regions
         for rid in sorted(regs, key=lambda k: (len(k), k)):
             r = regs[rid]
             note = next((n for n in getattr(r, "notes", None) or [] if n.startswith(SHAFT_OVERRULED)), None)
+            kept = next((n for n in getattr(r, "notes", None) or [] if n.startswith(SHAFT_KEPT)), None)
             if note:
                 items.append({"id": f"P-SHAFTLABEL-{fid}-{rid}", "decision": "region labelled as a shaft but larger than a shaft",
                               "proposal": f"floor {fid}, region {rid}: " + note[len(SHAFT_OVERRULED):].strip()
                                           + ". Pipes may pass through it; if it is a shaft, answer the region as prohibited (no pipes) and run again."})
+            elif kept:
+                items.append({"id": f"P-SHAFTLABEL-{fid}-{rid}", "decision": "region labelled as a shaft and as another kind: kept as a shaft",
+                              "proposal": f"floor {fid}, region {rid}: " + kept[len(SHAFT_KEPT):].strip()
+                                          + ". No pipe passes through it; if it is not a shaft, answer the region with its kind and run again."})
     return items
 
 

@@ -425,7 +425,16 @@
   "SHAFT",
   "RISER",
   "DUCT",
-  "شفت"
+  "شفت",
+  "SCHACHT",
+  "INSTALLATIONSSCHACHT",
+  "GAINE",
+  "\\bŞAFT\\b",
+  "CAVEDIO",
+  "\\bDUCTO\\b",
+  "ШАХТА",
+  "مجرى",
+  "شافت"
  ],
  "shaft_max_area_m2": 30,
  "note_on_shaft_max_area_m2": "engine 4.0: a label matching shaft_vocabulary (SHAFT, RISER, DUCT...) makes a region larger than this a shaft too, unless the region has other evidence of another kind (a circulation text, the long-and-narrow corridor shape, or a department text); then it keeps that kind and the overruled label is listed for the engineer (plan item P-SHAFTLABEL with floor, region, label, area). A region whose only evidence is a shaft label stays a shaft whatever its size. Sizes: a service riser or duct is a few m2; a passenger lift shaft is about 2 x 2.5 m per car; a bed lift (about 2,000-2,500 kg, car about 1.4-1.5 x 2.4-2.7 m) needs a shaft of roughly 2.4-2.7 x 2.9-3.1 m, about 7-8 m2, so a bank of four bed lifts in one shaft is about 30 m2 or more (approximate figures from common lift-planning tables; they are why size alone never opens a region). 30 m2 is the size above which a shaft label meeting other evidence is not trusted to close a region. On the three learning drawings the regions taken as shafts by their drawn cross were 1.2-17 m2 (35 regions; one further crossed region of 654 m2 is a void, outside this rule). The drawn-cross shaft rule is not limited by this value.",
@@ -538,6 +547,54 @@
   "labels": [
    "MG[-_ ]?ZONES?",
    "MG[-_ ]?ZONES?[-_ ](ID|NAME|LABEL|TEXT|TAG)"
+  ]
+ },
+ "note_on_vocabulary_matching": "task M: every vocabulary of this file is matched ignoring case and diacritics (text and pattern are both folded: ŞAFT = SAFT, KORİDOR = KORIDOR, oxygène = OXYGENE). Words added in task M are whole words or explicit compounds (SCHACHT also reads German compounds such as INSTALLATIONSSCHACHT).",
+ "gas_layer_words": {
+  "note": "task M: further words that name a gas in a layer name (equipment/vocab.gas_of_layer), matched as whole words, ignoring case and diacritics. alone=true: the word names the gas by itself (no other building service uses it), so a layer named only by it is a gas layer. alone=false: other services use it too (air conditioning, French 'vide' = void, industrial compressed air, vacuum cleaning), so it counts only in a name that also says medical gas, like O2 and VAC already do. generic=true: the word yields to a specific gas id in the same name (MA7 AIR is MA7). Phrases are matched before their last word (SURGICAL AIR before AIR). Block names (terminal gases) do not use this list.",
+  "words": [
+   {
+    "word": "SAUERSTOFF",
+    "gas": "O2",
+    "alone": true
+   },
+   {
+    "word": "OXYGÈNE",
+    "gas": "O2",
+    "alone": true
+   },
+   {
+    "word": "SURGICAL AIR",
+    "gas": "SA7",
+    "alone": true
+   },
+   {
+    "word": "MEDICAL AIR",
+    "gas": "MA4",
+    "alone": true
+   },
+   {
+    "word": "VAKUUM",
+    "gas": "VAC",
+    "alone": false
+   },
+   {
+    "word": "VIDE",
+    "gas": "VAC",
+    "alone": false
+   },
+   {
+    "word": "DRUCKLUFT",
+    "gas": "MA4",
+    "alone": false,
+    "generic": true
+   },
+   {
+    "word": "AIR",
+    "gas": "MA4",
+    "alone": false,
+    "generic": true
+   }
   ]
  }
 }
