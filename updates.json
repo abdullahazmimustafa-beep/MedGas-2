@@ -1,8 +1,8 @@
 {
   "format": "medgas-updates/1",
   "app": {
-    "latest": "2.0.0-alpha.1",
-    "notes": "MedGas 2, first alpha: the first application under its own name, identifiers, data folder and update feed. No behaviour change yet."
+    "latest": "2.0.0-alpha.2",
+    "notes": "MedGas 2, second alpha: reads unmarked drawings and asks focused picture questions (engine 4.0); complete connections only for marked drawings (an automatically planned drawing goes to the edit file); no reading question on a marked drawing; answers that no longer match the drawing are shown; what a run cannot settle (open positions, wall crossings to authorise, pipe not proved inside the building, a floor with nothing routed and its cause) is listed per floor and marked on the output drawing."
   },
   "bundles": [
     {
@@ -33,9 +33,9 @@
       "name": "medgas-architect",
       "version": "4.0",
       "file": "bundles/medgas-architect-v4.0.zip",
-      "sha256": "133fa0c33e70bab050d27df1f97e85bd5b35a2edf7f5b575e7d3e21e3259c783",
-      "bytes": 301798,
-      "notes": "4.0: a drawing with no marks is read and planned automatically (a drawing with marks is routed as before); the engine asks the engineer picture questions about what it could not settle (symbol roles, room kinds, rooms a pipe crosses) and takes the answers from an answers file; an agent can look at pictures of unnamed rooms; what a run cannot settle (outlets not accounted for, pipe outside the building, pressure over the limit or not calculated, a question asked again after its answer, a shaft label decided against other evidence) is listed for the engineer, in the workbook sheet \"Items to check\" and as markers on layer MG-CHECK of the output drawing; shaft and gas-layer words in more languages. Earlier versions stay installed beside it."
+      "sha256": "334e7fd73f4a8626fa5aed03e35ad8513dcb9a1ca842249abf5710944c9c2ab7",
+      "bytes": 307000,
+      "notes": "4.0: a drawing with no marks is read and planned automatically (a drawing with marks is routed as before); the engine asks the engineer picture questions about what it could not settle (symbol roles, room kinds, rooms a pipe crosses) and takes the answers from an answers file; an agent can look at pictures of unnamed rooms; what a run cannot settle (outlets not accounted for, pipe outside the building, pressure over the limit or not calculated, a question asked again after its answer, a shaft label decided against other evidence) is listed for the engineer, in the workbook sheet \"Items to check\" and as markers on layer MG-CHECK of the output drawing; shaft and gas-layer words in more languages. Fix wave: a shaft label closes only a small region (larger ones are listed); zone marks are never room names; answers that no longer match the drawing are listed; open positions, wall crossings to authorise and pipe not proved inside the building are items per floor with a marker per place; a floor with nothing routed names its cause. Earlier versions stay installed beside it."
     }
   ],
   "more_bundles": [

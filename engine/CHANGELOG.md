@@ -103,6 +103,26 @@
   MG-CHECK markers instead of adding a second set.
 - **Shaft label kept against other evidence** is listed (`P-SHAFTLABEL`): a small room the rule keeps as a shaft although it
   also carries a circulation or department text is no longer decided silently (its kind and the routing are unchanged).
+- **Final fix wave** (plan 2 final review and Task 7t; general rules, tested in `tests/test_v40_fixwave.py`; marked drawings
+  give the same network and calculation as before, pinned on the CI sample):
+  - *Shaft label only for a small region* (Task 7t F4, `understand/rooms.py`): a shaft label makes a region a shaft only
+    when the region is at most `shaft_max_area_m2` (30 m2, reason and measurements in `config/conventions.json`). A larger
+    region keeps the kind it has without the label, whatever else it carries, and is listed (`P-SHAFTLABEL`, marker on
+    MG-CHECK). Replaces "a large region labelled only as a shaft stays a shaft": on one test hospital a 3,900-4,800 m2
+    open-plan region per floor carrying a RISER tag closed every route (0 of 900 routed).
+  - *Zone marks are never room names* (final review I1): a text on a zone layer (`zone_layer_patterns`) is not a room-name
+    candidate (`rooms.is_zone_mark`). The questions job builds no reading card for a marked drawing (the app's runner).
+  - *Answers that no longer match the drawing* (final review I2): an orphan keeps its place, label and answer; it is an item
+    `I-ORPHAN` (questions result, draw result, workbook, marker). Region signatures sort their labels and the match ignores
+    the order of the words (M4), so a re-saved DXF does not orphan an answer.
+  - *What was silent is an item* (Task 7t F1-F3, `validate/invariants.py`), one item per floor, one marker per place:
+    `I-POSITIONS` positions left open (marker `OPEN <id>`); `I-WALLS` wall crossings the independent verifier finds needing
+    the engineer's authorisation (G7 UNVERIFIED, confirm) or against the policy (G7 FAIL, fix) (marker `WALL`); `I-ENVELOPE`
+    also takes the verifier's G1 (pipe not provable inside the building; marker `ENVELOPE` per run of segments). The
+    verifier keeps its G7 and G1 lists whole (other checks stay capped at 400). The places are listed in `check-items.json`
+    `markers` and on the workbook sheet "Items to check" ("Marked places"); the run message counts the items.
+  - *A floor with nothing routed names its cause* (`I-STOPPED`): the router's failure for the floor, or the region the riser
+    or source stands in when no pipe may pass it, or the most frequent reasons; a stopped run's message quotes it.
 
 ## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own
