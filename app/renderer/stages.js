@@ -197,6 +197,7 @@
     rules_failed: (a) => tr('{0} من قواعد المهندس لم تتحقّق', [a.count]),
     rules_review: (a) => tr('{0} من القواعد تحتاج مراجعتك', [a.count]),
     for_engineer: (a) => tr('{0} بند لا يحسمه إلا المهندس', [a.count]),
+    answered_again: (a) => tr('{0} سؤال أُجيب عنه ويُسأل مجددًا', [a.count]),
     repair_left: (a) => tr('{0} مخرج تُرك لك لتصله بيدك', [a.count]),
     recalc_notices: (a) => tr('{0} ملاحظة من قراءة خطوطك', [a.count]),
   };
@@ -254,6 +255,9 @@
         { value: show(n), of: null, label: tr('سؤال'), level: n ? 'warn' : 'ok' },
         { value: show(sm.without_suggestion), of: null, label: tr('بلا اقتراح من الوكيل'), level: '' },
       ];
+      // task M (I-ANSWERS): a card asked again although it was answered: the answer did not take effect
+      const again = r.for_engineer || [];
+      if (again.length) s.attention.push({ level: 'warn', code: 'answered_again', count: again.length, list: again });
       s.next = n
         ? { text: tr('أجب عن الأسئلة، ثم اضغط «تابع» في صفحة الأسئلة.'), hint: tr('ما لا تجيب عنه يبقى على افتراضه.'), primary: { label: tr('افتح الأسئلة'), action: 'questions' } }
         : { text: tr('لا شيء يُسأل عنه: كل ما في الرسمة حُسم منها.') };
@@ -300,6 +304,9 @@
       s.figures.splice(1, 0, { value: show(r.repair.connected), of: null, label: tr('وصلة أُضيفت وثبتت'), level: 'ok' });
       s.figures.length = 4;
     }
+    // task M: the run's own count of what is left to check (outlets not routed + items for the engineer)
+    const nItems = (o.not_routed || []).length + (r.for_engineer || []).length;
+    s.done = { count: nItems, text: nItems ? tr('انتهى التشغيل، وبقي {0} بند للمراجعة.', [nItems]) : tr('انتهى التشغيل، ولا بند للمراجعة.') };
     const att = [];
     if (m) att.push({ level: 'bad', code: 'not_routed', count: m, list: o.not_routed || [] });
     if (over.length) att.push({ level: 'bad', code: 'pressure', count: over.length, gases: over });

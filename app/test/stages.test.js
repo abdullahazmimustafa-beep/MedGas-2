@@ -188,3 +188,25 @@ test('questions runs count as using the agent when a key is saved', () => {
   assert.ok(!app.includes('خطوتان فقط تستعملان'));
   assert.match(app, /«الأسئلة»/);
 });
+
+// task M review I2: what the run could not settle is shown, on the questions stage and on draw runs
+test('questions summary lists the cards asked again after their answer (I-ANSWERS)', () => {
+  const item = { id: 'I-ANSWERS-c3-F1|R4', question: 'question already answered', note: 'card c3 asks again', code: 'I-ANSWERS', level: 'confirm', floor: 'F1', where_m: [12.3, 4.5], message: 'card c3 asks again' };
+  const s = S.summary(run('R2', 'questions', { status: 'questions', stage: 'reading', cards: 3, summary: { without_suggestion: 3 }, for_engineer: [item] }), {});
+  const a = s.attention.find((x) => x.code === 'answered_again');
+  assert.ok(a, JSON.stringify(s.attention));
+  assert.strictEqual(a.count, 1);
+  assert.deepStrictEqual(a.list, [item]);
+  assert.ok(a.text && a.text.includes('1'));
+  const none = S.summary(run('R3', 'questions', { status: 'questions', stage: 'reading', cards: 3, summary: {}, for_engineer: [] }), {});
+  assert.ok(!none.attention.some((x) => x.code === 'answered_again'));
+});
+
+test('a done draw says how many items there are to check (outlets not routed + items for the engineer)', () => {
+  const r = drawDone(170, 173, { for_engineer: [{ id: 'P-RISER' }, { id: 'I-PRESSURE-VAC', code: 'I-PRESSURE', level: 'fix' }],
+    outlets: { routed: 170, marked: 173, not_routed: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } });
+  const s = S.summary(run('R2', 'draw', r), {});
+  assert.strictEqual(s.done.count, 5);
+  assert.ok(s.done.text.includes('5'));
+  assert.strictEqual(S.summary(run('R4', 'draw', drawDone(5, 5)), {}).done.count, 0);
+});

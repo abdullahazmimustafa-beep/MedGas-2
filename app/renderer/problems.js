@@ -55,7 +55,8 @@
     });
     groups.forEach((g) => {
       const head = g.code && S().CHECK[g.code] ? S().CHECK[g.code] : (g.first.question || g.first.id);
-      add({ kind: 'decision', textOnly: true, chip: CHIP.decide, group: 'decide', title: g.ids.length > 1 ? tr('{0} ({1} مجموعة)', [head, g.ids.length]) : head,
+      const fix = g.first.level === 'fix';                       // task M: invariant items of level "fix" are fixes
+      add({ kind: 'decision', textOnly: true, chip: fix ? CHIP.fix : CHIP.decide, group: fix ? 'fix' : 'decide', title: g.ids.length > 1 ? tr('{0} ({1} مجموعة)', [head, g.ids.length]) : head,
         detail: (g.ids.length > 1 ? tr('المجموعات: ') : '') + g.ids.join('، ') + (g.ids.length === 1 && g.first.note ? ' — ' + g.first.note : ''),
         text: [null, tr('المحرّك افترض قيمة لا يحسمها إلا المهندس.'), tr('راجع البند، وصحّح الرسم إن لم يكن الافتراض صحيحًا.')] });
     });

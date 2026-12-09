@@ -91,7 +91,7 @@
   }
 
   // Groups the engineer acts on: correct the drawing, decide, or just review.
-  const GROUP = { not_routed: 'fix', excluded: 'fix', rules_failed: 'fix', repair_left: 'fix', pressure: 'decide', for_engineer: 'decide', rules_review: 'decide', recalc_notices: 'info' };
+  const GROUP = { not_routed: 'fix', excluded: 'fix', rules_failed: 'fix', repair_left: 'fix', pressure: 'decide', for_engineer: 'decide', answered_again: 'decide', rules_review: 'decide', recalc_notices: 'info' };
   const GROUP_NAME = { fix: tr('يتطلب تصحيح الرسم'), decide: tr('يحتاج قرارًا هندسيًا'), info: tr('معلومة للمراجعة') };
   const GROUP_ICON = { fix: '✗', decide: '?', info: 'i' };
   const groupOf = (a) => GROUP[a.code] || (a.level === 'bad' ? 'fix' : a.level === 'warn' ? 'decide' : 'info');
@@ -104,6 +104,7 @@
     pressure: [tr('أسوأ مسار في هذا الغاز يتجاوز حد فقد الضغط.'), tr('افتح «الحسابات» وراجع المسار والمقاطع ذات الفقد الأكبر.')],
     for_engineer: [tr('المحرّك افترض قيمة لا يحسمها إلا المهندس.'), tr('راجع كل بند، وصحّح الرسم إن لم يكن الافتراض صحيحًا.')],
     rules_review: [tr('قاعدة لم يستطع المحرّك التحقق منها بالكامل.'), tr('تحقّق منها بنفسك.')],
+    answered_again: [tr('إجابتك عن هذا البند لم تُطبَّق، فعاد السؤال. ربما تغيّرت الغرفة في الرسمة منذ أجبت.'), tr('أجب عنه مرة أخرى، أو راجع الرسمة.')],
     recalc_notices: [tr('ملاحظات من قراءة خطوطك لم تمنع الحساب.'), tr('راجعها؛ لا يلزم إجراء إن كانت متوقعة.')],
   };
   const CHECK_EFFECT = { fix: [tr('ما لم يُصحَّح يبقى خارج الرسم.'), tr('صحّح في ملفك الأصلي ثم أعد الفحص.')], confirm: [tr('التطبيق سيكمل بافتراض.'), tr('تأكد من الافتراض قبل الرسم.')] };
@@ -251,6 +252,7 @@
       rr);
     const stop = stopBlock(s);
     if (stop) box.append(h('div', { class: 'pbody' }, stop));
+    else if (s.done) box.append(h('p', { class: 'pbody runmsg' }, s.done.text));     // task M: "done with N items to check"
     const computed = COMPUTED.includes(kind) && !stop && run.result && run.result.status !== 'problems';
     const cover = computed ? h('div', { class: 'cover-slot' }) : null;
     if (cover) box.append(cover);
