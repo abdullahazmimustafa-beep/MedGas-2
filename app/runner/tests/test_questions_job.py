@@ -38,14 +38,15 @@ def unmarked(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def installed(tmp_path_factory):
-    """The 4.0 bundle, built from engine/ and installed the way the application installs one."""
+    """The engine bundle (4.0 or later), built from engine/ and installed the way the application installs one."""
     from build_bundle import build_bundle
     root = tmp_path_factory.mktemp("bundles")
-    z = root / "medgas-architect-v4.0.zip"
+    v = (Path(ENGINE) / "VERSION").read_text().strip()
+    z = root / f"medgas-architect-v{v}.zip"
     build_bundle(ENGINE, z)
     res = B.install(z, root / "installed")
     assert res["ok"], res
-    return root / "installed" / "medgas-architect" / "4.0"
+    return root / "installed" / "medgas-architect" / v
 
 
 def spec_for(drawing, out, **kw):
@@ -143,7 +144,7 @@ def test_the_job_through_the_installed_bundle_stamps_the_stage(unmarked, install
     line = [x for x in p.stdout.splitlines() if x.startswith("MEDGAS-RESULT ")][-1]
     res = json.loads(line[len("MEDGAS-RESULT "):])
     assert res["status"] == "questions" and res["stage"] == "reading" and res["kind"] == "questions" and res["stamp"]["stage"] == "0b questions"
-    assert res["stamp"]["bundle"] == "medgas-architect 4.0"
+    assert res["stamp"]["bundle"] == "medgas-architect " + (ENGINE / "VERSION").read_text().strip()
     assert (tmp_path / "q" / "job-result.json").exists()
 
 

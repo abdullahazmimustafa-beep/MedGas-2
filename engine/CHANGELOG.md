@@ -1,6 +1,24 @@
 # Changelog
 
-## 4.0 (in development)
+## 4.1
+- **Recurring marking slips are assumptions, not one fix per block** (task Z; `equipment/read.py`, settings in
+  `config/conventions.json` `marked_drawing_assumptions`; tests `tests/test_v41_assumed_marks.py`):
+  - *Near-zone unit* (rule `nearest_zone`): a terminal outside every MG-ZONE polygon whose distance to the nearest polygon
+    is at most `zone_snap_m` (1.0 m, measured in metres whatever the drawing unit) belongs to that group when every other
+    group is at least `zone_snap_margin_ratio` (2.0) times farther. Farther units, and units about as near two groups,
+    stay `no_zone` (fix); the ambiguity is written in the issue.
+  - *Unit on a non-gas layer* (rule `non_gas_layer`): a terminal-unit block on a non-gas layer inside a group whose own
+    name or labels declare its gases (basis `name` / `block labels`) is read with those gases. A block that declares no
+    gases (a count, a type or nothing) stays `terminal_off_gas_layer` (fix); a block standing on a unit already read on a
+    gas layer is not read twice. Only blocks that stay unread are counted in `ignored`.
+  - *One item per floor and rule*: `plan["assumed_terminals"]` (also `equipment.json` `assumed`) feeds the run's check
+    (`validate/invariants.py` `assumed_items`: `I-ASSUMED-ZONE-<floor>` / `I-ASSUMED-LAYER-<floor>`, level confirm) and
+    the app's drawing check (`zone_assumed` / `layer_assumed`, every place listed). Each unit is marked `ASSUMED <id>` on
+    the grey layer `MG-CHECK-ASSUMED` and listed under "Marked places" in the workbook sheet "Items to check" with its
+    reason; its demand carries the reason and needs the engineer; its position state is `assumed`.
+  - A drawing without such slips gives the same network and calculation as 4.0 (CI sample pinned).
+
+## 4.0
 - Source moved into the MedGas 2 repository (`engine/`); the engine is developed and tested here from now on.
 - Reproducible bundle builder: `tools/build_bundle.py <src> <out_zip>` writes the runtime bundle with sorted entries,
   a fixed timestamp and fixed permissions, so the same tree always gives a byte-identical zip (prints its sha256).

@@ -1,7 +1,7 @@
 {
   "name": "medgas-2",
   "productName": "MedGas 2",
-  "version": "2.0.0-alpha.2",
+  "version": "2.0.0-alpha.3",
   "description": "MedGas 2: desktop shell for the MedGas engine bundles. Installed beside the first application; shares nothing with it.",
   "main": "main.js",
   "private": true,

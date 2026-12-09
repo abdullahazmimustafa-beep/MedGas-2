@@ -30,5 +30,5 @@ cp "$REPO/updates.json" "$A/build/check_pack.py" "$W/"
 cp "$A/build/icon/medgas.icns" "$W/medgas.icns"
 "$PY" -B "$W/check_pack.py" "$W/app" --bundles "$W/bundles" --feed "$W/updates.json"
 tar czf "$OUT/medgas-app-pack.tar.gz" -C "$W" app bundles medgas.icns updates.json check_pack.py
-tar tzf "$OUT/medgas-app-pack.tar.gz" | grep -E '^app/(lib/answers.js|lib/chain.js|renderer/questions.js|runner/questions_job.py|templates/MedGas-Block-Template.dxf)$|^bundles/medgas-(architect-v4.0|recalc-0.3).zip$'
+tar tzf "$OUT/medgas-app-pack.tar.gz" | grep -E '^app/(lib/answers.js|lib/chain.js|renderer/questions.js|runner/questions_job.py|templates/MedGas-Block-Template.dxf)$|^bundles/medgas-(architect-v4.1|recalc-0.3).zip$'
 echo "pack written: $OUT/medgas-app-pack.tar.gz"

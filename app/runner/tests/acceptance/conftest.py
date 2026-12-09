@@ -8,7 +8,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[4]
 JOB = REPO / "app" / "runner" / "job.py"
-BUNDLE_ZIP = REPO / "bundles" / "medgas-architect-v4.0.zip"
+BUNDLE_ZIP = REPO / "bundles" / "medgas-architect-v4.1.zip"
 sys.path.insert(0, str(Path(__file__).parent))
 import drawings  # noqa: E402
 

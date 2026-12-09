@@ -21,7 +21,7 @@ from gen_drawings import Frame, Spec, build  # noqa: E402
 def bundle_dir(tmp_path_factory):
     dest = tmp_path_factory.mktemp("bundle")
     r = subprocess.run([sys.executable, str(REPO / "app/runner/bundle.py"), "install",
-                        str(REPO / "bundles/medgas-architect-v4.0.zip"), str(dest)],
+                        str(REPO / "bundles/medgas-architect-v4.1.zip"), str(dest)],
                        capture_output=True, text=True, cwd=REPO)
     assert r.returncode == 0, r.stdout + r.stderr
     found = sorted(glob.glob(str(dest / "*" / "*")))

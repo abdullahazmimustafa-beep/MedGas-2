@@ -1,8 +1,8 @@
 {
   "format": "medgas-updates/1",
   "app": {
-    "latest": "2.0.0-alpha.2",
-    "notes": "MedGas 2, second alpha: reads unmarked drawings and asks focused picture questions (engine 4.0); complete connections only for marked drawings (an automatically planned drawing goes to the edit file); no reading question on a marked drawing; answers that no longer match the drawing are shown; what a run cannot settle (open positions, wall crossings to authorise, pipe not proved inside the building, a floor with nothing routed and its cause) is listed per floor and marked on the output drawing."
+    "latest": "2.0.0-alpha.3",
+    "notes": "MedGas 2, third alpha: engine 4.1. A marked drawing whose units sit just outside their zone or on a non-gas layer (with their gases written in the block) is read and drawn whole; these units are one item per floor to confirm, marked on the grey layer MG-CHECK-ASSUMED, instead of a fix per unit. The new-project screen no longer asks to prepare the drawing: upload it as received; the app reads it and asks you."
   },
   "bundles": [
     {
@@ -36,6 +36,14 @@
       "sha256": "9448ce63ba12d9915dcf2f5713a03964fcfb65d096706703ac8ddd8ebe8d5dc4",
       "bytes": 307927,
       "notes": "4.0: a drawing with no marks is read and planned automatically (a drawing with marks is routed as before); the engine asks the engineer picture questions about what it could not settle (symbol roles, room kinds, rooms a pipe crosses) and takes the answers from an answers file; an agent can look at pictures of unnamed rooms; what a run cannot settle (outlets not accounted for, pipe outside the building, pressure over the limit or not calculated, a question asked again after its answer, a shaft label decided against other evidence) is listed for the engineer, in the workbook sheet \"Items to check\" and as markers on layer MG-CHECK of the output drawing; shaft and gas-layer words in more languages. Fix wave: a shaft label closes only a small region (larger ones are listed); zone marks are never room names; answers that no longer match the drawing are listed; open positions, wall crossings to authorise and pipe not proved inside the building are items per floor with a marker per place (wall crossings, open positions and unproved pipe on their own grey layers MG-CHECK-WALL, -OPEN, -ENVELOPE; MG-CHECK in red keeps what needs action); a floor with nothing routed names its cause. Earlier versions stay installed beside it."
+    },
+    {
+      "name": "medgas-architect",
+      "version": "4.1",
+      "file": "bundles/medgas-architect-v4.1.zip",
+      "sha256": "6ee446e2288579b7c81d0d6c12ec7a87f12b2de50ffe2f70ba6a06fb0439498b",
+      "bytes": 311838,
+      "notes": "4.1: two slips that recur in marked drawings no longer need a fix per block: a unit just outside one zone polygon (up to 1 m, clearly nearer that zone) is assigned to it, and a unit on a non-gas layer inside a zone whose block writes its gases is read with them. Each rule is one item per floor for the engineer to confirm, the units marked ASSUMED on the grey layer MG-CHECK-ASSUMED and listed in the workbook; farther or ambiguous units, and blocks that write no gases, stay to fix. Drawings without these slips give the same results as 4.0. Earlier versions stay installed beside it."
     }
   ],
   "more_bundles": [

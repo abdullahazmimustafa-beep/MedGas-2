@@ -21,6 +21,14 @@ Reported, never guessed: an outlet outside every group (`no_zone`), a group with
 (`zone_avsu_count`), a gas-layer block with an unknown name outside every group (`unknown_equipment`).
 Gas sets read from block names can be fixed by an engineer rule of type `terminal.gases`.
 
+**Assumed, listed once (engine 4.1).** Two slips that recur are settled by a general rule and listed as one confirm item
+per floor and rule (`I-ASSUMED`; grey markers `ASSUMED <id>` on layer `MG-CHECK-ASSUMED`; the check shows
+`zone_assumed` / `layer_assumed`): a unit outside every group but within `zone_snap_m` (1.0 m) of one group, the next
+group at least `zone_snap_margin_ratio` (2) times farther, belongs to that group; a terminal-unit block on a non-gas layer
+inside a group whose own name or labels declare its gases is read with those gases. Farther or ambiguous units stay
+`no_zone`, and blocks that declare no gases stay `terminal_off_gas_layer`, both to fix. Settings:
+`config/conventions.json` `marked_drawing_assumptions`.
+
 ## What the package reads from the architecture itself
 
 - Floors are the large connected regions of the architecture's line work, whether it is drawn at the top level or
