@@ -100,16 +100,24 @@ def test_f1_outlet_beyond_touch_is_a_question_and_blocks_the_verdicts(tmp_path):
                               {"attach": {ask[0]["symbol"]: True}})
     assert mismatches("outlet_035", nets2, res2) == []
     assert res2["gases"]["VAC"]["source_flow_lpm"] == X.expected("VAC", "outlet_035")["source_flow"]
-    assert any(n["kind"] == "attached_beyond_drafting" for n in res2["notes"])
+    # an attachment the engineer answered beyond TOUCH_M is listed per unit
+    assert any(n["kind"] == "attached_by_answer" and n["gap_m"] == pytest.approx(0.35, abs=0.005) for n in res2["notes"])
 
 
 def test_f1_attachment_beyond_drafting_tolerance_gets_a_note(tmp_path):
     model, nets, res = run(tmp_path, "outlet_030")
     assert mismatches("outlet_030", nets, res) == []
-    notes = [n for n in res["notes"] if n["kind"] == "attached_beyond_drafting" and n["name"] == "BHU" and n["gap_m"] > 0.25]
-    # the unit 0.30 m off its three pipe ends: one note per gas (the reviewer's other units stand 0.10 m off, also
-    # beyond the 0.08 m drafting tolerance, so they carry notes too); notes do not change the status
-    assert sorted(n["gas"] for n in notes) == sorted(F.GASES) and all(n["gap_m"] == pytest.approx(0.30, abs=0.005) for n in notes)
+    # coordinator decision 2026-12-10: ONE aggregated item per gas and floor for attachments between drafting tolerance
+    # and TOUCH_M. Ground floor: all six units of each gas (the reviewer draws units 0.10 m off; one at 0.30 m), and the
+    # plant 0.20 m off the source run; first floor: six units at 0.10 m
+    notes = [n for n in res["notes"] if n["kind"] == "attached_beyond_drafting"]
+    assert len(notes) == len(F.GASES) * 2
+    ground = {n["gas"]: n for n in notes if n["floor"] == "GROUND FLOOR PLAN"}
+    assert sorted(ground) == sorted(F.GASES)
+    assert all(n["count"] == 7 and n["largest_m"] == pytest.approx(0.30, abs=0.005) for n in ground.values())
+    first = [n for n in notes if n["floor"] == "FIRST FLOOR PLAN"]
+    assert all(n["count"] == 6 and n["largest_m"] == pytest.approx(0.10, abs=0.005) for n in first)
+    assert "7 units attached" in ground["O2"]["text"] or "7 symbols attached" in ground["O2"]["text"]
     assert res["status"] == "COMPLETE"
 
 

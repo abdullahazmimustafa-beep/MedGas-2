@@ -73,6 +73,10 @@ JUMP_LATERAL_FRACTION = 1.0 / 3.0   # ... when their lateral offset is within SN
 JUMP_FACING_COS = -0.98     # ... and their directions are opposite within about 11 degrees
 TOUCH_M = 0.30              # a pipe end this close to a strong gas symbol is attached to it (also: proven source at a plant symbol)
 FREE_M = 0.12               # same for a weak symbol (an architect's exported family)
+# Coordinator decision 2026-12-10, provisional: a terminal symbol that no pipe of any gas reaches is listed once with its
+# place and makes the result INCOMPLETE (counted in the summary), but marks no gas's source flow partial (its gases are unknown).
+PIPELESS_SYMBOL_MARKS_GAS_PARTIAL = False
+ATTACH_NOTE_MAX_M = 0.30    # units attached between HEAL_MAX_M and this: ONE aggregated note per gas and floor (= TOUCH_M)
 NEAR_UNIT_M = 1.00          # a pipe end beyond TOUCH_M but this close to a terminal unit it does not reach: question "attach?"
 BED_TOUCH_M = 1.50          # a pipe end this close to a bed with no unit symbol counts as serving that bed
 RISER_RADIUS_MAX_M = 0.08   # a circle on a gas layer no larger than this is a riser mark
@@ -227,6 +231,7 @@ EVIDENCE = {
     "JUMP_M": "= HEAL_MAX_M (was 1.30 m: metre-scale, removed by the owner's decision of 2026-12-09)",
     "JUMP_LATERAL_FRACTION": _INHERITED, "JUMP_FACING_COS": _INHERITED, "TOUCH_M": _INHERITED, "FREE_M": _INHERITED,
     "BED_TOUCH_M": _INHERITED,
+    "ATTACH_NOTE_MAX_M": "coordinator decision 2026-12-10, provisional: one aggregated item per gas and floor between 0.08 and 0.30 m (= TOUCH_M); beyond, the per-unit attach question",
     "NEAR_UNIT_M": "provisional, unproven: chosen to catch an outlet drawn a little off its pipe end (reviewer's case: 0.35 m); only asks, never attaches by itself", "RISER_RADIUS_MAX_M": _INHERITED, "RISER_CIRCLE_PAD_M": _INHERITED, "BOX_INSIDE_M": _INHERITED,
     "FREE_BOX_M": _INHERITED, "PORT_M": _INHERITED, "UNIT_MERGE_M": _INHERITED, "OUTLET_SET_M": _INHERITED,
     "RISER_REACH_M": _INHERITED, "RISER_MATCH_M": _INHERITED, "UNIT_REACH_M": _INHERITED, "SOURCE_REACH_M": _INHERITED,

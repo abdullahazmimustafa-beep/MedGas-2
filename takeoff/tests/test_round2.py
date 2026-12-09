@@ -201,7 +201,11 @@ def test_every_terminal_symbol_is_accounted_for(org):
     assert states[("BED HEAD UNIT", "unconnected")] == ["terminal symbol: no line of a confirmed gas layer reaches it"]
     assert states[("GAS PANEL", "not_a_unit")] == ["block holds a gas text but no gas line reaches it"]
     assert states[("BED HEAD UNIT", "not_a_unit")] == ["outside every plan sheet"]
-    assert any(x["kind"] == "terminal_symbol_without_pipe" and x["units"] == 1 for x in result["excluded"])
+    x = [x for x in result["excluded"] if x["kind"] == "terminal_symbol_without_pipe"]
+    # decision b (2026-12-10): listed once with its place, counted in the summary, no gas marked partial
+    assert len(x) == 1 and x[0]["units"] == 1 and len(x[0]["places"]) == 1 and x[0]["gas"] is None
+    assert result["summary"]["units_excluded"] >= 1 and result["summary"]["terminal_symbols_without_pipe"] == 1
+    assert all(g["source_flow_partial"] is False for g in result["gases"].values())
     assert result["status"] == "INCOMPLETE"
 
 

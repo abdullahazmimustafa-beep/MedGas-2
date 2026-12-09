@@ -484,10 +484,20 @@ def _symbol_exclusions(out, model):
     """Terminal symbols that stand outside every group: with no gas line at all, or on a line tied to no valve box.
     A pipe end that stops near a unit it does not reach is a question (attach?) and holds back the verdicts of its gas.
     An attachment beyond drafting tolerance is a note."""
+    floor_of = {sh["id"]: sh["name"] for sh in model.get("sheets", [])}
+    agg = defaultdict(list)
     for a in model.get("attachments", []):
-        out["notes"].append({"kind": "attached_beyond_drafting", "gas": a["gas"], "symbol": a["symbol"], "name": a["name"], "gap_m": a["gap_m"],
-                             "answered": a["answered"], "text": "%s pipe end attached to %s across %.2f m (beyond drafting tolerance %.2f m)"
-                             % (a["gas"], a["name"], a["gap_m"], C.HEAL_MAX_M)})
+        if a["answered"] and a["gap_m"] > C.TOUCH_M:      # attached because the engineer said so: listed per unit
+            out["notes"].append({"kind": "attached_by_answer", "gas": a["gas"], "symbol": a["symbol"], "name": a["name"], "gap_m": a["gap_m"],
+                                 "floor": floor_of.get(a["sheet"]), "at": a["at"],
+                                 "text": "%s pipe end attached to %s across %.2f m by the engineer's answer" % (a["gas"], a["name"], a["gap_m"])})
+        elif a["gap_m"] <= C.ATTACH_NOTE_MAX_M:
+            agg[(a["gas"], a["sheet"])].append(a)
+    for (gas, sid), xs in sorted(agg.items(), key=lambda kv: (kv[0][0], kv[0][1])):   # one item per gas and floor (decision a)
+        big = max(x["gap_m"] for x in xs)
+        out["notes"].append({"kind": "attached_beyond_drafting", "gas": gas, "floor": floor_of.get(sid), "sheet": sid, "count": len(xs),
+                             "largest_m": big, "symbols": sorted(x["symbol"] for x in xs),
+                             "text": "%d units attached %.2f-%.2f m from their %s pipe end, largest %.2f m" % (len(xs), C.HEAL_MAX_M, C.ATTACH_NOTE_MAX_M, gas, big)})
     reached = defaultdict(set)
     for c in model.get("components", []):
         for h in c["touch"]:
@@ -509,7 +519,9 @@ def _symbol_exclusions(out, model):
     rows = [r for r in model.get("symbol_accounting", []) if r["state"] == "unconnected" and r.get("unit") is None]
     if rows:
         out["excluded"].append({"kind": "terminal_symbol_without_pipe", "gas": None, "units": len(rows), "metres": 0.0,
-                                "reason": "terminal symbol that no line of a confirmed gas layer reaches", "unit_ids": [r["h"] for r in rows]})
+                                "reason": "terminal symbol that no line of a confirmed gas layer reaches (its gases are unknown: no gas is marked partial)",
+                                "unit_ids": [r["h"] for r in rows],
+                                "places": [{"symbol": r["h"], "name": r["n"], "sheet": r["sheet"], "at": r["c"]} for r in rows]})
     by = defaultdict(set)
     for r in model.get("symbol_accounting", []):
         if r["state"] == "unconnected" and r.get("unit") is not None:
@@ -603,7 +615,8 @@ def _status(out):
     out["status"] = "COMPLETE" if not out["excluded"] and not out["not_judged"] and not out["questions"] and out["gases"] else "INCOMPLETE"
     out["summary"] = {"status": out["status"], "units_excluded": units, "metres_excluded": metres,
                       "unit_gas_pairs_excluded_note": "units are counted per gas: a unit missing for two gases counts twice",
-                      "excluded_items": len(out["excluded"]), "gases_not_judged": sorted({x["gas"] for x in out["not_judged"]}),
+                      "excluded_items": len(out["excluded"]),
+                      "terminal_symbols_without_pipe": sum(x["units"] for x in out["excluded"] if x["kind"] == "terminal_symbol_without_pipe"), "gases_not_judged": sorted({x["gas"] for x in out["not_judged"]}),
                       "questions_open": len(out["questions"])}
 
 
