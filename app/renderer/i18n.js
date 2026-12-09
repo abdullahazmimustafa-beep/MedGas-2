@@ -10,6 +10,8 @@
  "أنابيب لا يمكن إثبات أنها داخل المبنى: علامة ENVELOPE على طبقة MG-CHECK-ENVELOPE (رمادية).": "Pipe that cannot be proved inside the building: marked ENVELOPE on layer MG-CHECK-ENVELOPE (grey).",
  "اختراقات جدران تخالف سياسة الاختراق: علامة WALL حمراء على طبقة MG-CHECK. غيّر مسار الأنبوب.": "Wall penetrations against the penetration policy: marked WALL in red on layer MG-CHECK. Reroute the pipe.",
  "أنبوب خارج المبنى: علامة ENVELOPE حمراء على طبقة MG-CHECK. أعد رسمه داخل المبنى ثم أعد الحساب.": "Pipe outside the building: marked ENVELOPE in red on layer MG-CHECK. Redraw it inside the building, then recalculate.",
+ "ارفع الرسمة كما وصلتك؛ التطبيق يقرأها ويسألك.": "Upload the drawing as you received it; the app reads it and asks you.",
+ "للرسومات التي تعلّمها بنفسك (اختياري)": "For drawings you mark yourself (optional)",
  "اقبل الاقتراح للكل": "Accept the proposal for all",
  "استبعدها كلها": "Exclude them all",
  "اعرضها على المخطط": "Show them on the drawing",

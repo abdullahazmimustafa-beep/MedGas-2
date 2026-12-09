@@ -90,27 +90,24 @@
     const beds = h('input', { type: 'number', min: '1', step: '1', value: d.beds || '', placeholder: tr('اختياري'), id: 'npBeds', class: 'np-beds' });
     const bundle = h('select', { 'aria-label': tr('إصدار المحرّك') }, list.map((b) => h('option', { value: b.version, selected: def && b.version === def.version }, `${b.name} ${b.version}`)));
     const agent = h('input', { type: 'checkbox', id: 'useAgent', checked: !!state.settings.hasKey });
-    const ack = h('input', { type: 'checkbox', id: 'ack', checked: !!d.ack });
     const startBtn = h('button', { class: 'primary np-go' }, tr('ابدأ: فحص الرسمة ثم الرسم والحساب'));
     const fit = () => { const n = title.value.length; title.style.fontSize = (n > 44 ? 20 : n > 30 ? 26 : n > 20 ? 32 : 38) + 'px'; title.title = title.value; };
     title.addEventListener('input', fit);
-    const save = () => Object.assign(d, { name: title.value, beds: beds.value, ack: ack.checked });
+    const save = () => Object.assign(d, { name: title.value, beds: beds.value });
     const num = (n) => h('span', { class: 'np-num', 'data-n': String(n) }, String(n));
-    const step = (n, cls, ...kids) => h('div', { class: 'np-step ' + (cls || ''), 'data-step': String(n) }, h('div', { class: 'np-rail' }, num(n), n < 3 ? h('i', {}) : null), h('div', { class: 'np-card' }, ...kids));
-    const s1 = step(1, '', h('div', { class: 'np-two' }, h('div', {}, h('b', {}, tr('ملف الرسمة')), h('div', {}, fileName)),
+    const step = (n, cls, ...kids) => h('div', { class: 'np-step ' + (cls || ''), 'data-step': String(n) }, h('div', { class: 'np-rail' }, num(n), n < 2 ? h('i', {}) : null), h('div', { class: 'np-card' }, ...kids));
+    // MedGas 2 has no drawing preparation (task Z addendum): the drawing is uploaded as received; the app reads it and asks.
+    // The marking rules are reachable only from the start screen, for an engineer who marks a drawing himself (optional).
+    const s1 = step(1, '', h('div', { class: 'np-two' }, h('div', {}, h('b', {}, tr('ملف الرسمة')), h('div', {}, fileName), h('div', { class: 'muted np-hint' }, tr('ارفع الرسمة كما وصلتك؛ التطبيق يقرأها ويسألك.'))),
       h('button', { onclick: async () => { const p = await api.pickDxf(); if (p) { d.drawing = p; fileName.textContent = p.split(/[\\/]/).pop(); if (!title.value) title.value = p.split(/[\\/]/).pop().replace(/\.dxf$/i, ''); fit(); refreshSteps(); } } }, d.drawing ? tr('تغيير الملف') : tr('اختر ملف DXF'))));
     const s2 = step(2, '', h('div', { class: 'np-grid2' },
       h('div', {}, h('label', {}, tr('وحدة الرسم '), h('span', { class: 'np-must' }, tr('(إلزامية)'))), h('div', { class: 'np-units' }, unitBtns), h('span', { class: 'muted np-hint' }, tr('وحدة خاطئة تُفسد كل الأطوال وهبوط الضغط'))),
       h('div', {}, h('label', { for: 'npBeds' }, tr('عدد أسرّة المستشفى')), beds, h('span', { class: 'muted np-hint' }, R.bedsHint))));
-    const s3 = step(3, 'warn', h('div', { class: 'np-two' }, h('div', {}, h('b', {}, tr('قواعد تجهيز الرسمة')), h('div', { class: 'muted' }, tr('{0} قواعد · قراءتها تمنع أغلب الأخطاء', [R.rules.length])),
-      h('div', { class: 'check' }, ack, h('label', { for: 'ack' }, R.checklist))),
-      h('button', { class: 'np-amber', onclick: () => { save(); go('rules'); } }, tr('اقرأ القواعد'))));
     function refreshSteps() {
-      const ok = { 1: !!d.drawing, 2: !!d.unit, 3: ack.checked };
-      [s1, s2, s3].forEach((el, i) => el.classList.toggle('done', !!ok[i + 1]));
-      startBtn.disabled = !(ok[1] && ok[2] && ok[3]) || !list.length;
+      const ok = { 1: !!d.drawing, 2: !!d.unit };
+      [s1, s2].forEach((el, i) => el.classList.toggle('done', !!ok[i + 1]));
+      startBtn.disabled = !(ok[1] && ok[2]) || !list.length;
     }
-    ack.addEventListener('change', refreshSteps);
     const stage = (n, kind, name, text, ok, whoKey) => h('div', { class: 'np-stage' + (n === 1 ? ' first' : '') }, h('span', { class: 'np-kind' }, tr('المرحلة {0} · {1}', [n, kind])), h('b', {}, name), h('span', { class: 'muted' }, text),
       h('small', { class: 'who' }, '⚙ ' + window.MGStages.who(whoKey, { agent: !!state.settings.hasKey })),
       ok ? null : h('span', { class: 'badge warn' }, tr('غير منصَّبة: حدّث الكل')));
@@ -119,8 +116,8 @@
         h('span', { class: 'muted' }, tr('شبكة الغازات الطبية: مسارات، أقطار، هبوط ضغط، وكميات'))),
       h('div', { class: 'np-pulse' }, canvas),
       h('div', { class: 'np-soundbox' }, soundBtn, vol),
-      h('div', { class: 'np-steps' }, s1, s2, s3),
-      h('div', { class: 'np-foot' }, startBtn, h('span', { class: 'muted' }, tr('يبدأ كل مشروع بفحص الرسمة. إن لم يجد ما يجب تصحيحه أكمل وحده إلى الرسم والحساب ثم إكمال الوصل، وتوقف عند دورك. الرسمة الأصلية لا تُعدَّل.'))));
+      h('div', { class: 'np-steps' }, s1, s2),
+      h('div', { class: 'np-foot' }, startBtn, h('span', { class: 'muted' }, tr('ارفع الرسمة كما وصلتك؛ التطبيق يقرأها ويسألك.'))));
     const right = h('aside', { class: 'np-side' },
       h('span', { class: 'np-eyebrow' }, tr('مسار العمل')),
       stage(1, tr('إلزامية · آلية'), tr('فحص الرسمة'), tr('يعدّ ما يجب تصحيحه قبل الرسم؛ يتوقف هنا إن وجد شيئًا'), true, 'check'),
@@ -136,7 +133,6 @@
     startBtn.addEventListener('click', async () => {
       save();
       if (!list.length) return toast(tr('لا توجد حزمة منصَّبة.'), true);
-      if (!ack.checked) return toast(tr('أكّد قراءة القواعد أولاً.'), true);
       if (agent.checked && !state.settings.hasKey) return toast(ERR['no-key'], true);
       startBtn.disabled = true;
       const r = await api.createProject({ name: d.name, drawing: d.drawing, unit: d.unit, beds: d.beds });

@@ -125,7 +125,7 @@
       h('button', { class: 'hot', style: pct(726, 700, 232, 88), 'aria-label': tr('آخر مشروع'), title: last ? last.name : tr('لا توجد مشاريع بعد'), onclick: () => (last ? go('project', last.id) : go('projects')) }));
     view.append(art,
       h('nav', { class: 'bar', 'aria-label': tr('القائمة الرئيسية') },
-        h('button', { onclick: () => go('rules') }, tr('القواعد قبل إدخال الرسمة')),
+        h('button', { onclick: () => go('rules') }, tr('للرسومات التي تعلّمها بنفسك (اختياري)')),     // task Z: the only way to the marking rules
         h('button', { onclick: async (ev) => { const r = await runUpdateCheck(ev.currentTarget); if (r) go(r.app.newer ? 'settings' : 'start'); } }, tr('حدّث الكل')),
         h('span', { class: 'chip' }, b ? tr('المحرّك {0} · التطبيق {1}', [b.version, state.info.version]) : tr('لا يوجد محرّك منصَّب'))));
     state.stopAnim = window.startAnimation(canvas, img, last ? last.name : tr('لا توجد مشاريع بعد'));
