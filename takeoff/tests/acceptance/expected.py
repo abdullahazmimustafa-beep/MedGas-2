@@ -6,7 +6,7 @@ fixture's own tree (organised_fixture.tree) with direct calls to the engine's ap
 Nothing here calls the takeoff reader or calculation.
 
 Section rule used (design doc): maximal chain between the source, branch points, terminal units, valve boxes,
-risers and changes of layer. Flow = sum over valve-box groups served of approved_flow(dept, gas, n downstream).
+risers and changes of diameter (CHANGED: was "changes of layer", finding F4). Flow = sum over valve-box groups served of approved_flow(dept, gas, n downstream).
 Design length = approved.design_length(drawn, floors_crossed, unit='bedhead' at a terminal).
 Drop = pressure.segment_drop(system, layer diameter, design length, flow)."""
 import math
@@ -49,7 +49,8 @@ def expected(gas, variant=None):
         if pedge[n][1] == "riser" or pedge[c][1] in ("riser", "box"):
             return True
         la, lb = lay(n), lay(c)
-        return la is not None and lb is not None and la[0] != lb[0]
+        # CHANGED: a section breaks on a change of DIAMETER, not of layer name (finding F4 of this review)
+        return la is not None and lb is not None and la[1] != lb[1]
     rows, stack = [], [(src, None)]
     while stack:
         s0, up = stack.pop()

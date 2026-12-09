@@ -266,15 +266,15 @@ def _edge_layer(model, B, u, v):
     return model["_handle_layer"].get(h)
 
 
-def _chains(adj, layer_of):
-    """Maximal chains of drawn pipe edges between junctions, ends, non-pipe links and changes of layer."""
+def _chains(adj, layer_of, layer_mm):
+    """Maximal chains of drawn pipe edges between junctions, ends, non-pipe links and changes of layer diameter."""
     pipe_nb = {u: sorted(v for v, (w, f, k) in nb.items() if k == "pipe") for u, nb in adj.items()}
 
     def passes(u):                                   # a plain point along one pipe of one layer
         if not (len(pipe_nb[u]) == 2 and len(adj[u]) == 2):
             return False
         la, lb = (layer_of(u, x) for x in pipe_nb[u])
-        return la == lb or la is None or lb is None
+        return la == lb or la is None or lb is None or layer_mm.get(la) == layer_mm.get(lb)
     seen, chains = set(), []
     for u in sorted(adj):
         if passes(u):
@@ -345,7 +345,7 @@ def networks(model, answers=None):
         xy = lambda node, B=B: B["per_sheet"][node[0]][0].nodes[node[1]]
         lf = (lambda u, v, B=B: _edge_layer(model, B, u, v))
         layer_fn[gas] = lf
-        for ci, ch in enumerate(_chains(B["adj"], lf)):
+        for ci, ch in enumerate(_chains(B["adj"], lf, model["_layer_mm"])):
             chains[(gas, ci)] = ch
             chains_xy[(gas, ci)] = (ch[0][0][0], [(xy(a), xy(b)) for a, b in ch])
     by_gas_chains = defaultdict(dict)

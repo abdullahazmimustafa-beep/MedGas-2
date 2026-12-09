@@ -5,7 +5,8 @@ Interface: ``calculate(model, networks, answers=None) -> dict`` shaped like the 
 ``computed_mm``, ``used_mm``, ``size_source``, ``drop_written``, ``drop_computed``.
 
 Every table, formula and sizing rule is the engine's own, called here, never copied:
-* Section = maximal chain of the gas's tree between branch points, terminal units, valve boxes, risers and the source.
+* Section = maximal chain of the gas's tree between branch points, terminal units, valve boxes, risers, the source and
+  changes of written diameter (not changes of layer name).
   The tree is the shortest pipe path from the source to every node (reader.pipes).
 * Flow of a section = sum over the valve-box groups it serves of ``approved_flow(department, gas, n)``, n = the
   counting units of that group downstream for that gas (a theatre counts once per valve box). A section never
@@ -124,15 +125,18 @@ def calculate(model, networks, answers=None, sizing=None):
             children[n].sort(key=_key)
         terminal_nodes = set(term_node.values())
         kind = lambda a, b: edge[(a, b)]["kind"]
-        layer = lambda a, b: edge[(a, b)].get("layer")
+        dia = lambda a, b: edge[(a, b)]["written_mm"] if edge[(a, b)]["label_state"] == "read" else None
 
         def is_break(n):
             if n == source or len(children[n]) != 1 or n in terminal_nodes:
                 return True
             if kind(parent[n], n) == "riser" or kind(n, children[n][0]) in ("riser", "box"):
                 return True
-            la, lb = layer(parent[n], n), layer(n, children[n][0])            # a change of layer is a change of diameter
-            return la is not None and lb is not None and la != lb
+            # a change of written diameter breaks a section; a change of layer NAME alone does not (the table length
+            # column is chosen per section, so splitting a run of one diameter would lower its drop)
+            if kind(parent[n], n) != "pipe" or kind(n, children[n][0]) != "pipe":
+                return False                                                  # a valve box or line valve passes the diameter on
+            return dia(parent[n], n) != dia(n, children[n][0])
 
         # ---- sections, numbered from the source outwards
         rows, sec_of_node, stack = [], {}, [source]

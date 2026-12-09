@@ -52,3 +52,16 @@ def test_clean_organised_drawing_has_zero_mismatches(tmp_path):
     assert mismatches(None, nets, res) == []
     assert res["status"] == "COMPLETE" and res["questions"] == []
     assert sum(len(X.expected(g)["rows"]) for g in F.GASES) == sum(len(res["gases"][g]["rows"]) for g in F.GASES)
+
+
+def test_f4_same_diameter_on_two_layers_gives_the_same_sections_and_drops(tmp_path):
+    # O2 and VAC ground headers split over two layers of the SAME diameter: identical to one layer
+    _, nets_a, res_a = run(tmp_path / "a" if (tmp_path / "a").mkdir() is None else tmp_path)
+    _, nets_b, res_b = run(tmp_path / "b" if (tmp_path / "b").mkdir() is None else tmp_path, "split_same_dia")
+    for gas in ("O2", "VAC"):
+        key = lambda nets, r: (tuple(nets[gas]["nodes"][r["from_node"]]["xy"]), tuple(nets[gas]["nodes"][r["to_node"]]["xy"]))
+        a = {key(nets_a, r): (r["drawn_m"], r["design_m"], r["flow_lpm"], r["used_mm"], r["drop"]) for r in res_a["gases"][gas]["rows"]}
+        b = {key(nets_b, r): (r["drawn_m"], r["design_m"], r["flow_lpm"], r["used_mm"], r["drop"]) for r in res_b["gases"][gas]["rows"]}
+        assert a == b
+        assert [t["total"] for t in res_a["gases"][gas]["terminals"]] == [t["total"] for t in res_b["gases"][gas]["terminals"]]
+    assert mismatches("split_same_dia", nets_b, res_b) == []
