@@ -121,6 +121,10 @@
     also takes the verifier's G1 (pipe not provable inside the building; marker `ENVELOPE` per run of segments). The
     verifier keeps its G7 and G1 lists whole (other checks stay capped at 400). The places are listed in `check-items.json`
     `markers` and on the workbook sheet "Items to check" ("Marked places"); the run message counts the items.
+  - *Marker layers* (re-review N1): confirm-level places go on their kind's layer in grey (ACI 8): `MG-CHECK-WALL`,
+    `MG-CHECK-OPEN`, `MG-CHECK-ENVELOPE`; `MG-CHECK` (red) keeps what needs action, fix-level markers included. A resumed
+    run removes exactly these four layers' entities (never `MG-CHECK-FAIL`). The workbook's "Marked places" names the
+    layer of each place; markers carry `level` in `check-items.json`.
   - *A floor with nothing routed names its cause* (`I-STOPPED`): the router's failure for the floor, or the region the riser
     or source stands in when no pipe may pass it, or the most frequent reasons; a stopped run's message quotes it.
 

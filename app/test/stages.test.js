@@ -242,3 +242,20 @@ test('fix wave: the per-floor items of a run are one problem line per kind, fix-
   assert.strictEqual(list.length, 3);
   assert.strictEqual(JSON.stringify(list.map((x) => x.group)), JSON.stringify(['fix', 'decide', 'decide']));
 });
+
+test('re-review N1 + m1: line texts name the marker layer; fix-level walls and envelope lines have their own wording', () => {
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const win = { MGStages: S, MGViewer: { itemsOf: () => [] } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'problems.js'), 'utf8'), { window: win, tr: (s, a) => (a ? s.replace(/\{(\d)\}/g, (_, i) => a[i]) : s) });
+  const it = (id, level) => ({ id, code: id.split('-').slice(0, 2).join('-'), level, question: id, note: 'n' });
+  const r = drawDone(10, 10, { for_engineer: [it('I-WALLS-F1-UNVERIFIED', 'confirm'), it('I-WALLS-F2-FAIL', 'fix'),
+    it('I-ENVELOPE-VERIFY-F1-UNVERIFIED', 'confirm'), it('I-ENVELOPE-VERIFY-F2-FAIL', 'fix'), it('I-POSITIONS-F1', 'confirm')] });
+  const titles = win.MGProblems.problemsOf(run('R2', 'draw', r), null).filter((x) => x.kind === 'decision').map((x) => x.title);
+  assert.strictEqual(titles.length, 5);
+  assert.ok(titles.includes(S.CHECK.walls_against_policy) && titles.includes(S.CHECK.envelope_outside), titles.join(' | '));
+  assert.notStrictEqual(S.CHECK.walls_against_policy, S.CHECK.walls_to_authorise);
+  assert.match(S.CHECK.walls_to_authorise, /MG-CHECK-WALL/);
+  assert.match(S.CHECK.open_positions, /MG-CHECK-OPEN/);
+  assert.match(S.CHECK.envelope_unproved, /MG-CHECK-ENVELOPE/);
+  assert.match(S.CHECK.walls_against_policy, /MG-CHECK[^-]/);
+});

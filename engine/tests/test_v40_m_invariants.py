@@ -224,11 +224,15 @@ def _job(tmp_path, spec, monkeypatch=None, limits=None, **kw):
     return r
 
 
-def _markers(dxf):
+MARK_LAYERS = ("MG-CHECK", "MG-CHECK-WALL", "MG-CHECK-OPEN", "MG-CHECK-ENVELOPE")    # fix-wave re-review N1
+
+
+def _markers(dxf, layers=MARK_LAYERS):
+    """(circles, texts, any marker layer present) over the marker layers; MG-CHECK-FAIL (rule book) is not one."""
     doc = ezdxf.readfile(str(dxf))
     msp = doc.modelspace()
-    return ([(round(c.dxf.center.x, 6), round(c.dxf.center.y, 6), round(c.dxf.radius, 6)) for c in msp.query("CIRCLE[layer=='MG-CHECK']")],
-            [t.dxf.text for t in msp.query("TEXT[layer=='MG-CHECK']")], "MG-CHECK" in doc.layers)
+    return ([(round(c.dxf.center.x, 6), round(c.dxf.center.y, 6), round(c.dxf.radius, 6)) for c in msp.query("CIRCLE") if c.dxf.layer in layers],
+            [t.dxf.text for t in msp.query("TEXT") if t.dxf.layer in layers], any(l in doc.layers for l in layers))
 
 
 def _check_markers(tmp_path):
@@ -247,6 +251,8 @@ def test_a_clean_run_has_no_breach_item_and_marks_only_its_wall_crossings(tmp_pa
     circles, texts, layer = _markers(r["files"]["dxf"])
     marks = _check_markers(tmp_path)
     assert layer and len(circles) == len(texts) == len(marks) > 0 and set(texts) == {"WALL"}
+    # re-review N1: the wall crossings to authorise are on their own muted layer; MG-CHECK (action) stays empty
+    assert _markers(r["files"]["dxf"], ("MG-CHECK-WALL",))[1] == texts and not _markers(r["files"]["dxf"], ("MG-CHECK",))[2]
     doc = json.loads((tmp_path / "run" / "check-items.json").read_text(encoding="utf-8"))
     assert [i["code"] for i in doc["items"]] == ["I-WALLS"] and doc["state_counts"] == r["outlets"]["states"]
     from openpyxl import load_workbook

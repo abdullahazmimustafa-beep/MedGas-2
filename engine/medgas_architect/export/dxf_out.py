@@ -143,10 +143,32 @@ def check_marks(check, plan_items=None):
 
 
 MARKER_TEXT = {"I-POSITIONS": "OPEN {id}", "I-WALLS": "WALL", "I-ENVELOPE": "ENVELOPE"}
+# fix-wave re-review N1: the many places of the aggregated "confirm" items go on their own layer per kind, in a muted
+# colour (ACI 8, dark grey), so that the engineer can freeze or isolate them; MG-CHECK (red) keeps what needs action:
+# outlets not routed, I-STOPPED, I-ORPHAN, plan items, invariant items with a place, and fix-level markers (a wall
+# crossing against the policy, pipe outside the building). MG-CHECK-FAIL (rule book) is a different layer, never touched.
+MARKER_LAYER_OF = {"I-WALLS": "MG-CHECK-WALL", "I-POSITIONS": "MG-CHECK-OPEN", "I-ENVELOPE": "MG-CHECK-ENVELOPE"}
+MARKER_LAYERS = {"MG-CHECK-WALL": 8, "MG-CHECK-OPEN": 8, "MG-CHECK-ENVELOPE": 8}
+CHECK_COLOR = 1
 
 
 def _marker_text(m):
     return MARKER_TEXT.get(m.get("code"), "{code}").format(id=m.get("id"), code=m.get("code"))
+
+
+def marker_layer(m):
+    """The layer a marker of check["markers"] is drawn on (N1): MG-CHECK for a fix-level one, else its kind's layer."""
+    return CHECK_LAYER if m.get("level") == "fix" else MARKER_LAYER_OF.get(m.get("code"), CHECK_LAYER)
+
+
+def check_marks_on_layers(check, plan_items=None):
+    """(layer, text, where_m) of every mark, in the order of check_marks."""
+    n = len(check_marks({k: v for k, v in check.items() if k != "markers"}, plan_items))
+    out = [(CHECK_LAYER, t, w) for t, w in check_marks(check, plan_items)]
+    located = [m for m in check.get("markers") or [] if m.get("where_m")]
+    for i, m in enumerate(located):
+        out[n + i] = (marker_layer(m),) + out[n + i][1:]
+    return out
 
 
 def _plan_code(uid, floor):
@@ -155,29 +177,31 @@ def _plan_code(uid, floor):
 
 
 def add_check_markers(dxf_path, check, f, plan_items=None, clear=False):
-    """Task M: draw each located item on the OUTPUT drawing, layer MG-CHECK: a circle of 0.5 m and its short code,
+    """Task M: draw each located item on the OUTPUT drawing, layer MG-CHECK (N1: or its kind's muted layer): a circle of 0.5 m and its short code,
     where the engineer fixes it (MG-ROUTE line, then recalculate). Nothing is written when no item has a place, so a
     clean run's DXF is unchanged. The input drawing is never opened for writing. ``clear`` (a resumed run writing into
     a DXF that may already carry markers) removes the earlier MG-CHECK entities first (review M4)."""
-    marks = check_marks(check, plan_items)
+    marks = check_marks_on_layers(check, plan_items)
     if not marks and not clear:
         return 0
     import ezdxf
     doc = ezdxf.readfile(str(dxf_path))
     msp = doc.modelspace()
-    old = list(msp.query(f"*[layer=='{CHECK_LAYER}']")) if clear else []
+    ours = {CHECK_LAYER} | set(MARKER_LAYERS)            # exactly these layers (never MG-CHECK-FAIL or a wildcard)
+    old = [e for e in msp if e.dxf.layer in ours] if clear else []
     for e in old:
         msp.delete_entity(e)
     if not marks:
         if old:
             doc.saveas(str(dxf_path))
         return 0
-    if CHECK_LAYER not in doc.layers:
-        doc.layers.add(CHECK_LAYER, color=1)
+    for lay in sorted({m[0] for m in marks}):
+        if lay not in doc.layers:
+            doc.layers.add(lay, color=MARKER_LAYERS.get(lay, CHECK_COLOR))
     r, th = CHECK_RADIUS_M / f, 0.25 / f
-    for text, (x, y) in marks:
+    for lay, text, (x, y) in marks:
         c = (x / f, y / f)
-        msp.add_circle(c, r, dxfattribs={"layer": CHECK_LAYER})
-        msp.add_text(text, height=th, dxfattribs={"layer": CHECK_LAYER}).set_placement((c[0] + r, c[1] + r))
+        msp.add_circle(c, r, dxfattribs={"layer": lay})
+        msp.add_text(text, height=th, dxfattribs={"layer": lay}).set_placement((c[0] + r, c[1] + r))
     doc.saveas(str(dxf_path))
     return len(marks)

@@ -250,3 +250,57 @@ def test_a_stopped_run_names_the_cause_in_its_message(monkeypatch, tmp_path):
     res = run_job(p, tmp_path / "job", unit="m")
     assert res["status"] == "stopped" and "region R99" in res["message"] and "I-STOPPED" in res["message"]
     assert any(x["code"] == "I-STOPPED" for x in res["for_engineer"])
+
+
+# ---- re-review N1: the high-volume markers have their own muted layers; MG-CHECK keeps what needs action ------------
+def test_each_marker_kind_lands_on_its_layer_and_clear_removes_exactly_these(tmp_path):
+    from medgas_architect.export.dxf_out import add_check_markers, check_marks_on_layers, MARKER_LAYERS
+    chk = {"items": [{"code": "I-ORPHAN", "where_m": [9.0, 9.0]}], "not_routed": [{"id": "D1", "where_m": [8.0, 8.0]}],
+           "markers": [{"code": "I-WALLS", "id": "F1-UNVERIFIED-1", "floor": "F1", "where_m": [1.0, 2.0], "level": "confirm"},
+                       {"code": "I-WALLS", "id": "F1-FAIL-1", "floor": "F1", "where_m": [1.5, 2.0], "level": "fix"},
+                       {"code": "I-POSITIONS", "id": "D7", "floor": "F1", "where_m": [3.0, 4.0], "level": "confirm"},
+                       {"code": "I-ENVELOPE", "id": "F1-UNVERIFIED-1", "floor": "F1", "where_m": [5.0, 6.0], "level": "confirm"}]}
+    got = check_marks_on_layers(chk)
+    assert got == [("MG-CHECK", "I-ORPHAN", [9.0, 9.0]), ("MG-CHECK", "NOT ROUTED D1", [8.0, 8.0]),
+                   ("MG-CHECK-WALL", "WALL", [1.0, 2.0]), ("MG-CHECK", "WALL", [1.5, 2.0]),
+                   ("MG-CHECK-OPEN", "OPEN D7", [3.0, 4.0]), ("MG-CHECK-ENVELOPE", "ENVELOPE", [5.0, 6.0])]
+    p = tmp_path / "out.dxf"
+    doc = ezdxf.new()
+    doc.layers.add("MG-CHECK-FAIL", color=1)
+    doc.modelspace().add_line((0, 0), (1, 1), dxfattribs={"layer": "MG-CHECK-FAIL"})
+    doc.saveas(str(p))
+    add_check_markers(p, chk, 1.0, clear=True)
+    d = ezdxf.readfile(str(p))
+    assert d.layers.get("MG-CHECK").color == 1
+    for lay in ("MG-CHECK-WALL", "MG-CHECK-OPEN", "MG-CHECK-ENVELOPE"):
+        assert d.layers.get(lay).color == MARKER_LAYERS[lay] and MARKER_LAYERS[lay] not in (1, 7)
+        assert len(d.modelspace().query(f"CIRCLE[layer=='{lay}']")) == 1
+    assert len(d.modelspace().query("CIRCLE[layer=='MG-CHECK']")) == 3
+    add_check_markers(p, chk, 1.0, clear=True)                          # written again: replaced, not added
+    d = ezdxf.readfile(str(p))
+    assert len(d.modelspace().query("CIRCLE[layer=='MG-CHECK-WALL']")) == 1
+    add_check_markers(p, {"items": [], "not_routed": []}, 1.0, clear=True)
+    d = ezdxf.readfile(str(p))
+    assert not [e for e in d.modelspace() if e.dxf.layer.startswith("MG-CHECK") and e.dxf.layer != "MG-CHECK-FAIL"]
+    assert len(d.modelspace().query("LINE[layer=='MG-CHECK-FAIL']")) == 1      # never touched
+
+
+def test_markers_carry_their_level():
+    V = _V([("D1", "correctly connected")])
+    g7 = [{"status": "UNVERIFIED", "floor": "F1", "xy": [5.0, 6.0], "gases": ["O2"], "why": "x"},
+          {"status": "FAIL", "floor": "F1", "xy": [7.0, 6.0], "gases": ["O2"], "why": "y"}]
+    out = INV.check_run(V, {"zones": [{"floor": "F1", "demands": ["D1"]}]}, NET, {"gases": {}}, [_reg("D1", (10, 10))], FLOORS, 1.0, IV=_IV(g7=g7))
+    assert [m["level"] for m in out["markers"]] == ["confirm", "fix"]
+
+
+def test_the_workbook_names_the_layer_of_each_marked_place():
+    from medgas_architect.export.excel_out import marked_place_rows
+    chk = {"markers": [{"code": "I-WALLS", "id": "F1-UNVERIFIED-1", "floor": "F1", "where_m": [1.0, 2.0], "level": "confirm"},
+                       {"code": "I-WALLS", "id": "F1-FAIL-1", "floor": "F1", "where_m": [1.5, 2.0], "level": "fix"},
+                       {"code": "I-POSITIONS", "id": "D7", "floor": "F2", "where_m": [3.0, 4.0], "level": "confirm"}]}
+    rows = marked_place_rows(chk)
+    assert rows[1][0] == "Marked places" and "layer" in rows[1][5]
+    assert rows[2:] == [["I-WALLS", "confirm", "", "F1", "1, 2", "WALL on layer MG-CHECK-WALL"],
+                        ["I-WALLS", "fix", "", "F1", "1.5, 2", "WALL on layer MG-CHECK"],
+                        ["I-POSITIONS", "confirm", "", "F2", "3, 4", "OPEN D7 on layer MG-CHECK-OPEN"]]
+    assert marked_place_rows({}) == []

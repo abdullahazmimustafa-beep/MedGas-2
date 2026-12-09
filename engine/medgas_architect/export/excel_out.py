@@ -141,11 +141,7 @@ def export_excel(path, state, plan, net, calc, validation, meta):
                   f"outlet {x['id']}: {x.get('reason')}"] for x in chk.get("not_routed") or []]
         sc = chk.get("state_counts") or {}
         rows += [[], ["Position states", "", "", "", "", ", ".join(f"{k} {v}" for k, v in sc.items())]] if sc else []
-        from .dxf_out import _marker_text
-        mk = [m for m in chk.get("markers") or [] if m.get("where_m")]
-        if mk:                              # fix wave: every place marked on MG-CHECK for an aggregated item above
-            rows += [[], ["Marked places", "", "", "", "", "each place below is a marker on layer MG-CHECK of the output drawing"]]
-            rows += [[m["code"], "", "", m.get("floor") or "", ", ".join(f"{v:g}" for v in m["where_m"]), _marker_text(m)] for m in mk]
+        rows += marked_place_rows(chk)
         ws = _sheet(wb, "Items to check", ["Code", "Level", "Gas", "Floor", "Where (m)", "Message"],
                     rows or [["(none)", "", "", "", "", "Every invariant of this run holds: no item to check."]], [14, 8, 6, 8, 16, 120])
         for row in ws.iter_rows(min_row=2):
@@ -155,6 +151,20 @@ def export_excel(path, state, plan, net, calc, validation, meta):
                 row[1].fill = WARN
     wb.save(str(path))
     return path
+
+
+def marked_place_rows(chk):
+    """Fix wave: the rows of "Marked places" on the sheet "Items to check": every place marked on the output drawing for
+    an aggregated item, with its level and the layer it is on (re-review N1: confirm-level places are on the muted layer
+    of their kind, MG-CHECK-WALL / -OPEN / -ENVELOPE; fix-level ones on MG-CHECK)."""
+    from .dxf_out import _marker_text, marker_layer
+    mk = [m for m in (chk or {}).get("markers") or [] if m.get("where_m")]
+    if not mk:
+        return []
+    return ([[], ["Marked places", "", "", "", "", "each place below is a marker on the output drawing, on the layer named "
+                  "(MG-CHECK: needs action; MG-CHECK-WALL, MG-CHECK-OPEN, MG-CHECK-ENVELOPE: to confirm, grey, can be frozen)"]]
+            + [[m["code"], m.get("level") or "", "", m.get("floor") or "", ", ".join(f"{v:g}" for v in m["where_m"]),
+                f"{_marker_text(m)} on layer {marker_layer(m)}"] for m in mk])
 
 
 def _zone_n(z, g, dem):

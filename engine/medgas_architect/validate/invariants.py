@@ -236,7 +236,8 @@ def check_run(V, P, N, C, registry, floors, f, orphans=None, IV=None, spaces=Non
     ``orphans``: the answers the reading could not apply (understanding.json answers.orphans), listed as I-ORPHAN items.
     ``IV``: the independent verification (its G7 and G1 items). ``spaces``: the floors' regions (to name the region a
     stopped floor's riser stands in). "markers" are the places of the aggregated items, one per position, crossing or
-    run of pipe: {"code", "id", "floor", "where_m"}; the output drawing marks each (export/dxf_out.py)."""
+    run of pipe: {"code", "id", "floor", "where_m", "level"}; the output drawing marks each (export/dxf_out.py): level
+    "fix" on MG-CHECK with the items that need action, level "confirm" on a muted layer of its kind."""
     reg = {d["id"]: d for d in registry or []}
     nr = not_routed(V, N, P)
     positions, counts = _states(V, registry or [])
@@ -320,13 +321,13 @@ def _open_positions(positions, reg, f):
         xs = sorted(by[fl], key=lambda x: str(x["id"]))
         items.append(item("I-POSITIONS", fl, "confirm",
                           f"{len(xs)} position(s) on floor {fl} left open, awaiting the engineer: {_ids(x['id'] for x in xs)}. "
-                          "They are not planned, routed or calculated. Answer their cards (room kind, symbol role) and run "
+                          "They are not planned, routed or calculated; each is marked OPEN on layer MG-CHECK-OPEN. Answer their cards (room kind, symbol role) and run "
                           "again, or confirm they need no outlet.",
                           title="positions left open", floor=fl))
         for x in xs:
             w = _m((reg.get(x["id"]) or {}).get("xy"), f)
             if w:
-                marks.append({"code": "I-POSITIONS", "id": x["id"], "floor": fl, "where_m": w})
+                marks.append({"code": "I-POSITIONS", "id": x["id"], "floor": fl, "where_m": w, "level": "confirm"})
     return items, marks
 
 
@@ -344,13 +345,15 @@ def _walls(IV, f):
         what = "need the engineer's authorisation" if st == "UNVERIFIED" else "break the penetration policy"
         items.append(item("I-WALLS", f"{fl}-{st}", "confirm" if st == "UNVERIFIED" else "fix",
                           f"{len(xs)} wall crossing(s) on floor {fl} {what} (gases {', '.join(gases) or 'unknown'}): "
-                          f"{'; '.join(whys) or 'no reason given'}. Each is marked WALL on the output drawing: authorise it "
+                          f"{'; '.join(whys) or 'no reason given'}. Each is marked WALL on layer "
+                          f"{'MG-CHECK-WALL' if st == 'UNVERIFIED' else 'MG-CHECK'} of the output drawing: authorise it "
                           "or reroute the pipe (MG-ROUTE) and recalculate.",
                           title="wall crossings to authorise" if st == "UNVERIFIED" else "wall crossings against the policy",
                           gas=", ".join(gases) or None, floor=fl))
         for k, x in enumerate(xs, 1):
             if x.get("xy") is not None:
-                marks.append({"code": "I-WALLS", "id": f"{fl}-{st}-{k}", "floor": fl, "where_m": _m(x["xy"], f)})
+                marks.append({"code": "I-WALLS", "id": f"{fl}-{st}-{k}", "floor": fl, "where_m": _m(x["xy"], f),
+                              "level": "confirm" if st == "UNVERIFIED" else "fix"})
     return items, marks
 
 
@@ -400,12 +403,13 @@ def _verifier_envelope(IV, f, validator_found):
                 n_runs += 1
                 a, b = max(run, key=lambda s: (math.dist(s[0], s[1]), [-c for c in s[0]]))
                 marks.append({"code": "I-ENVELOPE", "id": f"{fl}-{st}-{n_runs}", "floor": fl,
-                              "where_m": _m(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), f)})
+                              "where_m": _m(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), f),
+                              "level": "confirm" if st == "UNVERIFIED" else "fix"})
         items.append(item("I-ENVELOPE", f"VERIFY-{fl}-{st}", "confirm" if st == "UNVERIFIED" else "fix",
                           f"{L:.1f} m of {', '.join(gases)} pipe on floor {fl} in {len(xs)} segment(s), {n_runs} run(s), "
                           f"{'cannot be proved inside the building' if st == 'UNVERIFIED' else 'is outside the building'} "
                           f"(independent verification): {'; '.join(whys) or 'no reason given'}. Each run is marked ENVELOPE "
-                          "on the output drawing: " + ("confirm it is inside, or close the floor's outline and run again."
+                          f"on layer {'MG-CHECK-ENVELOPE' if st == 'UNVERIFIED' else 'MG-CHECK'} of the output drawing: " + ("confirm it is inside, or close the floor's outline and run again."
                                                        if st == "UNVERIFIED" else "redraw it inside the building (MG-ROUTE) "
                                                        "and recalculate, or confirm the wall line."),
                           title="pipe not proved inside the building" if st == "UNVERIFIED" else "pipe outside the building",
