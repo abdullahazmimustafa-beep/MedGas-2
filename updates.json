@@ -2,7 +2,7 @@
   "format": "medgas-updates/1",
   "app": {
     "latest": "2.0.0-alpha.4",
-    "notes": "MedGas 2, fourth alpha (engine 4.1 unchanged): the app now describes the workflow it runs. One list of five steps on the new-project screen and the project page: drawing check, questions, draw and calculate, complete connections (marked drawings only) and edit and recalculate; a step that does not apply is shown as not needed. A check of an unmarked drawing shows the positions read instead of zones and risers. The rules page is for drawings you mark yourself (optional). No change to colours, layout or calculations."
+    "notes": "MedGas 2, fourth alpha (engine 4.1 unchanged): the app now describes the workflow it runs. One list of five steps on the new-project screen, the project page and the stamp of every output Excel and DXF: 1 drawing check, 2 questions, 3 draw and calculate, 4 complete connections (marked drawings only), 5 edit and recalculate; a step that does not apply is shown as such, with its reason. A check of an unmarked drawing shows the positions read instead of zones and risers. The rules page is for drawings you mark yourself (optional). The update check ranks a release above its pre-releases. No change to colours or calculations; the new-project screen has one more step card, so its right column is taller."
   },
   "bundles": [
     {

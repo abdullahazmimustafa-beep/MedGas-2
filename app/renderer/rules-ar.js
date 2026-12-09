@@ -3,7 +3,7 @@
 // nothing here names a hospital. Each rule: [title, what to do, right example, wrong example].
 'use strict';
 window.RULES_AR = {
-  appliesTo: 'medgas-architect 3.3',
+  appliesTo: 'medgas-architect 4.1',
   intro: 'لا يلزم تعليم الرسمة: ارفعها كما وصلتك، والتطبيق يقرأها ويسألك. إن أردت أن تعلّم المعدّات بنفسك قبل الإدخال فهذه قواعدها:',
   rules: [
     ['الملف DXF', 'احفظ الرسمة بصيغة DXF. ملفك الأصلي لا يُعدَّل.', 'hospital.dxf', 'hospital.dwg'],

@@ -1,6 +1,6 @@
 // The problems of one step, as one list the engineer goes through: every problem with a place on the drawing is a
 // picture (MGViewer), every problem without one is written out; never both. Two lists are offered:
-//   - before the manual edit (step 4): the problems of the run the edit file was made from (draw or complete connections);
+//   - before the manual edit (the edit step of the step list): the problems of the run the edit file was made from (draw or complete connections);
 //   - after the recalculation: what is left in the recalculated network.
 // The same list can be exported as a PDF (pictures and words), made by the main process (problems:pdf).
 'use strict';

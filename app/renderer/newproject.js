@@ -108,9 +108,20 @@
       [s1, s2].forEach((el, i) => el.classList.toggle('done', !!ok[i + 1]));
       startBtn.disabled = !(ok[1] && ok[2]) || !list.length;
     }
-    const stage = (n, kind, name, text, ok, whoKey) => h('div', { class: 'np-stage' + (n === 1 ? ' first' : '') }, h('span', { class: 'np-kind' }, tr('المرحلة {0} · {1}', [n, kind])), h('b', {}, name), h('span', { class: 'muted' }, text),
+    const stage = (n, kind, name, text, ok, whoKey) => h('div', { class: 'np-stage' + (n === 1 ? ' first' : '') }, h('span', { class: 'np-kind' }, tr('الخطوة {0} · {1}', [n, kind])), h('b', {}, name), h('span', { class: 'muted' }, text),
       h('small', { class: 'who' }, '⚙ ' + window.MGStages.who(whoKey, { agent: !!state.settings.hasKey })),
       ok ? null : h('span', { class: 'badge warn' }, tr('غير منصَّبة: حدّث الكل')));
+    // the same steps as the project page, from the one list (stages.js); the questions card and the start button follow
+    // the selected engine (main.js tells whether it asks: engines from 4.0)
+    const cards = window.MGStages.STATIONS.map((s, i) => stage(i + 1, s.mode, s.name, s.about, !s.helper || !!helpers(s.helper), s.key));
+    const qCard = cards[window.MGStages.STATIONS.findIndex((s) => s.key === 'questions')];
+    const qAbout = qCard ? Array.from(qCard.children).find((c) => c.tagName === 'SPAN' && c.className === 'muted') : null;
+    const asks = () => { const v = bundle.value || (def && def.version); const b = list.find((x) => x.version === v); return !b || (b.asks !== undefined ? !!b.asks : parseInt(b.version, 10) >= 4); };
+    const paintEngine = () => {
+      startBtn.textContent = asks() ? tr('ابدأ: الفحص والأسئلة ثم الرسم والحساب') : tr('ابدأ: الفحص ثم الرسم والحساب');
+      if (qAbout) qAbout.textContent = asks() ? window.MGStages.STATIONS.find((s) => s.key === 'questions').about : tr('لا يسأل المحرّك المختار (قبل 4.0)');
+    };
+    bundle.addEventListener('change', paintEngine);
     const left = h('section', { class: 'np-main' },
       h('div', { class: 'np-head' }, h('span', { class: 'np-eyebrow' }, tr('ملف المشروع')), title,
         h('span', { class: 'muted' }, tr('شبكة الغازات الطبية: مسارات، أقطار، هبوط ضغط، وكميات'))),
@@ -121,7 +132,7 @@
     const right = h('aside', { class: 'np-side' },
       h('span', { class: 'np-eyebrow' }, tr('مسار العمل')),
       // the same steps as the project page, from the one list (stages.js)
-      window.MGStages.STATIONS.map((s, i) => stage(i + 1, s.mode, s.name, s.about, !s.helper || !!helpers(s.helper), s.key)),
+      cards,
       h('div', { class: 'np-meta' },
         h('div', {}, h('span', { class: 'muted' }, tr('المحرّك')), bundle),
         h('div', {}, h('span', { class: 'muted' }, tr('المرجع')), h('span', { class: 'mono' }, 'HTM 02-01')),
@@ -142,6 +153,7 @@
     });
     fit();
     refreshSteps();
+    paintEngine();
     ctx.view.append(h('div', { class: 'np' }, left, right));
     ecg = trace(canvas, () => { if (!hb.isRunning()) hb.beat(); });
   };

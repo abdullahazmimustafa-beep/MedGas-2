@@ -6,19 +6,27 @@
 (function (root) {
   // Interface text: the page's translator when there is one (i18n.js), else the Arabic source text as it is.
   const tr = (s, a) => (root.tr ? root.tr(s, a) : (a ? String(s).replace(/\{(\d+)\}/g, (m, i) => (a[i] === undefined || a[i] === null ? '' : String(a[i]))) : String(s)));
-  // The steps of a project: the one list the project page, the projects list and the new-project screen draw. It must
-  // equal the stages the automatic run reaches (lib/chain.js), for an unmarked and for a marked drawing (workflow.test.js).
-  // mode: how the step runs; about: what it does; helper: the bundle it needs besides the engine.
-  const STATIONS = [
-    { key: 'check', name: tr('فحص الرسمة'), mode: tr('آلية'), about: tr('يقرأ الرسمة كما وصلتك ويعدّ ما فيها. في الرسمة المعلَّمة يتوقف إن وجد ما يجب تصحيحه.') },
-    { key: 'questions', name: tr('الأسئلة'), optional: true, mode: tr('بيدك · عند الحاجة'),     // both rounds: reading (before the draw) and crossing (after it)
-      about: tr('يسألك بالصور عمّا لم يحسمه من الرسمة، ثم عن الغرف التي يمرّ بها الأنبوب.') },
-    { key: 'draw', name: tr('الرسم والحساب'), mode: tr('آلية'), about: tr('مسارات، أقطار، هبوط ضغط، DXF وExcel، وبنود للمراجعة.') },
-    { key: 'repair', name: tr('إكمال الوصل'), optional: true, mode: tr('للرسمة المعلَّمة فقط · تحتاج مفتاح API'), about: tr('يوصل ما تثبت صحته فقط'), helper: 'medgas-repair' },
-    { key: 'edit3', name: tr('التعديل وإعادة الحساب'), mode: tr('بيدك'), about: tr('صحّح بالخط البنفسجي في ملف التعديل، والتطبيق يعيد الحساب.'), helper: 'medgas-recalc' },
-  ];
+  // The steps of a project: the one list the project page, the projects list and the new-project screen draw, in the
+  // order and with the keys of steps.js (the same list numbers the stamp in the output files). It must equal the stages
+  // the automatic run reaches (lib/chain.js), for an unmarked and for a marked drawing (workflow.test.js).
+  // Here only what the interface says of each step: mode (how it runs), about (what it does), helper (the bundle it
+  // needs besides the engine).
+  const STEPS = root.MGSteps || (typeof module !== 'undefined' && module.exports ? require('./steps.js') : []);
+  const TEXT = {
+    check: { name: tr('فحص الرسمة'), mode: tr('آلية'), about: tr('يقرأ الرسمة كما وصلتك ويعدّ ما فيها. في الرسمة المعلَّمة يتوقف إن وجد ما يجب تصحيحه') },
+    questions: { name: tr('الأسئلة'), optional: true, mode: tr('بيدك · عند الحاجة'),     // both rounds: reading (before the draw) and crossing (after it)
+      about: tr('يسألك بالصور عمّا لم يحسمه من الرسمة، ثم عن الغرف التي يمرّ بها الأنبوب') },
+    draw: { name: tr('الرسم والحساب'), mode: tr('آلية'), about: tr('مسارات، أقطار، هبوط ضغط، DXF وExcel، وبنود للمراجعة') },
+    repair: { name: tr('إكمال الوصل'), optional: true, mode: tr('للرسمة المعلَّمة فقط · تحتاج مفتاح API'), about: tr('يوصل ما تثبت صحته فقط'), helper: 'medgas-repair' },
+    edit3: { name: tr('التعديل وإعادة الحساب'), mode: tr('بيدك'), about: tr('صحّح بالخط البنفسجي في ملف التعديل، والتطبيق يعيد الحساب'), helper: 'medgas-recalc' },
+  };
+  const STATIONS = STEPS.map((s) => Object.assign({ key: s.key }, TEXT[s.key]));
+  const STATION_OF = {};
+  STEPS.forEach((s) => Object.keys(s.kinds).forEach((k) => { STATION_OF[k] = s.key; }));
   // A step the project went past without running it, and why (shown, not hidden).
-  const SKIPPED = { auto: tr('لا يلزم: الرسمة خُطّطت آليًا'), not_needed: tr('لا يلزم: كل المخارج موصولة'), engine: tr('لم تُطرح: المحرّك قبل 4.0 لا يسأل') };
+  const SKIPPED = { auto: tr('لا ينطبق: الرسمة خُطّطت آليًا'), auto_left: tr('لا ينطبق على رسمة خُطّطت آليًا: صِل الباقي بيدك'),
+    not_needed: tr('لا يلزم: كل المخارج موصولة'), engine: tr('لم تُطرح: المحرّك قبل 4.0 لا يسأل') };
+  const NO_KEY = tr('لم يعمل: لا يوجد مفتاح API');
   const KINDS = ['check', 'questions', 'draw', 'repair', 'edit', 'recalc'];
   const RUN_NAME = { check: tr('فحص الرسمة'), questions: tr('الأسئلة'), draw: tr('الرسم والحساب'), repair: tr('إكمال الوصل'), edit: tr('ملف التعديل'), recalc: tr('إعادة الحساب'), unknown: tr('تشغيل') };
   const UNKNOWN = tr('؟');
@@ -32,7 +40,7 @@
     const k = (run && run.meta && run.meta.kind) || (run && run.result && run.result.stage);
     return KINDS.includes(k) ? k : 'unknown';
   }
-  function stationOf(kind) { return kind === 'edit' || kind === 'recalc' ? 'edit3' : kind; }
+  function stationOf(kind) { return STATION_OF[kind] || kind; }
   function failed(run) {
     const r = run && run.result;
     return !r || ['stopped', 'error', 'problems'].includes(r.status) || !!(r.check && r.check.stopped);
@@ -45,7 +53,15 @@
   }
 
   // runs: newest first, as the main process lists them. A run still in progress (no result, not finished) is ignored here.
-  function stationStates(runs) {
+  // A run made by an engine that asks no questions (before 4.0): by the engine version the run names, else by its
+  // result (engines from 4.0 always name their mode).
+  function engineAsks(run) {
+    const v = run && run.meta && run.meta.bundle && run.meta.bundle.version;
+    if (v && Number.isFinite(parseInt(String(v), 10))) return parseInt(String(v), 10) >= 4;
+    return !!(run && run.result && run.result.mode);
+  }
+  // opts.hasKey: whether an API key is saved (complete connections cannot run without one).
+  function stationStates(runs, opts) {
     const out = {};
     for (const s of STATIONS) out[s.key] = { state: 'idle', run: null, figure: '' };
     for (const run of runs || []) {
@@ -54,15 +70,18 @@
       if (!run.result && !(run.meta && run.meta.finished)) continue;
       out[key] = { state: failed(run) ? 'failed' : 'done', run, figure: headline(run).text };
     }
-    // after a finished draw: complete connections does not apply to a planned drawing, nor when every outlet is
-    // connected; a draw with no questions run before it was made by an engine that asks nothing (before 4.0)
+    // after a finished draw: complete connections does not apply to a planned drawing (what is left is connected by
+    // hand), and is not needed when every outlet is connected; without a key it cannot run. The questions step was not
+    // asked when the draw's engine asks nothing (before 4.0), unless a questions run came after that draw.
     const d = out.draw.state === 'done' ? out.draw.run : null;
     const skip = (key, why) => { out[key] = { state: 'skipped', run: null, figure: SKIPPED[why], why }; };
     if (d && !out.repair.run) {
-      if (!repairable(d.result || {})) skip('repair', 'auto');
+      if (!repairable(d.result || {})) skip('repair', (missing(d) || 0) > 0 ? 'auto_left' : 'auto');
       else if (missing(d) === 0) skip('repair', 'not_needed');
+      else if ((missing(d) || 0) > 0 && opts && opts.hasKey === false) out.repair = Object.assign({}, out.repair, { figure: NO_KEY, why: 'no_key' });
     }
-    if (d && !out.questions.run) skip('questions', 'engine');
+    const list = runs || [];
+    if (d && !engineAsks(d) && (!out.questions.run || list.indexOf(out.questions.run) > list.indexOf(d))) skip('questions', 'engine');
     return out;
   }
   function currentStation(runs, opts) {
@@ -129,7 +148,7 @@
   // running job if it belongs to this project, the newest finished run, and a one-line text.
   function projectStatus(runs, job, projectId, opts) {
     const mine = job && job.projectId === projectId ? job : null;
-    const states = stationStates(runs);
+    const states = stationStates(runs, opts);
     const running = mine ? (KINDS.includes(mine.kind) ? mine.kind : 'unknown') : null;
     if (running && states[stationOf(running)]) states[stationOf(running)] = Object.assign({}, states[stationOf(running)], { state: 'running' });
     const latest = latestRun(runs);
@@ -275,7 +294,7 @@
       const n = (r.check || {}).counts || {};
       s.figures = [
         { value: show(n.units), of: null, label: tr('موضع مقروء'), level: '' },
-        { value: tr('غير معلَّمة'), of: null, label: tr('الرسمة: التطبيق يخطّط بنفسه'), level: '' },
+        { value: tr('غير معلَّمة'), of: null, label: tr('يخطّطها التطبيق بنفسه'), level: '' },
       ];
       s.next = { text: tr('قُرئت الرسمة. الخطوة التالية: الأسئلة إن وُجدت، ثم الرسم والحساب.'), primary: { label: tr('ارسم'), action: 'draw' }, secondary: { label: tr('أعد الفحص'), action: 'check' } };
       return s;
@@ -317,7 +336,10 @@
       // final review I2: saved answers that no longer match the drawing (not applied; the room is asked again)
       const orphans = (r.for_engineer || []).filter((x) => x.code === 'I-ORPHAN');
       if (orphans.length) s.attention.push({ level: 'warn', code: 'orphan_answers', count: orphans.length, list: orphans });
-      s.next = n
+      // opts.continued: a draw has already started from this run's answers (the engineer pressed Continue)
+      s.next = n && opts && opts.continued
+        ? { text: tr('أجبت وتابعت: بدأ الرسم من هذه الأجوبة.'), hint: tr('لتغيير جواب: افتح الأسئلة، عدّله، ثم اضغط «تابع» مرة أخرى.'), primary: { label: tr('افتح الأسئلة'), action: 'questions' } }
+        : n
         ? { text: tr('أجب عن الأسئلة، ثم اضغط «تابع» في صفحة الأسئلة.'), hint: tr('ما لا تجيب عنه يبقى على افتراضه.'), primary: { label: tr('افتح الأسئلة'), action: 'questions' } }
         : { text: tr('لا شيء يُسأل عنه: كل ما في الرسمة حُسم منها.') };
       return s;
@@ -394,7 +416,7 @@
   }
   function withText(s) { s.attention.forEach((x) => { x.text = textOf(x); }); return s; }
 
-  const api = { STATIONS, SKIPPED, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
+  const api = { STATIONS, SKIPPED, NO_KEY, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, engineAsks, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGStages = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,7 +2,7 @@
 // stays the source. General rules only: nothing here names a hospital.
 'use strict';
 if (window.MGLang && window.MGLang.get() === 'en') window.RULES_AR = {
-  appliesTo: 'medgas-architect 3.3',
+  appliesTo: 'medgas-architect 4.1',
   intro: 'Marking the drawing is not needed: upload it as you received it, and the app reads it and asks you. If you want to mark the equipment yourself before loading it, these are the rules:',
   rules: [
     ['A DXF file', 'Save the drawing as DXF. Your original file is never changed.', 'hospital.dxf', 'hospital.dwg'],

@@ -40,13 +40,13 @@
       const st = states[s.key];
       const cls = ['station', st.state, s.key === current ? 'current' : '', s.optional ? 'optional' : '', o.running === s.key ? 'running' : '', o.selected === s.key ? 'selected' : ''].filter(Boolean).join(' ');
       const mark = st.state === 'done' ? '✓' : st.state === 'failed' ? '!' : st.state === 'running' ? '●' : st.state === 'skipped' ? '–' : String(i + 1);
-      const label = `${s.name}: ${st.state === 'running' ? tr('يعمل الآن') : st.state === 'done' ? tr('منجزة') : st.state === 'failed' ? tr('آخر تشغيل لم يكتمل') : st.state === 'skipped' ? st.figure : tr('لم تبدأ')}${s.key === current ? tr('، الخطوة الحالية') : ''}`;
+      const label = `${s.name}: ${st.state === 'running' ? tr('يعمل الآن') : st.state === 'done' ? tr('منجزة') : st.state === 'failed' ? tr('آخر تشغيل لم يكتمل') : st.state === 'skipped' ? st.figure : st.figure ? tr('لم تبدأ') + ' · ' + st.figure : tr('لم تبدأ')}${s.key === current ? tr('، الخطوة الحالية') : ''}`;
       const node = h(o.onPick && st.run ? 'button' : 'div', { class: cls, 'aria-label': label, title: o.mini ? label : null, onclick: o.onPick && st.run ? () => o.onPick(s.key) : null },
         h('span', { class: 'valve' }, mark),
         o.mini ? null : h('span', { class: 'nm' }, s.name),
         o.mini ? null : whoTag(s.key, { agent: s.key === 'draw' || s.key === 'questions' ? (st.run ? !!(st.run.meta && st.run.meta.agent) : !!C.state.settings.hasKey) : false }),
         o.mini || !o.times || o.times.station[s.key] === null || o.times.station[s.key] === undefined ? null : h('span', { class: 'tm', title: tr('وقت هذه الخطوة') }, '⏱ ' + S.duration(o.times.station[s.key])),
-        o.mini ? null : h('span', { class: 'fig' }, o.running === s.key || st.state === 'running' ? '' : (st.run || st.state === 'skipped' ? st.figure : [s.optional ? tr('عند الحاجة') : '', s.key === current ? tr('الخطوة التالية') : tr('لم يبدأ')].filter(Boolean).join(' · '))));
+        o.mini ? null : h('span', { class: 'fig' }, o.running === s.key || st.state === 'running' ? '' : (st.run || st.figure ? st.figure : [s.optional ? tr('عند الحاجة') : '', s.key === current ? tr('الخطوة التالية') : tr('لم يبدأ')].filter(Boolean).join(' · '))));
       wrap.append(node);
       void idx;
     });
@@ -206,7 +206,7 @@
   function stopText(msg) {
     const m = String(msg || '');
     if (/No riser is marked/i.test(m)) return tr('لا توجد علامة صاعد في أي طابق فيه مجموعات، فلا يمكن رسم شيء. ارسم الصاعد في كل طابق يخدمه: دائرة صغيرة لكل غاز (نصف قطر 15 سم أو أقل) على طبقة ذلك الغاز، في صف واحد.');
-    if (/No AVSU group can be routed/i.test(m)) return tr('لا توجد أي مجموعة صمامات صالحة للرسم. الرسمة تحتاج: بلوكات مخارج وصناديق AVSU على طبقات غاز، ومضلّعًا مغلقًا لكل مجموعة على الطبقة MG-ZONE.');
+    if (/No AVSU group can be routed/i.test(m)) return tr('الرسمة معلَّمة، لكن لا توجد مجموعة صمامات صالحة للرسم. الرسمة المعلَّمة تحتاج: بلوكات مخارج وصناديق AVSU على طبقات غاز، ومضلّعًا مغلقًا لكل مجموعة على الطبقة MG-ZONE.');
     if (/engineer rule book/i.test(m)) return tr('في كتاب قواعد المهندس قاعدة لا يمكن تطبيقها كما كُتبت. صحّحها أو اجعل حالتها draft.');
     if (/unit must be one of/i.test(m)) return tr('وحدة الرسم غير محدّدة.');
     if (/existing \.dxf file/i.test(m)) return tr('ملف الإدخال يجب أن يكون DXF موجودًا.');
@@ -269,7 +269,7 @@
   const COMPUTED = ['draw', 'repair', 'recalc'];
   function panel(p, run, latest, onLatest) {
     const h = C.h;
-    const s = S.summary(run, { hasKey: !!C.state.settings.hasKey });
+    const s = S.summary(run, { hasKey: !!C.state.settings.hasKey, continued: (p.runs || []).some((x) => x.meta && x.meta.decisions_from === run.id) });
     const kind = s.kind;
     const meta = run.meta || {};
     const busy = C.state.info.busy;
@@ -359,7 +359,7 @@
     return box;
   }
 
-  // Step 4 begins: the automatic steps are done; the engineer reviews the problems, edits, and brings his file back.
+  // The edit step begins (its number comes from the step list): the automatic steps are done; the engineer reviews the problems, edits, and brings his file back.
   function handover(p, run, runLabel) {
     const h = C.h;
     const src = p.runs.find((x) => x.id === (run.meta || {}).from) || null;
@@ -370,7 +370,7 @@
     const busy = C.state.info.busy;
     return h('div', { class: 'handover' },
       h('div', { class: 'ho-head' }, h('span', { class: 'ho-step' }, String(step)), h('div', {}, h('b', {}, (run.meta || {}).chain ? tr('اكتملت الخطوات الآلية. دورك الآن: التعديل اليدوي.') : tr('الخطوة {0}: التعديل اليدوي.', [step])),
-        h('span', { class: 'muted' }, tr('راجع البنود أولًا (علامات MG-CHECK الحمراء تحتاج إجراء، والرمادية للمراجعة)، ثم صحّح في ملف التعديل: خطوطك الجديدة بالبنفسجي، والمسارات الحالية بلون آخر.')))),
+        h('span', { class: 'muted' }, tr('راجع البنود أولًا (في ملف DXF الناتج من الرسم: علامات MG-CHECK الحمراء تحتاج إجراءً، والرمادية للمراجعة)، ثم صحّح في ملف التعديل: خطوطك الجديدة بالبنفسجي، والمسارات الحالية بلون آخر.')))),
       src ? h('div', { class: 'ho-row' }, withWho(h('button', { class: 'primary', onclick: () => window.MGProblems.open(p, src, phase, srcLabel) }, h('span', { class: 'pin', 'aria-hidden': 'true' }), tr('اعرض مشاكل التعديل اليدوي بالصور')), 'preview'), withWho(pdfBtn, 'preview'),
         h('span', { class: 'muted small' }, tr('من نتيجة: {0}', [srcLabel]))) : null,
       h('div', { class: 'ho-drop' }, h('div', {}, h('b', {}, tr('أدخل الملف المعدّل')), h('span', { class: 'muted small' }, tr('بعد أن تحفظ تعديلاتك: اختر الملف هنا ليُعاد الحساب على خطوطك.'))),
@@ -497,5 +497,5 @@
     document.querySelectorAll('#stages li').forEach((s, n) => { s.className = n < i ? 'past' : (n === i ? 'on' : ''); });
   }
 
-  window.MGProject = { init(ctx) { C = ctx; }, viewProject, viewProjects, viewRun, onProgress, pipe, stopText };
+  window.MGProject = { init(ctx) { C = ctx; }, viewProject, viewProjects, viewRun, onProgress, pipe, stopText, handover };
 })();

@@ -132,11 +132,7 @@ async function repoFile(file) {
   return Buffer.from(String(blob.content || ''), 'base64');
 }
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
-function newer(a, b) {                                        // is version a newer than b (numeric dotted)
-  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const x = pa[i] || 0, y = pb[i] || 0; if (x !== y) return x > y; }
-  return false;
-}
+const { newer } = require('./lib/version');                  // is version a newer than b (dotted, pre-releases below the release)
 async function readFeed() {
   let feed;
   try { feed = JSON.parse((await repoFile('updates.json')).toString('utf8')); } catch (e) { if (e instanceof UpdateError) throw e; throw new UpdateError('feed', 'updates.json is not valid JSON'); }
@@ -566,7 +562,7 @@ function handlers() {
   ipcMain.handle('token:clear', async () => clearToken());
   ipcMain.handle('updates:check', async () => checkUpdates());
   ipcMain.handle('updates:downloadApp', async () => downloadAppUpdate());
-  ipcMain.handle('bundles:list', async () => listBundles());
+  ipcMain.handle('bundles:list', async () => (await listBundles()).map((b) => Object.assign({}, b, { asks: asksQuestions(b) })));   // asks: the engine has the questions (4.0 on)
   ipcMain.handle('bundles:install', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'ZIP', extensions: ['zip'] }] });
     if (r.canceled || !r.filePaths[0]) return { ok: false, cancelled: true };
@@ -642,7 +638,7 @@ function handlers() {
   ipcMain.handle('template:save', async () => {                // the ready block template shipped with the application
     const src = path.join(__dirname, 'templates', 'MedGas-Block-Template.dxf');
     if (!fs.existsSync(src)) return { ok: false, error: 'no-template' };
-    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('desktop'), 'MedGas-Block-Template.dxf'), filters: [{ name: 'DXF', extensions: ['dxf'] }] });
+    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('desktop'), 'MedGas2-Block-Template.dxf'), filters: [{ name: 'DXF', extensions: ['dxf'] }] });
     if (r.canceled || !r.filePath) return { ok: false, cancelled: true };
     try { fs.copyFileSync(src, r.filePath); return { ok: true, path: r.filePath }; } catch (err) { return { ok: false, error: err.message }; }
   });

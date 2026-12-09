@@ -104,12 +104,12 @@ test('a draw by an engine that asks nothing shows the questions step as skipped,
   assert.strictEqual(none.questions.figure, 'لا أسئلة');
 });
 
-function newProject(lang) {
+function newProject(lang, engine) {
   const p = page(lang);
-  for (const f of ['i18n.js', 'rules-ar.js', 'rules-en.js', 'stages.js', 'newproject.js']) p.load(f);
+  for (const f of ['i18n.js', 'rules-ar.js', 'rules-en.js', 'steps.js', 'stages.js', 'newproject.js']) p.load(f);
   const view = p.h('div', {});
   const state = { draft: {}, settings: { hasKey: false }, info: { units: ['mm', 'cm', 'm'], memoryGb: 16 },
-    bundles: [{ name: 'medgas-architect', version: '4.1' }, { name: 'medgas-recalc', version: '0.3' }, { name: 'medgas-repair', version: '0.2' }] };
+    bundles: [engine || { name: 'medgas-architect', version: '4.1', asks: true }, { name: 'medgas-recalc', version: '0.3' }, { name: 'medgas-repair', version: '0.2' }] };
   p.win.viewNewProject({ h: p.h, api: {}, state, go() {}, toast() {}, errText: String, ERR: {}, view,
     architect: () => state.bundles.filter((b) => b.name === 'medgas-architect'), defaultBundle: () => state.bundles[0] });
   return { p, view };
@@ -141,9 +141,7 @@ test('the new-project screen lists the five steps of the project page, in Arabic
 
 test('the project page draws one station per step, sizes itself to their number and marks a skipped step', () => {
   const p = page('ar');
-  for (const f of ['i18n.js', 'stages.js']) p.load(f);
-  p.win.MGStages = p.win.MGStages || S;
-  p.load('project.js');
+  for (const f of ['i18n.js', 'steps.js', 'stages.js', 'project.js']) p.load(f);
   p.win.MGProject.init({ h: p.h, state: { settings: { hasKey: false } } });
   const runs = [run('R3', 'draw', draw('auto-planned', 37, 40)), run('R1', 'check', { status: 'checked', check: { ready: true, items: [] } })];
   const MG = p.win.MGStages;
@@ -154,13 +152,31 @@ test('the project page draws one station per step, sizes itself to their number 
   const repair = stations[MG.STATIONS.findIndex((s) => s.key === 'repair')];
   assert.ok(repair.classList.contains('skipped'));
   assert.strictEqual(repair.byClass('valve')[0].textContent, '–');
-  assert.match(repair.getAttribute('aria-label'), /لا يلزم/);
+  assert.match(repair.getAttribute('aria-label'), /لا ينطبق/);
 });
 
-test('the edit step is numbered from the list, not written as step 4', () => {
-  const s = R('project.js');
-  assert.ok(!/class: 'ho-step' \}, '4'/.test(s), 'the hand-over still says step 4');
-  assert.match(s, /class: 'ho-step' \}, String\(/);
+function projectPage(lang) {
+  const p = page(lang);
+  for (const f of ['i18n.js', 'steps.js', 'stages.js', 'project.js']) p.load(f);
+  p.win.MGProject.init({ h: p.h, state: { settings: { hasKey: false }, info: { busy: false } }, fmtDate: (x) => String(x || '') });
+  return p;
+}
+
+test('the hand-over is numbered from the step list and says where the MG-CHECK markers are', () => {
+  for (const chained of [true, false]) {
+    const p = projectPage('ar');
+    const proj = { id: 'P', runs: [run('R2', 'draw', draw('auto-planned', 40, 40))] };
+    const ho = p.win.MGProject.handover(proj, run('R3', 'edit', { status: 'edit-ready' }, { from: 'R2', chain: chained }), 'label');
+    assert.strictEqual(ho.byClass('ho-step')[0].textContent, String(S.STATIONS.findIndex((s) => s.key === 'edit3') + 1));
+    const t = ho.textContent;
+    assert.match(t, chained ? /اكتملت الخطوات الآلية\. دورك الآن/ : /الخطوة 5: التعديل اليدوي\./);
+    assert.match(t, /في ملف DXF الناتج من الرسم: علامات MG-CHECK الحمراء تحتاج إجراءً/);
+    assert.ok(!/الخطوة 4|الثلاث/.test(t));
+  }
+  const en = projectPage('en');
+  const t = en.win.MGProject.handover({ id: 'P', runs: [] }, run('R3', 'edit', { status: 'edit-ready' }, { chain: false }), 'label').textContent;
+  assert.match(t, /Step 5: the manual edit\./);
+  assert.match(t, /in the output DXF of the draw/);
 });
 
 test('the check of an unmarked drawing says the app reads and plans it, without the figures of a marked drawing', () => {
@@ -229,4 +245,97 @@ test('no wording of the first application is left in the texts the app shows, in
   // the app is MedGas 2 wherever it names itself
   const feed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'updates.json'), 'utf8'));
   assert.strictEqual(feed.app.latest, require('../package.json').version);
+});
+
+// ---- fix round 1
+test('the step list, the page and the stamp come from one list (steps.js)', () => {
+  const steps = require('../renderer/steps.js');
+  assert.deepStrictEqual(S.STATIONS.map((s) => s.key), steps.map((s) => s.key));
+  const kinds = steps.flatMap((s) => Object.keys(s.kinds));
+  assert.deepStrictEqual(kinds.sort(), ['check', 'draw', 'edit', 'questions', 'recalc', 'repair']);
+  for (const k of kinds) assert.strictEqual(S.stationOf(k), steps.find((s) => s.kinds[k]).key, k);
+  // the page loads it before stages.js
+  const html = R('index.html');
+  assert.ok(html.indexOf('steps.js') > 0 && html.indexOf('steps.js') < html.indexOf('stages.js'));
+});
+
+test('an engine before 4.0 asks nothing: check, draw, complete connections, edit file', () => {
+  const old = (kind) => (kind === 'check' ? { status: 'checked', check: { ready: true, items: [] } }
+    : kind === 'draw' ? { status: 'done', outlets: { marked: 40, routed: 37 } } : kind === 'repair' ? { status: 'done' } : { status: 'edit-ready' });
+  assert.deepStrictEqual(walk(old, { asks: false, hasKey: true }), ['check', 'draw', 'repair', 'edit', 'recalc']);
+});
+
+test('a crossing round with questions leads to a second draw, inside the same steps', () => {
+  const cards = (kind, stage, afterCrossing) => (kind === 'questions' ? { status: 'questions', cards: 2 } : unmarked(kind, stage, afterCrossing));
+  const kinds = walk(cards, { asks: true, hasKey: true });
+  assert.deepStrictEqual(kinds, ['check', 'questions', 'draw', 'questions', 'draw', 'edit', 'recalc']);
+  assert.deepStrictEqual(firstVisits(kinds), ['check', 'questions', 'draw', 'edit3']);
+});
+
+const withEngine = (r, version) => Object.assign(r, { meta: Object.assign(r.meta, { bundle: { name: 'medgas-architect', version } }) });
+test('the questions step is "not asked" only when the draw was made by an engine before 4.0', () => {
+  const v41 = S.stationStates([withEngine(run('R2', 'draw', draw('auto-planned', 40, 40)), '4.1')]);
+  assert.strictEqual(v41.questions.state, 'idle', 'a 4.x draw without a questions run is not "engine before 4.0"');
+  const q = run('R1', 'questions', { status: 'none', cards: 0 });
+  const v33 = S.stationStates([withEngine(run('R2', 'draw', draw(undefined, 40, 40)), '3.3'), q]);
+  assert.strictEqual(v33.questions.state, 'skipped', 'a 3.3 draw after an older questions run asked nothing');
+  assert.strictEqual(v33.questions.figure, S.SKIPPED.engine);
+  // the engine named in the run wins over the shape of the result
+  assert.strictEqual(S.stationStates([withEngine(run('R2', 'draw', draw(undefined, 40, 40)), '4.0')]).questions.state, 'idle');
+});
+
+test('complete connections: does not apply to a planned drawing (connect the rest by hand), not run without a key', () => {
+  const left = S.stationStates([run('R2', 'draw', draw('auto-planned', 38, 40))]);
+  assert.strictEqual(left.repair.state, 'skipped');
+  assert.strictEqual(left.repair.figure, 'لا ينطبق على رسمة خُطّطت آليًا: صِل الباقي بيدك');
+  assert.strictEqual(S.stationStates([run('R2', 'draw', draw('auto-planned', 40, 40))]).repair.figure, 'لا ينطبق: الرسمة خُطّطت آليًا');
+  const noKey = S.stationStates([run('R2', 'draw', draw('equipment', 37, 40))], { hasKey: false });
+  assert.strictEqual(noKey.repair.state, 'idle');
+  assert.strictEqual(noKey.repair.figure, 'لم يعمل: لا يوجد مفتاح API');
+  assert.strictEqual(S.stationStates([run('R2', 'draw', draw('equipment', 37, 40))], { hasKey: true }).repair.figure, '');
+  // the page shows it
+  const p = projectPage('ar');
+  const MG = p.win.MGStages;
+  const runs = [run('R2', 'draw', draw('equipment', 37, 40))];
+  const pipe = p.win.MGProject.pipe(MG.stationStates(runs, { hasKey: false }), 'edit3', {});
+  assert.match(pipe.byClass('station')[3].textContent, /لا يوجد مفتاح API/);
+});
+
+test('a continued questions run says so instead of asking to answer again', () => {
+  const q = run('R2', 'questions', { status: 'questions', cards: 3 }, { stage: 'crossing' });
+  assert.match(S.summary(q, {}).next.text, /ثم اضغط «تابع»/);
+  const done = S.summary(q, { continued: true });
+  assert.ok(!/ثم اضغط «تابع»/.test(done.next.text));
+  assert.match(done.next.text, /تابعت/);
+});
+
+test('the new-project screen follows the selected engine and numbers the steps as steps', () => {
+  const { view } = newProject('ar', { name: 'medgas-architect', version: '3.3', asks: false });
+  assert.strictEqual(view.byClass('np-go')[0].textContent, 'ابدأ: الفحص ثم الرسم والحساب');
+  const q = view.byClass('np-stage')[1].textContent;
+  assert.match(q, /لا يسأل/);
+  assert.match(view.byClass('np-stage')[0].textContent, /^الخطوة 1 · /);
+  const en = newProject('en').view;
+  assert.match(en.byClass('np-stage')[4].textContent, /^Step 5 · /);
+  assert.strictEqual(en.byClass('np-go')[0].textContent, 'Start: check and questions, then draw and calculate');
+});
+
+test('a stop reason about valve groups says the drawing is marked', () => {
+  const p = projectPage('ar');
+  assert.match(p.win.MGProject.stopText('No AVSU group can be routed'), /^الرسمة معلَّمة، لكن لا توجد مجموعة صمامات صالحة للرسم\. الرسمة المعلَّمة تحتاج:/);
+  assert.match(projectPage('en').win.MGProject.stopText('No AVSU group can be routed'), /^The drawing is marked, but no valve group can be drawn\. A marked drawing needs /);
+});
+
+test('unmarked check label and step texts read cleanly', () => {
+  const r = { status: 'checked', check: { ready: true, mode: 'auto-planned', items: [], counts: { units: 5 } } };
+  assert.strictEqual(S.summary(run('R1', 'check', r), {}).figures[1].label, 'يخطّطها التطبيق بنفسه');
+  for (const s of S.STATIONS) assert.ok(!/\.$/.test(s.about), s.key + ' about ends with a full stop');
+});
+
+test('no first-application wording in ANY translation entry, used or not', () => {
+  const p = page('en'); p.load('i18n.js');
+  const EN = p.win.MGLang.EN;
+  const more = [/قواعد تجهيز الرسمة/, /القواعد قبل إدخال الرسمة/, /أكّد قراءة القواعد/, /قراءتها تمنع أغلب الأخطاء/];
+  const hits = Object.entries(EN).filter(([a, e]) => DENY.concat(more).some((re) => re.test(a) || re.test(e)));
+  assert.deepStrictEqual(hits, []);
 });
