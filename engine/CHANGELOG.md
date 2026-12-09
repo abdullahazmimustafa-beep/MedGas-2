@@ -38,6 +38,13 @@
       `layer_excluded`, `I-ASSUMED-XZONE-` / `-XLAYER-`, markers EXCLUDED), never as fix items; the check stays ready
       and the group offers "restore";
     - settings read once (cached); markers say ASSUMED / EXCLUDED / DUPLICATE / NOT READ.
+  - *Review round 2*: evidence from the room counts only where walls were read near the unit (`wall_evidence_radius_m`
+    3.0 m). Where none were read (an unread wall layer, walls inside a large block, an unbound xref) "no wall" cannot be
+    told from "wall not read": the unit is a *proposal* (`zone_proposed` / `duplicate_proposed`, `I-ASSUMED-PZONE-` /
+    `-PDUP-`, markers PROPOSED), left out of the runs until the engineer accepts the proposal of that rule
+    (`project["proposals_accepted"]`); then it is read and its item records the acceptance. A passing line test says
+    "no wall read between". A symbol beside a marked unit is a duplicate only when the gases it declares are among the
+    marked unit's; otherwise it is a CONFLICT item to fix.
   - A drawing without such slips gives the same network and calculation as 4.0 (CI sample pinned).
   - Tests: `tests/test_v41_assumed_marks.py`, `tests/test_v41_assumed_property.py` (property test over turned zones in
     m / cm / mm), `tests/acceptance_6c/test_rule_z_assumed.py` (runner, Arabic and French layer and block names, cm and

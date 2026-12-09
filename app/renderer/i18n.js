@@ -21,6 +21,8 @@
  "استبعدتَ المجموعة: لا تدخل الرسم ولا الحساب، وتبقى ظاهرة هنا بعددها. يمكنك إعادتها في أي وقت.": "You excluded the group: it is not drawn or calculated, and stays listed here with its count. You can restore it at any time.",
  "أعدتَ المجموعة: تدخل الرسم في التشغيل التالي.": "You restored the group: it is drawn in the next run.",
  "الوحدة أبعد من مسافة الإسناد (zone_snap_m)، أو قريبة من مجموعتين، أو يفصلها جدار عن أقرب مجموعة. حدّد المجموعة التي تخدمها، ثم عدّل حدود المجموعة وأعد الفحص.": "The unit is farther than the assignment distance (zone_snap_m), about as near two groups, or separated from the nearest group by a wall. Decide which group serves it, then correct the group outline and check again.",
+ "وحدات خارج مضلّعات MG-ZONE قريبة من مجموعة واحدة، لكن الجدران حولها لم تُقرأ: المسافة وحدها ليست دليلًا. لا تدخل الرسم حتى تقبل الاقتراح. علامة PROPOSED على طبقة MG-CHECK-ASSUMED.": "Units outside the MG-ZONE polygons, close to one group, but the walls around them were not read: distance alone is not evidence. They are not drawn until you accept the proposal. Marked PROPOSED on layer MG-CHECK-ASSUMED.",
+ "رموز وحدات قريبة جدًا من وحدة معلَّمة، لكن الجدران حولها لم تُقرأ فلم يثبت أنها في الغرفة نفسها: لم تُقرأ. اقبل أنها مكررة، أو انقلها إلى طبقة غاز إن كانت وحدة ثانية. علامة PROPOSED.": "Unit symbols very close to a marked unit, but the walls around them were not read, so the same room is not shown: not read. Accept that they are duplicates, or move them to a gas layer if one is a second unit. Marked PROPOSED.",
  "اقبل الاقتراح للكل": "Accept the proposal for all",
  "استبعدها كلها": "Exclude them all",
  "اعرضها على المخطط": "Show them on the drawing",

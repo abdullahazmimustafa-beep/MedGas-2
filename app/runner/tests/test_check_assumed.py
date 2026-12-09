@@ -109,3 +109,32 @@ def test_the_draw_job_passes_the_declined_rules_to_engines_that_take_a_project(m
     assert seen["project"] == {"assumptions_off": ["non_gas_layer"]}
     J._draw({"drawing": "x.dxf", "unit": "m"}, tmp_path)
     assert seen["project"] is None
+
+
+# ---- review round 2: proposals where walls were not read -----------------------------------------------------------
+def test_proposals_are_one_group_each_left_out_until_accepted():
+    P = [{"id": f"P{k}", "name": "BHU", "floor": "F1", "xy": [k, 1.0], "zone": "Z1", "rule": "nearest_zone", "read": False,
+          "proposed": True, "detail": "walls not read"} for k in range(3)]
+    P += [{"id": "Q1", "name": "BHU", "floor": "F1", "xy": [9, 1.0], "zone": "Z1", "rule": "duplicate_symbol", "read": False,
+           "proposed": True, "detail": "walls not read"}]
+    rep = C.build_report(dict(EQ, assumed=P), {"unresolved": [], "assumed_terminals": P}, REG)
+    (z,) = item(rep, "zone_proposed")
+    (d,) = item(rep, "duplicate_proposed")
+    assert (z["n"], z["level"], z["group"]["proposal"], z["group"]["choices"], z["group"]["rule"]) == (3, "confirm", "proposed", ["accept_all", "look"], "nearest_zone")
+    assert (d["n"], d["group"]["rule"]) == (1, "duplicate_symbol")
+    assert not item(rep, "zone_assumed") and not item(rep, "duplicate_symbols") and rep["ready"] is True
+
+
+def test_the_draw_job_passes_accepted_proposals(monkeypatch, tmp_path):
+    import types
+    import job as J
+    seen = {}
+
+    def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, answers_file=None, mode="auto"):
+        seen["project"] = project
+        return {"status": "done"}
+    api = types.ModuleType("medgas_architect.api"); api.run_job = run_job
+    monkeypatch.setitem(sys.modules, "medgas_architect", types.ModuleType("medgas_architect"))
+    monkeypatch.setitem(sys.modules, "medgas_architect.api", api)
+    J._draw({"drawing": "x.dxf", "unit": "m", "proposals_accepted": ["nearest_zone"], "assumptions_off": []}, tmp_path)
+    assert seen["project"] == {"proposals_accepted": ["nearest_zone"]}

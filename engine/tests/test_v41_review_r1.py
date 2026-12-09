@@ -66,10 +66,10 @@ def test_unit_on_the_wall_cells_is_assumed_when_no_wall_separates_it_from_the_ri
     assert t.zone == "ZA" and t.assumed
 
 
-def test_without_room_geometry_a_unit_outside_every_ring_is_not_guessed():
+def test_without_room_geometry_a_unit_outside_every_ring_is_not_guessed_but_proposed():
     t = _t("T", (4.6, 3.0))
     z, issues = assign_zones([t], [], {"ZA": box(0.1, 0.1, 4.0, 5.9)}, f=1.0, snap=snap_settings(), room_ok=room_evidence({}, 1.0))
-    assert t.zone is None and "no room geometry" in issues[0]["detail"]
+    assert t.zone is None and t.assumed["proposed"] and "no room geometry" in t.assumed["detail"] and issues == []
 
 
 # ---- read_equipment helpers -----------------------------------------------------------------------------------------
@@ -154,3 +154,89 @@ def test_check_items_name_excluded_duplicate_and_service_groups_once_per_floor()
     assert items[1]["message"].startswith("2 terminal(s) on floor F1 left out")
     assert {marker_layer(m) for m in marks} == {"MG-CHECK-ASSUMED"}
     assert sorted(_marker_text(m) for m in marks) == ["ASSUMED A1", "DUPLICATE D1", "EXCLUDED X1", "EXCLUDED X2", "NOT READ S1"]
+
+
+# ==== review round 2 =================================================================================================
+# N-1: a line-of-sight pass is evidence only where walls were read near the unit; otherwise the unit is a PROPOSAL,
+#      left out of the run until the engineer accepts it (then assumed, with the reason recorded).
+def _no_walls():
+    sp = _space()
+    sp.barrier[:] = False
+    sp.labels[:] = 1
+    sp.regions = {"R1": sp.regions["R1"]}
+    return sp
+
+
+def test_with_no_walls_read_the_back_to_back_unit_is_a_proposal_not_an_assignment():
+    zones = {"ZA": box(0.1, 0.1, 4.9, 5.9)}
+    t = _t("T", (5.4, 3.0))
+    z, issues = assign_zones([t], [], zones, f=1.0, snap=snap_settings(), room_ok=room_evidence({"F1": _no_walls()}, 1.0))
+    assert t.zone is None and t.assumed["proposed"] is True and "walls not read" in t.assumed["detail"]
+    assert issues == []                                                    # listed as a proposal, not a fix item
+
+
+def test_an_accepted_proposal_is_assigned_with_its_reason_recorded():
+    zones = {"ZA": box(0.1, 0.1, 4.9, 5.9)}
+    t = _t("T", (5.4, 3.0))
+    assign_zones([t], [], zones, f=1.0, snap=snap_settings(), room_ok=room_evidence({"F1": _no_walls()}, 1.0), accepted=True)
+    assert t.zone == "ZA" and not t.assumed.get("proposed") and "accepted by the engineer" in t.assumed["detail"]
+    assert "walls not read" in t.assumed["detail"]
+
+
+def test_walls_read_and_a_clear_line_inside_its_own_room_is_still_assumed_with_the_new_wording():
+    sp = _space()
+    sp.labels[:, 40:50] = 0                                               # the unit's cell has no region: line test decides
+    zones = {"ZA": box(0.1, 0.1, 3.9, 5.9)}
+    t = _t("T", (4.5, 3.0))
+    assign_zones([t], [], zones, f=1.0, snap=snap_settings(), room_ok=room_evidence({"F1": sp}, 1.0))
+    assert t.zone == "ZA" and "no wall read between it and the ring" in t.assumed["detail"] and not t.assumed.get("proposed")
+
+
+def test_read_equipment_leaves_a_proposed_unit_out_and_lists_it(tmp_path):
+    eq = _read(tmp_path, [("BHU O2 MA4 VAC", "MED-GAS", 2, 2, "H1"), ("BHU O2 MA4 VAC", "MED-GAS", 5.4, 3.0, "H2")],
+               ring=(0.1, 0.1, 4.9, 5.9), spaces={"F1": _no_walls()})
+    assert [t.id for t in eq.terminals] == ["H1"]
+    assert [(a["id"], a["rule"], a["read"], a["proposed"]) for a in eq.assumed] == [("H2", "nearest_zone", False, True)]
+    eq = _read(tmp_path, [("BHU O2 MA4 VAC", "MED-GAS", 2, 2, "H1"), ("BHU O2 MA4 VAC", "MED-GAS", 5.4, 3.0, "H2")],
+               ring=(0.1, 0.1, 4.9, 5.9), spaces={"F1": _no_walls()}, proposals_accepted=("nearest_zone",))
+    assert sorted(t.id for t in eq.terminals) == ["H1", "H2"]
+    assert [(a["id"], a["read"], a["proposed"]) for a in eq.assumed] == [("H2", True, False)]
+
+
+# N-2: a duplicate must not declare a gas the marked unit lacks
+def test_a_symbol_declaring_other_gases_beside_a_marked_unit_is_a_conflict_not_a_duplicate(tmp_path):
+    sp = _space()
+    eq = _read(tmp_path, [("OUTLET O2", "MED-GAS", 2, 3, "H1"), ("OUTLET VAC", "A-FURN", 2.3, 3, "D1")], ring=(0, 0, 5, 6), spaces={"F1": sp})
+    assert [t.id for t in eq.terminals] == ["H1"] and eq.assumed == []
+    (i,) = [i for i in eq.issues if i["id"] == "D1"]
+    assert i["kind"] == "terminal_off_gas_layer" and "CONFLICT" in i["detail"] and "H1" in i["detail"]
+
+
+def test_a_symbol_declaring_a_subset_of_the_marked_gases_is_a_duplicate(tmp_path):
+    sp = _space()
+    eq = _read(tmp_path, [("BHU O2 MA4 VAC", "MED-GAS", 2, 3, "H1"), ("BHU O2 VAC", "A-FURN", 2.3, 3, "D1")], ring=(0, 0, 5, 6), spaces={"F1": sp})
+    assert [(a["id"], a["rule"], a["proposed"]) for a in eq.assumed] == [("D1", "duplicate_symbol", False)]
+    assert "same room" in eq.assumed[0]["detail"]
+
+
+# N-4: without walls read, "same room" is not claimed: the duplicate is a proposal (not read either way until accepted)
+def test_a_duplicate_without_walls_read_is_a_proposal_and_does_not_claim_the_same_room(tmp_path):
+    eq = _read(tmp_path, [("BHU O2 MA4 VAC", "MED-GAS", 2, 2, "H1"), ("BHU O2 VAC", "A-FURN", 2.3, 2.0, "D1")])
+    (a,) = eq.assumed
+    assert (a["rule"], a["read"], a["proposed"]) == ("duplicate_symbol", False, True)
+    assert "in the same room" not in a["detail"] and "walls not read" in a["detail"]
+    eq = _read(tmp_path, [("BHU O2 MA4 VAC", "MED-GAS", 2, 2, "H1"), ("BHU O2 VAC", "A-FURN", 2.3, 2.0, "D1")],
+               proposals_accepted=("duplicate_symbol",))
+    (a,) = eq.assumed
+    assert (a["rule"], a["proposed"]) == ("duplicate_symbol", False) and "accepted by the engineer" in a["detail"]
+
+
+def test_check_items_for_proposals():
+    from medgas_architect.validate.invariants import assumed_items
+    from medgas_architect.export.dxf_out import _marker_text
+    A = [{"id": "P1", "floor": "F1", "xy": [0, 0], "rule": "nearest_zone", "read": False, "proposed": True, "zone": "Z1", "detail": "d"},
+         {"id": "P2", "floor": "F1", "xy": [1, 0], "rule": "duplicate_symbol", "read": False, "proposed": True, "zone": "Z1", "detail": "d"}]
+    items, marks = assumed_items(A, 1.0)
+    assert [i["id"] for i in items] == ["I-ASSUMED-PZONE-F1", "I-ASSUMED-PDUP-F1"]
+    assert "walls were not read" in items[0]["message"]
+    assert sorted(_marker_text(m) for m in marks) == ["PROPOSED P1", "PROPOSED P2"]

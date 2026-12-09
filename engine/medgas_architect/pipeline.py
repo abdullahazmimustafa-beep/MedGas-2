@@ -50,11 +50,13 @@ def _default(o):
 
 def _read_marks(arch, state, book, project=None):
     """What the engineer marked on the drawing (the engine's equipment reader, with the rule book's gas overrides and,
-    engine 4.1, the assumption rules the engineer declined for this project: project["assumptions_off"])."""
+    engine 4.1, the assumption rules the engineer declined for this project: project["assumptions_off"], and the rules whose
+    proposals he accepted: project["proposals_accepted"])."""
     from .equipment.read import read_equipment
     return read_equipment(arch, state["drawing"], state["floors"], state["f"],
                           gas_overrides=[(rx, g, r.id) for r in book.of("terminal.gases") for rx, g in [(r.params["block_name_regex"], r.params["gases"])]],
-                          assumptions_off=tuple((project or {}).get("assumptions_off") or ()), spaces=state.get("spaces"))
+                          assumptions_off=tuple((project or {}).get("assumptions_off") or ()), spaces=state.get("spaces"),
+                          proposals_accepted=tuple((project or {}).get("proposals_accepted") or ()))
 
 
 def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, stop_after=None, cache_dir=None, maps=True, resume_from=None, equipment=False):

@@ -117,19 +117,32 @@ def snap_settings():
     return {"zone_snap_m": float(a.get("zone_snap_m", 1.0)), "zone_snap_margin_ratio": float(a.get("zone_snap_margin_ratio", 2.0)),
             "zone_room_overlap_min": float(a.get("zone_room_overlap_min", 0.5)),
             "duplicate_symbol_m": float(a.get("duplicate_symbol_m", 0.5)),
+            "wall_evidence_radius_m": float(a.get("wall_evidence_radius_m", 3.0)),
             "read_declared_off_layer": bool(a.get("read_declared_off_layer", True))}
 
 
+def walls_read_near(sp, xy, radius_m, f):
+    """Review r2 N-1: the space model read wall cells within ``radius_m`` of the point. Without them, a clear line or a
+    shared region proves nothing (the walls may exist but were not read)."""
+    r, c = sp.cell_of(*xy)
+    k = max(1, int(radius_m / f / sp.cell))
+    win = sp.barrier[max(0, r - k):r + k + 1, max(0, c - k):c + k + 1]
+    return bool(win.size and win.any())
+
+
 def room_evidence(spaces, f, min_overlap=None):
-    """engine 4.1 (review I-2): the room evidence rule nearest_zone needs: ok(terminal, label, ring) -> (bool, reason).
-    Yes when the unit's own room (region of the floor's space model) lies at least ``zone_room_overlap_min`` inside the
-    ring, or when no wall (barrier) lies on the straight line from the unit to its nearest point of the ring. No room
-    geometry on the unit's floor: no evidence, so no assignment."""
+    """engine 4.1 (review I-2, r2 N-1): the room evidence rule nearest_zone needs:
+    ok(terminal, label, ring) -> (state, reason), state "yes" | "propose" | "no".
+    "yes" when walls were read near the unit (``wall_evidence_radius_m``) and either its own room (region of the space
+    model) lies at least ``zone_room_overlap_min`` inside the ring, or no wall read lies on the straight line from the unit
+    to its nearest point of the ring. "no" when a read wall lies on that line. "propose" when no walls were read near
+    the unit, or the floor has no room geometry: distance alone is not evidence, so the engineer decides."""
     from shapely import contains_xy
     from shapely.ops import nearest_points
     from shapely.geometry import Point
     from ..understand.rooms import line_of_sight
-    lim = snap_settings()["zone_room_overlap_min"] if min_overlap is None else min_overlap
+    st = snap_settings()
+    lim = st["zone_room_overlap_min"] if min_overlap is None else min_overlap
     cells = {}
 
     def overlap(sp, reg, ring):
@@ -143,30 +156,34 @@ def room_evidence(spaces, f, min_overlap=None):
     def ok(t, lab, ring):
         sp = (spaces or {}).get(t.floor)
         if sp is None:
-            return False, "no room geometry on its floor to show that it belongs to the nearest group"
+            return "propose", "no room geometry on its floor: walls not read, distance alone is not evidence"
+        if not walls_read_near(sp, t.xy, st["wall_evidence_radius_m"], f):
+            return "propose", (f"walls not read within {st['wall_evidence_radius_m']:g} m of it: distance alone is not evidence "
+                               "that it belongs to this group")
         reg = sp.region_at(*t.xy)
         if reg is not None:
             fr = overlap(sp, reg, ring)
             if fr >= lim:
-                return True, f"its room {reg.id} lies {fr:.0%} inside the ring"
+                return "yes", f"its room {reg.id} lies {fr:.0%} inside the ring"
         q = nearest_points(ring.boundary, Point(t.xy))[0]
         if line_of_sight(sp, t.xy, (q.x, q.y)):
-            return True, "no wall between it and the ring"
-        return False, (f"a wall separates it from group {lab}" + (f" and its room {reg.id} is not inside that ring" if reg is not None else "")
-                       + ": it may belong to a room the engineer did not ring")
+            return "yes", "no wall read between it and the ring"
+        return "no", (f"a wall separates it from group {lab}" + (f" and its room {reg.id} is not inside that ring" if reg is not None else "")
+                      + ": it may belong to a room the engineer did not ring")
     return ok
 
 
-def same_room(spaces, a, b, floor):
-    """Two points are in the same room: same region, or no wall on the line between them (no space model: True)."""
+def same_room(spaces, a, b, floor, f=1.0):
+    """Two points in the same room (review r2 N-4): "yes" (same region, or no wall read on the line between them, with
+    walls read near them), "no" (a read wall between), "propose" (no walls read near them: not shown either way)."""
     sp = (spaces or {}).get(floor)
-    if sp is None:
-        return True
+    if sp is None or not walls_read_near(sp, a, snap_settings()["wall_evidence_radius_m"], f):
+        return "propose"
     from ..understand.rooms import line_of_sight
     ra, rb = sp.region_at(*a), sp.region_at(*b)
     if ra is not None and rb is not None and ra.id == rb.id:
-        return True
-    return line_of_sight(sp, a, b)
+        return "yes"
+    return "yes" if line_of_sight(sp, a, b) else "no"
 
 
 def centre(bb):
@@ -263,12 +280,14 @@ def nearest_zone(xy, zones, f, snap):
     return lab, d1, None
 
 
-def assign_zones(terminals, avsus, zones, avsu_label_points=(), f=None, snap=None, room_ok=None, declined=False):
+def assign_zones(terminals, avsus, zones, avsu_label_points=(), f=None, snap=None, room_ok=None, declined=False, accepted=False):
     """Set ``zone`` on terminals and AVSUs; return (zones dict, issues). Pure function (tested).
     engine 4.1: with ``f`` and ``snap`` (snap_settings()) a terminal just outside one group is assigned to it, assumed,
     when ``room_ok`` (room_evidence) confirms it by its room or by no wall between (review I-2; without ``room_ok`` the
     geometry alone decides). ``declined``: the engineer declined the rule; such a terminal is left out (not assigned, not
-    a fix item) and marked ``assumed["declined"]``."""
+    a fix item) and marked ``assumed["declined"]``. Review r2: where ``room_ok`` can only propose (walls not read), the
+    terminal is left out as ``assumed["proposed"]`` unless ``accepted`` (the engineer accepted the proposals of the rule):
+    then it is assigned and the reason says so."""
     from shapely.geometry import Point
     issues = []
     members = defaultdict(list); avsu_of = defaultdict(list)
@@ -276,16 +295,21 @@ def assign_zones(terminals, avsus, zones, avsu_label_points=(), f=None, snap=Non
         hit = [lab for lab, g in zones.items() if g.contains(Point(t.xy))]
         if not hit and snap and f:
             lab, dist, why = nearest_zone(t.xy, zones, f, snap)
-            room = None
+            room, state = None, "yes"
             if lab and room_ok is not None:
-                good, room = room_ok(t, lab, zones[lab])
-                if not good:
+                state, room = room_ok(t, lab, zones[lab])
+                state = {True: "yes", False: "no"}.get(state, state)
+                if state == "no":
                     lab, why = None, f"{dist:.2f} m outside group {lab}, but {room}"
             if lab:
-                t.assumed = {"rule": "nearest_zone", "distance_m": round(dist, 3), "zone": lab, "declined": declined,
+                proposed = state == "propose" and not accepted and not declined
+                tail = (": left out (rule declined)" if declined else
+                        ": proposed, left out until the engineer accepts it" if proposed else
+                        "; accepted by the engineer: assigned to it" if state == "propose" else ": assigned to it")
+                t.assumed = {"rule": "nearest_zone", "distance_m": round(dist, 3), "zone": lab, "declined": declined, "proposed": proposed,
                              "detail": f"{dist:.2f} m outside group {lab} (zone_snap_m = {snap['zone_snap_m']:g})"
-                                       + (f"; {room}" if room else "") + (": left out (rule declined)" if declined else ": assigned to it")}
-                if not declined:
+                                       + (f"; {room}" if room else "") + tail}
+                if not declined and not proposed:
                     t.zone = lab; members[lab].append(t.id)
                 continue
             if why:
@@ -364,11 +388,12 @@ def pick_riser(circles, link):
             "by_gas": by_gas, "repeated_gases": sorted(set(repeated), key=vocab.GAS_ORDER.index)}
 
 
-def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=(), spaces=None):
+def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=(), spaces=None, proposals_accepted=()):
     """gas_overrides: [(block-name regex, gases, rule id)] from the engineer's rule book (win over the vocabulary).
     assumptions_off: rules of 4.1 the engineer declined for this project ("nearest_zone", "non_gas_layer"): their units
     are left out of the run and listed once (review I-3), never items to fix. spaces: floor id -> FloorSpace (rooms and
-    walls), the room evidence of rule nearest_zone and of duplicate symbols."""
+    walls), the room evidence of rule nearest_zone and of duplicate symbols. proposals_accepted: rules whose proposals
+    (made where walls were not read) the engineer accepted for this project ("nearest_zone", "duplicate_symbol")."""
     import re
     eq = Equipment()
     floors = [fl for fl in floors if not getattr(fl, "auxiliary", False)]
@@ -441,22 +466,45 @@ def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=(
     snap = snap_settings()
     off = set(assumptions_off or ())
     marked = list(eq.terminals)
-    note = lambda b, xy, rule, lab, detail, read=False, declined=False: eq.assumed.append(
+    acc = set(proposals_accepted or ())
+    note = lambda b, xy, rule, lab, detail, read=False, declined=False, proposed=False: eq.assumed.append(
         {"id": b.handle or b.id, "name": b.name, "floor": floor_of(xy, floors), "xy": xy, "zone": lab, "rule": rule,
-         "read": read, "declined": declined, "detail": detail})
+         "read": read, "declined": declined, "proposed": proposed, "detail": detail})
     for b, dfn in off_layer:
         xy = centre(b.bbox)
         hit = sorted(lab for lab, g in zones.items() if g.contains(Point(xy)))
         why = "its name, attributes and labels do not declare its gases"
         if hit:
-            # review I-4: the architect's own symbol beside a marked unit of the same room is a duplicate, never a second outlet
+            # review I-4: the architect's own symbol beside a marked unit of the same room is a duplicate, never a second outlet;
+            # r2 N-2: only when it declares no gas the marked unit lacks; r2 N-4: "same room" only where walls were read
             fl = floor_of(xy, floors)
+            g0, basis0 = unit_gases(b.name, dfn, getattr(b, "attribs", None) or {})
             near = sorted((math.dist(xy, t.xy) * f, t.id) for t in marked if t.floor == fl)
-            dup = [i for d, i in near if d <= snap["duplicate_symbol_m"] + 1e-9
-                   and same_room(spaces, xy, next(t.xy for t in marked if t.id == i), fl)]
-            if dup:
-                note(b, xy, "duplicate_symbol", hit[0], f"block on layer {b.layer} within {snap['duplicate_symbol_m']:g} m of marked unit "
-                                                        f"{dup[0]} in the same room: a duplicate symbol, not read as a second outlet")
+            near = [i for d, i in near if d <= snap["duplicate_symbol_m"] + 1e-9]
+            rooms = [(i, same_room(spaces, xy, next(t.xy for t in marked if t.id == i), fl, f)) for i in near]
+            rooms = [(i, r) for i, r in rooms if r != "no"]
+            if rooms:
+                mid, room = rooms[0]
+                mu = next(t for t in marked if t.id == mid)
+                if basis0 in ASSUMED_DECLARED_BASES and not set(g0) <= set(mu.gases):
+                    eq.ignored["terminal symbol on a non-gas layer"] += 1
+                    eq.issues.append({"kind": "terminal_off_gas_layer", "id": b.handle or b.id, "name": b.name, "xy": xy, "floor": fl,
+                                      "zone": hit[0], "detail": f"terminal block on layer {b.layer} (not a gas layer) inside AVSU group "
+                                      f"{hit[0]}, {math.dist(xy, mu.xy) * f:.2f} m from marked unit {mid}: CONFLICT: it declares "
+                                      f"{', '.join(g0)}, the marked unit has {', '.join(mu.gases)}: not read; a duplicate symbol or a "
+                                      "second unit? Move it to a gas layer if it is a unit, or delete it"})
+                    continue
+                lim = f"within {snap['duplicate_symbol_m']:g} m of marked unit {mid}"
+                if room == "yes":
+                    note(b, xy, "duplicate_symbol", hit[0], f"block on layer {b.layer} {lim} in the same room: a duplicate symbol, "
+                                                            "not read as a second outlet")
+                elif "duplicate_symbol" in acc:
+                    note(b, xy, "duplicate_symbol", hit[0], f"block on layer {b.layer} {lim}; walls not read near it, so a shared room "
+                                                            "is not shown; accepted by the engineer as a duplicate: not read")
+                else:
+                    note(b, xy, "duplicate_symbol", hit[0], f"block on layer {b.layer} {lim}; walls not read near it, so a shared room "
+                                                            "is not shown: proposed as a duplicate symbol, not read until "
+                                                            "the engineer decides", proposed=True)
                 continue
             g, basis = unit_gases(b.name, dfn, getattr(b, "attribs", None) or {})
             why = f"its own clues disagree ({basis})" if "CONFLICT" in basis else why
@@ -493,11 +541,12 @@ def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=(
                 t.gases = [g for g in vocab.GAS_ORDER if g in gases]; t.gas_basis = f"engineer rule {rid}"
                 break
     eq.zones, iss = assign_zones(eq.terminals, eq.avsus, zones, texts, f=f, snap=snap, room_ok=room_evidence(spaces, f),
-                                 declined="nearest_zone" in off)
+                                 declined="nearest_zone" in off, accepted="nearest_zone" in acc)
     eq.issues += iss
-    left_out = {t.id for t in eq.terminals if t.assumed and t.assumed.get("declined")}
+    left_out = {t.id for t in eq.terminals if t.assumed and (t.assumed.get("declined") or t.assumed.get("proposed"))}
     eq.assumed = sorted(eq.assumed + [{"id": t.id, "name": t.name, "floor": t.floor, "xy": t.xy, "zone": t.zone or t.assumed.get("zone"),
-                                       "rule": t.assumed["rule"], "read": t.id not in left_out, "declined": t.id in left_out,
+                                       "rule": t.assumed["rule"], "read": t.id not in left_out,
+                                       "declined": bool(t.assumed.get("declined")), "proposed": bool(t.assumed.get("proposed")),
                                        "detail": t.assumed["detail"]}
                                       for t in eq.terminals if t.assumed and (t.zone or t.id in left_out)],
                         key=lambda a: (str(a["floor"]), a["rule"], str(a["id"])))

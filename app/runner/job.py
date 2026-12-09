@@ -38,8 +38,9 @@ def _draw(spec, out):
         extra["answers_file"] = spec.get("answers") or None
     if "mode" in have:
         extra["mode"] = "auto"
-    if spec.get("assumptions_off") and "project" in have:     # engine 4.1: assumption rules the engineer declined
-        extra["project"] = {"assumptions_off": list(spec["assumptions_off"])}
+    proj = {k: list(spec[k]) for k in ("assumptions_off", "proposals_accepted") if spec.get(k)}   # engine 4.1: his decisions
+    if proj and "project" in have:
+        extra["project"] = proj
     src = spec.get("decisions_from")
     if src and (Path(src) / "agent-decisions.json").is_file():   # the replies of the reading questions are replayed, not asked again
         Path(out).mkdir(parents=True, exist_ok=True)

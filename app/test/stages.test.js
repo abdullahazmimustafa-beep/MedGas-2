@@ -314,3 +314,15 @@ test('review I-3 + I-1 + I-4: excluded, duplicate and not-read groups have texts
   const titles = win.MGProblems.problemsOf(run('R2', 'draw', r), null).filter((x) => x.kind === 'decision').map((x) => x.title);
   assert.strictEqual(JSON.stringify(titles), JSON.stringify([S.CHECK.layer_excluded, S.CHECK.duplicate_symbols, S.CHECK.service_blocks_not_read, S.CHECK.zone_assumed]));
 });
+
+test('review r2: proposal groups have texts and draw lines', () => {
+  assert.match(S.CHECK.zone_proposed, /PROPOSED/);
+  assert.match(S.CHECK.duplicate_proposed, /PROPOSED/);
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const win = { MGStages: S, MGViewer: { itemsOf: () => [] } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'problems.js'), 'utf8'), { window: win, tr: (x, a) => (a ? x.replace(/\{(\d)\}/g, (_, i) => a[i]) : x) });
+  const it = (id) => ({ id, code: 'I-ASSUMED', level: 'confirm', question: id, note: 'n' });
+  const r = drawDone(10, 10, { for_engineer: [it('I-ASSUMED-PZONE-F1'), it('I-ASSUMED-PDUP-F1')] });
+  const titles = win.MGProblems.problemsOf(run('R2', 'draw', r), null).filter((x) => x.kind === 'decision').map((x) => x.title);
+  assert.strictEqual(JSON.stringify(titles), JSON.stringify([S.CHECK.zone_proposed, S.CHECK.duplicate_proposed]));
+});

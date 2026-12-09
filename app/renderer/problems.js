@@ -48,7 +48,8 @@
       ['I-STOPPED-', 'nothing_routed'], ['I-POSITIONS-', 'open_positions'], ['I-WALLS-', 'walls_to_authorise'], ['I-ENVELOPE-VERIFY-', 'envelope_unproved'], ['I-ORPHAN-', 'orphan_answer'],
       // engine 4.1 (task Z): units settled by a general rule, one item per floor and rule (markers on MG-CHECK-ASSUMED)
       ['I-ASSUMED-ZONE-', 'zone_assumed'], ['I-ASSUMED-LAYER-', 'layer_assumed'],
-      ['I-ASSUMED-XZONE-', 'zone_excluded'], ['I-ASSUMED-XLAYER-', 'layer_excluded'], ['I-ASSUMED-DUP-', 'duplicate_symbols'], ['I-ASSUMED-TAG-', 'service_blocks_not_read']];
+      ['I-ASSUMED-XZONE-', 'zone_excluded'], ['I-ASSUMED-XLAYER-', 'layer_excluded'], ['I-ASSUMED-DUP-', 'duplicate_symbols'], ['I-ASSUMED-TAG-', 'service_blocks_not_read'],
+      ['I-ASSUMED-PZONE-', 'zone_proposed'], ['I-ASSUMED-PDUP-', 'duplicate_proposed']];
     const groups = new Map();
     (r.for_engineer || []).filter((x) => !/^E-/.test(String(x.id || ''))).forEach((x) => {       // E-* repeat the drawing's own issues
       const id = String(x.id || '');

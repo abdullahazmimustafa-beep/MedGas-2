@@ -37,6 +37,8 @@ ASSUMED_CODES = (
     ("nearest_zone", True, "zone_excluded", "excluded", ["restore", "look"]),          # review I-3: left out, undoable
     ("non_gas_layer", True, "layer_excluded", "excluded", ["restore", "look"]),
     ("duplicate_symbol", False, "duplicate_symbols", "default", ["accept_all", "look"]),   # review I-4: ignored, not read
+    ("nearest_zone", "proposed", "zone_proposed", "proposed", ["accept_all", "look"]),   # r2 N-1: walls not read: left out
+    ("duplicate_symbol", "proposed", "duplicate_proposed", "proposed", ["accept_all", "look"]),   # r2 N-4
     ("service_block", False, "service_blocks_not_read", None, ["look"]),               # review I-1: never an outlet
 )
 GROUP_OF_CODE = {code: (rule, declined, proposal, choices) for rule, declined, code, proposal, choices in ASSUMED_CODES}
@@ -51,8 +53,9 @@ def group_of(it, declined=()):
     "draw excluding N units" already is their "exclude all" (review M-1)."""
     if it["code"] in GROUP_OF_CODE:
         rule, dec, proposal, choices = GROUP_OF_CODE[it["code"]]
-        return {"count": it["n"], "proposal": proposal, "rule": rule if rule in ("nearest_zone", "non_gas_layer") else None,
-                "choices": list(choices), "declined": dec or (rule in declined and proposal == "assumed")}
+        return {"count": it["n"], "proposal": proposal,
+                "rule": rule if rule in ("nearest_zone", "non_gas_layer") or proposal == "proposed" else None,
+                "choices": list(choices), "declined": dec is True or (rule in declined and proposal == "assumed")}
     if it["level"] == "confirm":
         return {"count": it["n"], "proposal": "default", "rule": None, "choices": ["accept_all", "look"], "declined": False}
     return {"count": it["n"], "proposal": None, "rule": None, "choices": ["look"], "declined": False}
@@ -100,8 +103,9 @@ def build_report(equipment, plan, registry, declined=()):
     assumed = (plan or {}).get("assumed_terminals")
     if assumed is None:
         assumed = equipment.get("assumed") or []
+    kind = lambda a: "proposed" if a.get("proposed") else bool(a.get("declined"))
     for rule, dec, code, _, _ in ASSUMED_CODES:
-        xs = sorted((a for a in assumed if a.get("rule") == rule and bool(a.get("declined")) == dec),
+        xs = sorted((a for a in assumed if a.get("rule") == rule and kind(a) == dec),
                     key=lambda a: (str(a.get("floor")), str(a.get("id"))))
         if xs:
             floors = OrderedDict()
@@ -155,6 +159,8 @@ def run_check(spec, out):
     declined = [str(x) for x in spec.get("assumptions_off") or []]       # 4.1 rules the engineer declined (exclude all)
     if declined:
         project["assumptions_off"] = declined
+    if spec.get("proposals_accepted"):                    # r2: rules whose proposals (walls not read) the engineer accepted
+        project["proposals_accepted"] = [str(x) for x in spec["proposals_accepted"]]
     r = run(str(spec["drawing"]), out, unit=spec["unit"], project=project, provider=None, stop_after="plan", maps=False, equipment="auto")
     mode = r.get("mode") or "equipment"
     if mode == "auto-planned":                    # nothing is marked: the check is the reading only, and the equipment items do not apply

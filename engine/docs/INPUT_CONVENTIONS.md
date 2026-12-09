@@ -38,7 +38,8 @@ decline a rule for a project ("exclude all" on the check screen): its units are 
 once, and the group can be restored. A unit is assigned to the nearest ring only with room evidence (its room lies
 mostly inside the ring, or no wall between). A block is a terminal unit by its name or definition only: attributes give
 gases, never the role, so room tags listing services are listed, not read. An off-layer unit symbol within 0.5 m of a
-marked unit in the same room is a duplicate, listed, not read.
+marked unit in the same room, declaring no gas the unit lacks, is a duplicate, listed, not read. Room evidence counts only
+where walls were read near the unit; where none were, the unit is a proposal, left out until the engineer accepts it.
 
 ## What the package reads from the architecture itself
 

@@ -471,7 +471,7 @@ def check_answers(cards, answers):
 ASSUMED_RULES = (
     ("nearest_zone", False, "ZONE", "assigned to the nearest zone",
      "Each was outside every MG-ZONE polygon but close to one group only (zone_snap_m), in a room of that group or with no wall "
-     "between; it is drawn and calculated in that group. Confirm the group, or redraw the polygon around the unit and run again.",
+     "read between (the item of each unit says which, or that you accepted it); it is drawn and calculated in that group. Confirm the group, or redraw the polygon around the unit and run again.",
      "ASSUMED {id}"),
     ("non_gas_layer", False, "LAYER", "read from a non-gas layer by their block gases",
      "Each block stands inside a group on a layer that is not a gas layer; its own name, attributes or labels declare its gases, "
@@ -482,6 +482,13 @@ ASSUMED_RULES = (
     ("non_gas_layer", True, "XLAYER", "left out: on a non-gas layer (you declined reading them by their block gases)",
      "They are not drawn or calculated. Restore the proposal on the check screen to include them, or move them to a gas layer.",
      "EXCLUDED {id}"),
+    ("nearest_zone", "proposed", "PZONE", "proposed for the nearest zone: walls were not read near them",
+     "Each is outside every MG-ZONE polygon, close to one group only, but walls were not read near it, so distance alone "
+     "decides nothing: it is left out (not drawn, not calculated) until you accept the proposal on the check screen.",
+     "PROPOSED {id}"),
+    ("duplicate_symbol", "proposed", "PDUP", "proposed as duplicate symbols: walls were not read near them",
+     "Each is an off-layer unit symbol within duplicate_symbol_m of a marked unit, but walls were not read near it, so the same "
+     "room is not shown. It is not read; accept the proposal, or move it to a gas layer if it is a second unit.", "PROPOSED {id}"),
     ("duplicate_symbol", False, "DUP", "ignored as duplicate symbols beside a marked unit of the same room",
      "Each is an off-layer unit symbol within duplicate_symbol_m of a unit marked on a gas layer: it is not a second outlet. "
      "If it is a real second unit, move it to a gas layer.", "DUPLICATE {id}"),
@@ -499,8 +506,9 @@ def assumed_items(assumed, f):
     items, marks = [], []
     floors = sorted({a.get("floor") for a in assumed or []}, key=lambda k: (k is None, str(k)))
     for fl in floors:
-        for rule, declined, tag, what, how, mark in ASSUMED_RULES:
-            xs = sorted((a for a in assumed if a.get("floor") == fl and a.get("rule") == rule and bool(a.get("declined")) == declined),
+        for rule, state, tag, what, how, mark in ASSUMED_RULES:
+            kind = lambda a: "proposed" if a.get("proposed") else bool(a.get("declined"))
+            xs = sorted((a for a in assumed if a.get("floor") == fl and a.get("rule") == rule and kind(a) == state),
                         key=lambda a: str(a["id"]))
             if not xs:
                 continue

@@ -8,8 +8,8 @@ test('exclude all declines the rule behind the group; accept all takes it back',
   p = D.decide(p, 'zone_assumed', 'exclude_all');
   assert.deepStrictEqual(p.assumptions_off, ['nearest_zone']);
   assert.strictEqual(D.stateOf(p, 'zone_assumed'), 'excluded');
-  assert.deepStrictEqual(D.specExtras(p, 'draw'), { assumptions_off: ['nearest_zone'] });
-  assert.deepStrictEqual(D.specExtras(p, 'check'), { assumptions_off: ['nearest_zone'] });
+  assert.deepStrictEqual(D.specExtras(p, 'draw'), { assumptions_off: ['nearest_zone'], proposals_accepted: [] });
+  assert.deepStrictEqual(D.specExtras(p, 'check'), { assumptions_off: ['nearest_zone'], proposals_accepted: [] });
   assert.deepStrictEqual(D.specExtras(p, 'recalc'), {});
   p = D.decide(p, 'zone_assumed', 'accept_all');
   assert.deepStrictEqual(p.assumptions_off, []);
@@ -30,6 +30,18 @@ test('review I-3: an excluded group can be restored at any time from its own lin
   p = D.decide(p, 'layer_excluded', 'restore');
   assert.deepStrictEqual(p.assumptions_off, []);
   assert.strictEqual(D.stateOf(p, 'layer_excluded'), 'restored');
-  assert.deepStrictEqual(D.specExtras(p, 'draw'), { assumptions_off: [] });
+  assert.deepStrictEqual(D.specExtras(p, 'draw'), { assumptions_off: [], proposals_accepted: [] });
   assert.throws(() => D.decide(p, 'duplicate_symbols', 'restore'));
+});
+
+test('review r2: accepting a proposal group reads its elements in the next runs; it can be taken back', () => {
+  let p = D.decide({}, 'zone_proposed', 'accept_all');
+  assert.deepStrictEqual(p.proposals_accepted, ['nearest_zone']);
+  assert.strictEqual(D.stateOf(p, 'zone_proposed'), 'accepted');
+  assert.deepStrictEqual(D.specExtras(p, 'draw'), { assumptions_off: [], proposals_accepted: ['nearest_zone'] });
+  p = D.decide(p, 'zone_proposed', 'restore');
+  assert.deepStrictEqual(p.proposals_accepted, []);
+  assert.strictEqual(D.stateOf(p, 'zone_proposed'), null);
+  p = D.decide(p, 'duplicate_proposed', 'accept_all');
+  assert.deepStrictEqual(p.proposals_accepted, ['duplicate_symbol']);
 });

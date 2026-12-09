@@ -147,7 +147,9 @@
   const RULED = { zone_assumed: 'nearest_zone', layer_assumed: 'non_gas_layer', zone_excluded: 'nearest_zone', layer_excluded: 'non_gas_layer' };
   function decisionRow(a, vctx, showOn, nPlaces) {
     const h = C.h, p = vctx.project;
+    const PROP = { zone_proposed: 'nearest_zone', duplicate_proposed: 'duplicate_symbol' };     // review r2: proposals
     const stateOf = () => {
+      if (PROP[a.code]) return (p.proposals_accepted || []).includes(PROP[a.code]) ? 'accepted' : null;
       const rule = RULED[a.code];
       if (rule && (p.assumptions_off || []).includes(rule)) return 'excluded';
       if (rule && /_excluded$/.test(a.code)) return 'restored';
@@ -163,7 +165,7 @@
         ev.preventDefault();
         if (c === 'look') return showOn(0);
         const r = await C.api.checkDecide(p.id, a.code, c);
-        if (r && r.ok) { Object.assign(p, { assumptions_off: r.project.assumptions_off, check_accepted: r.project.check_accepted }); paint(); }
+        if (r && r.ok) { Object.assign(p, { assumptions_off: r.project.assumptions_off, check_accepted: r.project.check_accepted, proposals_accepted: r.project.proposals_accepted }); paint(); }
         else C.toast(tr('تعذّر حفظ القرار.'));
       } }, S.CHOICE[c]));
     }
