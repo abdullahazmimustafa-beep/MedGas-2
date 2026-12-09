@@ -57,20 +57,26 @@
   - *Rotation* (`understand/rooms.py`): the corridor shape test measures a region's length as the long side of its
     minimum-area rectangle (`oriented_extents`), not of its axis-aligned box, which on a turned drawing is longer than
     the room (7.5 x 6 m bed rooms at 15-60 degrees were read as corridors and their questions lost). `line_of_sight`
-    no longer slips through the corner pair of a wall rasterised as a staircase. A region read as circulation from its
-    shape alone that holds a drawn patient position becomes `unlabelled` (`keep_bedded_rooms_open`, note
-    "holds a patient position"), so its positions stay open and the engineer is asked; equipment mode routes on the
-    kinds read before (`restore_shape_circulation`).
+    no longer slips through the corner pair of a wall rasterised as a staircase.
+  - *Shape is not enough to drop a bed* (`understand/demand.py`): a position of a confirmed patient role (vocabulary,
+    engineer or agent) in a space read as circulation from its shape alone (no circulation text) is `ambiguous`
+    ("holds a patient position") instead of `excluded`; the space keeps the kind `circulation` (routing unchanged)
+    and gets a note (`note_bedded_shape_circulation`); the picture task and the unnamed-room card include it. A region
+    the engineer or the agent answered is never reopened (its shape notes are dropped by the answer). Positions of an
+    unconfirmed role keep their earlier outcome.
+  - *Unnamed rooms asked as unnamed* (`questions.py`): a position whose own region carries no name and whose label
+    came by line of sight from another region is asked in its region's unnamed card, not under that other label.
   - *Lost outlet* (`plan/grid.py`, `api.py`): in the automatic planner a routing cell is passable only when every gas
-    of the parallel bundle drawn at it stays in the building (`Prefs.envelope_clearance`; off in equipment mode, whose
+    of the parallel bundle drawn at it stays out of regions read as outside or exterior (`Prefs.envelope_clearance`;
+    an upright floor routes as before; off in equipment mode, whose
     export fits the offsets); on a turned drawing an outer gas was drawn outside an oblique outer wall and the check
     found the outlet invalid. `job-result.json` `outlets.not_routed` now lists every planned outlet the check does not
     find connected (router failure, the floor's failure such as no riser, or the check's finding), never an empty list
     when fewer outlets are routed than planned.
   - *Unknown room names* (`understand/rooms.py`, `understand/demand.py`): a named room whose names no vocabulary reads
     and that neither the engineer nor the agent decided keeps its kind for routing but carries the note
-    "room name not recognised"; its patient positions are `ambiguous` (or `unresolved`) with that reason instead of
-    `excluded`, so a `room_kind_label` card is built. A label answer settles them. Recognised non-clinical names and
+    "room name not recognised"; its positions of a confirmed patient role are `ambiguous` with that reason instead of
+    `excluded`, so a `room_kind_label` card is built (unconfirmed roles keep their earlier outcome). A label answer settles them. Recognised non-clinical names and
     rooms named only by codes or numbers are unchanged.
 
 ## 3.3 (2026-12-07)
