@@ -20,7 +20,7 @@ def read(dxf_path, unit_m, answers=None, confirm_unit=False, learned=None, dumpe
     model["loaded_via"] = dumped["loaded_via"]
     model["_mleaders"] = dumped["mleaders"]
     model["_texts"] = [e for e in dumped["ents"] if e["t"] in ("TEXT", "MTEXT") and e.get("s") and any(ch.isdigit() for ch in e["s"])]
-    drafted = groups.draft(model, dumped["ents"], vocab)
+    drafted = groups.draft(model, dumped["ents"], vocab, answers)
     model["groups"] = drafted["groups"]
     model["unassigned_units"] = drafted["unassigned_units"]
     model["group_review"] = drafted["review"]

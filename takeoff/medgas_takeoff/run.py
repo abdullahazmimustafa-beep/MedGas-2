@@ -1,0 +1,104 @@
+"""Entry point of the takeoff: read, calculate, ask, and write the outputs to a new folder.
+
+    python -m medgas_takeoff.run DRAWING.dxf OUT_DIR UNIT_M [ANSWERS.json]
+
+``run_takeoff(drawing, out_dir, unit, answers_file=None, log=print) -> dict`` with status
+  * "stopped": nothing calculated (wrong unit, no pipes, output folder beside the drawing ...), with the reason;
+  * "questions": calculated as far as the answers allow; questions block part of the result;
+  * "done": no blocking question (information may remain).
+Writes ``<drawing stem> - calculation.xlsx``, ``takeoff.json``, ``questions.json`` and ``pictures/`` in OUT_DIR. The
+drawing is opened read-only; nothing is ever written beside it or into it. Same drawing, unit, answers and versions
+give byte-identical takeoff.json, questions.json and pictures.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import VERSION
+from . import answers as A
+from . import config as C
+
+
+def _canon(x):
+    if isinstance(x, float):
+        return round(x, 6)
+    if isinstance(x, dict):
+        return {str(k): _canon(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_canon(v) for v in x]
+    if isinstance(x, (set, frozenset)):
+        return sorted((_canon(v) for v in x), key=repr)
+    return x
+
+
+def _dump(path, obj):
+    Path(path).write_text(json.dumps(_canon(obj), sort_keys=True, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=None):
+    from .api import use_engine
+    use_engine()
+    drawing, out = Path(drawing), Path(out_dir)
+    if not drawing.is_file():
+        return {"status": "stopped", "reason": "drawing not found: %s" % drawing}
+    if out.resolve() == drawing.parent.resolve() or drawing.resolve() in (out.resolve(), *out.resolve().parents):
+        return {"status": "stopped", "reason": "the output folder may not be the drawing's folder (nothing is written beside the input)"}
+    sha = hashlib.sha256(drawing.read_bytes()).hexdigest()
+    out.mkdir(parents=True, exist_ok=True)
+    import medgas_architect
+    from medgas_architect.rules.book import DEFAULT_PATH
+    rules_path = Path(DEFAULT_PATH)
+    meta = {"drawing": drawing.name, "sha256": sha, "unit_m": float(unit), "bundle_version": VERSION,
+            "engine_version": getattr(medgas_architect, "__version__", "unknown"),
+            "rule_book": "%s (sha256 %s)" % (rules_path.name, hashlib.sha256(rules_path.read_bytes()).hexdigest()[:12]) if rules_path.exists() else "none",
+            "answers_file": Path(answers_file).name if answers_file else None, "learned": Path(learned).name if learned else None}
+    doc = A.load(answers_file)
+    given = A.apply(doc)
+    from . import calc as CALC, excel_out, pictures, questions as Q, reader
+    from .reader import dump as D
+    log("reading %s" % drawing.name)
+    dumped = D.dump(str(drawing))
+    try:
+        model = reader.read(str(drawing), unit, answers=given, learned=learned, dumped=dumped)
+    except (reader.UnitSanityError, reader.NoPipesError, ValueError) as ex:
+        res = {"status": "stopped", "reason": "%s: %s" % (type(ex).__name__, ex)}
+        _dump(out / "takeoff.json", dict(meta, format="medgas-takeoff-result/1", status="stopped", reason=res["reason"]))
+        return res
+    nets = reader.pipes.networks(model, given)
+    calc = CALC.calculate(model, nets, given)
+    top, rest = Q.build(model, nets, calc)
+    log("questions: %d (+%d beyond the cap)" % (len(top), len(rest)))
+    pictures.render(dumped, model, top, str(out))
+    unapplied = A.not_applied(doc, model, nets, calc)
+    blocking = Q.blocking(top + rest)
+    status = "questions" if blocking else "done"
+    meta.update(status=status, answers_applied=len(doc.get("answers", {})) - len(unapplied), answers_not_applied=len(unapplied))
+    _dump(out / "questions.json", {"format": "medgas-takeoff-questions/1", "drawing": drawing.name, "sha256": sha,
+                                   "questions": top, "items_to_check_questions": rest})
+    pub = reader.public(model)
+    keep = ("scale", "scale_report", "sheets", "layers", "layer_questions", "gases", "groups", "unassigned_units", "symbol_accounting",
+            "unknown_symbols", "conflicts", "blocked_gases", "issues", "group_review", "repairs", "repair_max_gap_m", "attachments", "near_ends", "loaded_via")
+    _dump(out / "takeoff.json", {"format": "medgas-takeoff-result/1", "meta": meta, "status": status, "answers": doc.get("answers", {}),
+                                 "answers_not_applied": unapplied, "calc": calc, "model": {k: pub.get(k) for k in keep}, "networks": nets})
+    xlsx = out / ("%s - calculation.xlsx" % drawing.stem)
+    excel_out.export(str(xlsx), model, nets, calc, top, rest, meta)
+    log("%s: %s, %s" % (drawing.name, status, calc["status"]))
+    return {"status": status, "result": calc["status"], "summary": calc["summary"], "questions": len(top), "beyond_cap": len(rest),
+            "answers_not_applied": len(unapplied), "files": sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())}
+
+
+def main(argv=None):
+    argv = argv if argv is not None else sys.argv[1:]
+    if len(argv) not in (3, 4):
+        raise SystemExit(__doc__)
+    res = run_takeoff(argv[0], argv[1], float(argv[2]), argv[3] if len(argv) == 4 else None)
+    print(json.dumps({k: v for k, v in res.items() if k != "files"}, indent=1))
+    return 0 if res["status"] != "stopped" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

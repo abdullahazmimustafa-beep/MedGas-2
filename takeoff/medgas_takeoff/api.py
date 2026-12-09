@@ -38,3 +38,9 @@ def calculate(model, networks, answers=None, engine=None):
     use_engine(engine)
     from . import calc
     return calc.calculate(model, networks, answers)
+
+
+def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=None):
+    """Read, calculate, ask and write the outputs (see run.py). Status done | questions | stopped."""
+    from .run import run_takeoff as _run
+    return _run(drawing, out_dir, unit, answers_file=answers_file, log=log, learned=learned)

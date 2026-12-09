@@ -71,7 +71,7 @@ def calculate(model, networks, answers=None, sizing=None):
         nb = sum(len(g.get("unit_sheet") or {}) for g in model["groups"] if dep_of(g["id"]) != "theatre" and not g.get("repeat_of"))
         out["hospital_beds"] = {"value": nb, "basis": "ESTIMATE: terminal units read outside theatres (answer hospital_beds to fix it)"}
     beds = out["hospital_beds"]["value"]
-    _symbol_exclusions(out, model)
+    _symbol_exclusions(out, model, answers)
     _model_exclusions(out, model)
     unknown = {}                                    # (group, gas) -> reason
 
@@ -480,7 +480,7 @@ def _model_exclusions(out, model):
         out["questions"].append({"kind": "symbol", "block": u["name"], "pipe_ends": u["pipe_ends"], "gases": u["gases"]})
 
 
-def _symbol_exclusions(out, model):
+def _symbol_exclusions(out, model, answers=None):
     """Terminal symbols that stand outside every group: with no gas line at all, or on a line tied to no valve box.
     A pipe end that stops near a unit it does not reach is a question (attach?) and holds back the verdicts of its gas.
     An attachment beyond drafting tolerance is a note."""
@@ -509,8 +509,14 @@ def _symbol_exclusions(out, model):
         cur = near[e["symbol"]].get(e["gas"])
         if cur is None or e["gap_m"] < cur["gap_m"]:
             near[e["symbol"]][e["gas"]] = e
+    refused = {h for h, v in ((answers or {}).get("attach") or {}).items() if v is False}
     for h, per in sorted(near.items()):
         any_e = min(per.values(), key=lambda e: e["gap_m"])
+        if h in refused:                                # the engineer said: not attached; the unit stays out, the question is closed
+            for gas in sorted(per):
+                out["excluded"].append({"kind": "unit_not_attached", "gas": gas, "units": 1, "metres": 0.0, "unit_ids": [h],
+                                        "reason": "the engineer said the %s pipe end %.2f m away does not feed unit %s" % (gas, per[gas]["gap_m"], h)})
+            continue
         out["questions"].append({"kind": "attach", "symbol": h, "name": any_e["name"], "gases": sorted(per), "gap_m": any_e["gap_m"],
                                  "at": any_e["at"], "text": "pipe end(s) of %s stop %.2f m from %s: attach?" % (", ".join(sorted(per)), any_e["gap_m"], any_e["name"])})
         for gas in sorted(per):
@@ -537,7 +543,7 @@ def _excluded_flow(out, gas, net, groups, dep_of):
     and without them gives the flow left out. Anything excluded that no formula can price (a unit in no group, a
     layer or lines not confirmed) makes the excluded flow "unknown"."""
     priced = {"unit_not_on_network", "isolated_pipe", "pipe_in_no_section"}
-    unpriced = {"unit_without_group", "unit_near_pipe_end", "layer_unconfirmed", "colour_conflict"}
+    unpriced = {"unit_without_group", "unit_near_pipe_end", "unit_not_attached", "layer_unconfirmed", "colour_conflict"}
     mine = [x for x in out["excluded"] if x["gas"] == gas]
     partial = any(x["kind"] in priced | unpriced and (x["units"] or x["kind"] in unpriced) for x in mine)
     if not partial:
@@ -570,6 +576,7 @@ def _verdict_blockers(out, gas):
              "isolated_pipe": "pipe of this gas is not connected to the source", "unknown_flow": "a group of this gas has an unknown flow",
              "unit_without_group": "unit(s) on a line of this gas are tied to no valve-box group",
              "unit_near_pipe_end": "a unit stands near a pipe end of this gas without being attached",
+             "unit_not_attached": "a unit near a pipe end of this gas is not fed (engineer)",
              "pipe_in_no_section": "pipe of this gas is in no section (dead end or loop)"}
     return sorted({kinds[x["kind"]] for x in out["excluded"] if x["gas"] == gas and x["kind"] in kinds})
 

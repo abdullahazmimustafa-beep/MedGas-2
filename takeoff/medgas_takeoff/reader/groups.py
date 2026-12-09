@@ -61,7 +61,7 @@ def _top(counter, n=None):
     return counter.most_common(n)
 
 
-def draft(model, ents, vocab=None):
+def draft(model, ents, vocab=None, answers=None):
     """model: gread.read() result; ents: the dumped model-space records.
     Returns {"groups": [...], "unassigned_units": [...], "review": [...]}."""
     scale = model["scale"]
@@ -190,11 +190,17 @@ def draft(model, ents, vocab=None):
         if unread:
             dept = None
             why.append("department not read from any room text or block name: UNKNOWN, the engineer decides; its flow is not calculated until then")
+        box_key = "+".join(sorted(g["boxes"]))
+        answered = (answers or {}).get("departments_by_box", {}).get(box_key)
+        if answered:
+            why.append("department %r given by the engineer (was %r)" % (answered, dept))
+            dept, seen, unread = answered, "engineer", False
         s = sheets.get(sheet, {})
         gid = "S%s_G%d" % (sheet, k)
         out.append({"id": gid, "floor": s.get("name") or "sheet %s" % sheet, "sheet": sheet,
                     "name": " / ".join(words[:2]) or names[0],
-                    "department": dept, "department_state": "unknown" if dept is None else "inferred", "department_read_from": seen,
+                    "department": dept, "department_state": "unknown" if dept is None else "engineer" if seen == "engineer" else "inferred",
+                    "department_read_from": seen, "box_key": box_key,
                     "box": " + ".join(sorted(boxname.get(b, b) for b in g["boxes"])),
                     "box_handles": sorted(g["boxes"]), "unit_type": unit_type, "unit_type_state": unit_type_state,
                     "units": counts,

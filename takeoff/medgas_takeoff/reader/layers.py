@@ -93,7 +93,7 @@ def line_layers(ents):
     out = {}
     for e in ents:
         if e["t"] in PIPE_TYPES and e.get("p") and len(e["p"]) >= 2:
-            rec = out.setdefault(e["l"], {"runs": 0, "length_units": 0.0, "colours": Counter()})
+            rec = out.setdefault(e["l"], {"runs": 0, "length_units": 0.0, "colours": Counter(), "at": list(e["p"][0][:2])})
             rec["runs"] += 1
             pts = e["p"] + ([e["p"][0]] if e.get("closed") and len(e["p"]) > 2 else [])
             rec["length_units"] += sum(geom.seg_len(a, b) for a, b in zip(pts, pts[1:]))
@@ -109,7 +109,8 @@ def propose_names(ents, layer_colours):
         gas, dia, notes = parse_name(layer)
         props[layer] = {"layer": layer, "gas": gas, "diameter_mm": dia, "colour": layer_colours.get(layer),
                         "runs": held[layer]["runs"], "length_units": held[layer]["length_units"],
-                        "evidence": notes, "from_name": gas is not None, "touch": None, "confidence": "medium" if gas else "none"}
+                        "evidence": notes, "from_name": gas is not None, "touch": None, "confidence": "medium" if gas else "none",
+                        "at": held[layer]["at"]}
     by_colour = defaultdict(set)
     for p in props.values():
         if p["from_name"] and p["colour"] is not None:
@@ -171,6 +172,7 @@ def confirm(props, answers):
                 raise ValueError("answer for layer %r: %s mm is not a tube diameter %s" % (layer, dia, C.TUBE_MM))
             table[layer] = {"gas": a["gas"], "diameter_mm": int(dia) if dia is not None else None}
             p["state"] = "confirmed"
+            p["confirmed_gas"], p["confirmed_mm"] = a["gas"], table[layer]["diameter_mm"]
         else:
             p["state"] = "unconfirmed" if p.get("candidate") else "not_candidate"
     return table

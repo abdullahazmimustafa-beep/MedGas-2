@@ -359,12 +359,19 @@ def networks(model, answers=None):
     for k, v in chains_xy.items():
         by_gas_chains[k[0]][k] = v
     reads, doubtful, records, label_conflicts = defaultdict(set), set(), [], []
+    reads_h = defaultdict(list)                      # chain -> [(mm, text handle)] of the texts read on it
     given = answers.get("conflicts") or {}
+    label_use = {str(k): v for k, v in (answers.get("label_use") or {}).items()}   # engineer: "ignore" | "nearest" | "text"
+    model["size_text_handles"] = sorted({str(t["handle"]) for t in texts})
     for t in texts:
         for g_word, mm in sorted(t["sizes"].items(), key=lambda kv: str(kv[0])):
             pool = by_gas_chains.get(g_word, {}) if g_word else chains_xy
             rec = {"handle": t["handle"], "kind": t["kind"], "point": list(t["point"]), "gas_word": g_word, "mm": mm, "state": "unassigned", "chains": [], "distance_m": None}
             records.append(rec)
+            use = label_use.get(str(t["handle"]))
+            if use == "ignore":
+                rec["state"] = "ignored"                 # the engineer said this text sizes nothing
+                continue
             near = _near_chains(t["point"], pool, sheets, s)
             if g_word and len(t["sizes"]) == 1:      # gas conflict: the text names one gas, its point lies on another gas's pipe
                 anyg = _near_chains(t["point"], chains_xy, sheets, s)
@@ -379,7 +386,7 @@ def networks(model, answers=None):
             if not near:
                 continue
             rec["distance_m"] = round(near[0][0], 3)
-            if _ambiguous(near):
+            if _ambiguous(near) and use != "nearest":
                 tied = [k for d, k in near if d <= max(near[0][0] + C.LABEL_TIE_ABS_M, C.LABEL_TIE_RATIO * near[0][0])]
                 rec.update(state="ambiguous", chains=tied)
                 doubtful.update(tied)
@@ -387,8 +394,9 @@ def networks(model, answers=None):
                                            % (mm, t["point"][0], t["point"][1], sheets[chains[tied[0]][0][0][0]]["name"], len(tied),
                                               max(near[0][0] + C.LABEL_TIE_ABS_M, C.LABEL_TIE_RATIO * near[0][0]), near[0][0]))
             else:
-                rec.update(state="read", chains=[near[0][1]])
+                rec.update(state="read", chains=[near[0][1]], answered=use)
                 reads[near[0][1]].add(mm)
+                reads_h[near[0][1]].append((mm, str(t["handle"]), use))
 
     out = {}
     for gas in gas_list:
@@ -403,7 +411,7 @@ def networks(model, answers=None):
                 review.append("%s: gas conflict %s: a size text says %s %d mm but its point lies on a %s pipe and no %s pipe is near; gas %s is BLOCKED until the engineer answers."
                               % (gas, c["id"], c["text_gas"], c["mm"], gas, c["text_gas"], gas))
         # ---- diameters per edge: layer first, text fallback, disagreement = conflict
-        state = {}
+        state, dia_conflicts = {}, []
         for key, ch in chains.items():
             if key[0] != gas:
                 continue
@@ -412,9 +420,18 @@ def networks(model, answers=None):
             if len(lay) > 1:
                 st = (None, "ambiguous", None)
             elif lay and text and text != lay:
-                st = (None, "conflict", None)
-                review.append("%s: layer diameter %d mm and size text %s mm disagree on one pipe of %r; neither is used, the engineer says which."
-                              % (gas, lay[0], "/".join(map(str, text)), sheets[ch[0][0][0]]["name"]))
+                over = sorted({mm for mm, h, u in reads_h[key] if u == "text"})
+                xy0 = per_sheet[ch[0][0][0]][0].nodes[ch[0][0][1]]
+                first = next((r for r in records if r["chains"] == [key] and r["state"] == "read"), None)
+                rec_c = {"gas": gas, "layer_mm": lay[0], "text_mm": text[0] if len(text) == 1 else None, "texts": sorted({h for mm, h, u in reads_h[key]}),
+                         "sheet": ch[0][0][0], "at": first["point"] if first else [xy0[0], xy0[1]], "answer": "text" if len(over) == 1 else None}
+                dia_conflicts.append(rec_c)
+                if len(over) == 1:
+                    st = (over[0], "read", "text")          # the engineer said the size text is right
+                else:
+                    st = (None, "conflict", None)
+                    review.append("%s: layer diameter %d mm and size text %s mm disagree on one pipe of %r; neither is used, the engineer says which."
+                                  % (gas, lay[0], "/".join(map(str, text)), sheets[ch[0][0][0]]["name"]))
             elif lay:
                 st = (lay[0], "read", "layer")
             elif len(text) == 1:
@@ -558,7 +575,7 @@ def networks(model, answers=None):
             "risers": [dict(r, a=nid(r["a"]), b=nid(r["b"])) for r in B["riser_links"]],
             "labels": [dict({k: v for k, v in r.items() if k != "chains"},
                             edges=sorted(edge_id[(nid(a), nid(b))] for ck in r["chains"] if ck[0] == gas for a, b in chains[ck])) for r in mine_records],
-            "conflicts": mine, "blocked": blocked,
+            "conflicts": mine, "blocked": blocked, "diameter_conflicts": dia_conflicts,
             "terminals": terminals, "unconnected": unconnected, "isolated": isolated,
             "sheet_levels": {str(sid): B["level"][sid] for sid in sorted(per_sheet)},
             "review": review}
