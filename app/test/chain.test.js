@@ -121,3 +121,25 @@ test('the main process sends every draw through drawStart', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(src, /drawStart\(\{ chain, decisionsFrom, afterCrossing \}/);
 });
+
+// ---- final review C1: complete connections (medgas-repair 0.2) repairs marked (equipment-mode) runs only ----
+test('an auto-planned draw with unrouted outlets goes to the edit file, never to complete connections', () => {
+  const d = { status: 'done', mode: 'auto-planned', outlets: { routed: 130, marked: 131 } };
+  assert.deepStrictEqual(nextStep('draw', d, Object.assign({ runId: 'R3', afterCrossing: true }, asks)), { kind: 'edit', fromRunId: 'R3', skipped: 'repair_not_for_auto' });
+  assert.deepStrictEqual(nextStep('draw', d, { runId: 'R3', hasKey: true }), { kind: 'edit', fromRunId: 'R3', skipped: 'repair_not_for_auto' });
+  // through the crossing stage with no cards too
+  const q = { status: 'none', kind: 'questions', stage: 'crossing', cards: 0 };
+  assert.deepStrictEqual(nextStep('questions', q, Object.assign({ runId: 'Q2', stage: 'crossing', from: 'R2', fromResult: d }, asks)), { kind: 'edit', fromRunId: 'R2', skipped: 'repair_not_for_auto' });
+});
+test('a marked draw (or a 3.x run that names no mode) still goes to complete connections', () => {
+  const d = { status: 'done', mode: 'equipment', outlets: { routed: 10, marked: 12 } };
+  assert.deepStrictEqual(nextStep('draw', d, Object.assign({ runId: 'R3', afterCrossing: true }, asks)), { kind: 'repair', fromRunId: 'R3' });
+  const { repairable } = require('../lib/chain');
+  assert.strictEqual(repairable({ status: 'done' }), true);
+  assert.strictEqual(repairable({ status: 'done', mode: 'equipment' }), true);
+  assert.strictEqual(repairable({ status: 'done', mode: 'auto-planned' }), false);
+});
+test('the main process refuses complete connections on a run that is not marked', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(src, /kind === 'repair' && !repairable\(/);
+});

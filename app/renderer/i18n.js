@@ -4,6 +4,7 @@
 'use strict';
 (function (root) {
   const EN = {
+ "إكمال الوصل يعمل على رسمة معلَّمة فقط. هذه الرسمة خُطّطت آليًا: صِل المخارج الباقية بيدك في ملف التعديل.": "Complete connections works on a marked drawing only. This drawing was planned automatically: connect the remaining outlets by hand in the edit file.",
  "اللغة": "Language",
  "لغة واجهة التطبيق. ملفات النتائج (Excel وDXF) تبقى بلغتها.": "The language of the app. Result files (Excel and DXF) keep their own language.",
  "يوجد تشغيل جارٍ. انتظر انتهاءه أو أوقفه.": "A job is running. Wait for it to finish or stop it.",

@@ -31,6 +31,8 @@
     const r = run && run.result;
     return !r || ['stopped', 'error', 'problems'].includes(r.status) || !!(r.check && r.check.stopped);
   }
+  // complete connections (medgas-repair 0.2) repairs runs of a marked drawing only; 3.x runs name no mode (final review C1)
+  const repairable = (r) => !(r && r.mode) || r.mode === 'equipment';
   function missing(run) {
     const o = (run && run.result && run.result.outlets) || {};
     return num(o.marked) !== null && num(o.routed) !== null ? num(o.marked) - num(o.routed) : null;
@@ -57,7 +59,7 @@
     if (latest && kindOf(latest) === 'questions' && latest.result.status === 'questions' && num(latest.result.cards) > 0) return 'questions';
     if (st.edit3.run) return 'edit3';
     if (st.repair.state === 'done') return 'edit3';
-    if (st.draw.state === 'done') return hasKey && (missing(st.draw.run) || 0) > 0 ? 'repair' : 'edit3';
+    if (st.draw.state === 'done') return hasKey && (missing(st.draw.run) || 0) > 0 && repairable(st.draw.run.result || {}) ? 'repair' : 'edit3';
     if (st.check.state === 'done') return 'draw';
     return 'check';
   }
@@ -322,7 +324,7 @@
       r.repair && r.repair.report ? { kind: 'report', path: r.repair.report } : null, q && q.report ? { kind: 'report', path: q.report } : null].filter(Boolean);
     if (r.status === 'nothing') {
       s.next = { text: tr('لم تثبت أي وصلة جديدة، فبقي التشغيل السابق كما هو. أكمل بيدك.'), primary: { label: tr('عدّل بيدك'), action: 'edit' } };
-    } else if (k === 'draw' && hasKey && (m || 0) > 0) {
+    } else if (k === 'draw' && hasKey && (m || 0) > 0 && repairable(r)) {   // final review C1: marked runs only
       s.next = { text: tr('الخطوة التالية: أكمل وصل {0} مخرج بالـ agent، أو عدّل بيدك مباشرة.', [m]), hint: tr('إكمال الوصل يحاول وصلها آليًا ويترك لك ما لم يستطعه.'),
         primary: { label: tr('أكمل الوصل'), action: 'repair' }, secondary: { label: tr('عدّل بيدك'), action: 'edit' } };
     } else if (k === 'recalc') {

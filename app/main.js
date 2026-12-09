@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const APP_VERSION = require('./package.json').version;
 const { currentDrawing } = require('./lib/drawing');
 const { runDetails, copyName } = require('./lib/results');
-const { nextStep, afterQuestions, drawStart } = require('./lib/chain');
+const { nextStep, afterQuestions, drawStart, repairable } = require('./lib/chain');
 const AN = require('./lib/answers');
 const { buildHtml } = require('./lib/problemsPdf');
 const MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5'];
@@ -327,6 +327,8 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     fromMeta = readJson(path.join(projectDir(projectId), 'runs', fromRunId, 'run.json'), null);
     fromOut = runOut(projectId, fromRunId);
     if (!fromMeta || !fs.existsSync(path.join(fromOut, 'network.json')) || !fs.existsSync(path.join(fromOut, 'state.pkl'))) return { ok: false, error: 'run' };
+    // final review C1: complete connections repairs runs of a marked drawing only (medgas-repair refuses the others)
+    if (kind === 'repair' && !repairable(readJson(path.join(fromOut, 'job-result.json'), null))) return { ok: false, error: 'repair-not-for-auto' };
     b = fromMeta.bundle && findBundle(bundles, fromMeta.bundle.name, fromMeta.bundle.version);   // the engine that made the run
     helper = bundles.filter((x) => x.name === HELPER[kind]).sort((a, b) => String(a.version).localeCompare(String(b.version), 'en', { numeric: true })).pop() || null;
     if (!helper) return { ok: false, error: 'no-helper' };

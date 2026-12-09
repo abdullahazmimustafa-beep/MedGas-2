@@ -210,3 +210,11 @@ test('a done draw says how many items there are to check (outlets not routed + i
   assert.ok(s.done.text.includes('5'));
   assert.strictEqual(S.summary(run('R4', 'draw', drawDone(5, 5)), {}).done.count, 0);
 });
+
+test('final review C1: an auto-planned draw with missing outlets offers the edit file, not complete connections', () => {
+  const runs = [run('R2', 'draw', drawDone(130, 131, { mode: 'auto-planned' })), run('R1', 'check', checkOk)];
+  assert.strictEqual(S.currentStation(runs, { hasKey: true }), 'edit3');
+  assert.strictEqual(S.summary(runs[0], { hasKey: true }).next.primary.action, 'edit');
+  const marked = [run('R2', 'draw', drawDone(10, 12, { mode: 'equipment' }))];
+  assert.strictEqual(S.summary(marked[0], { hasKey: true }).next.primary.action, 'repair');
+});

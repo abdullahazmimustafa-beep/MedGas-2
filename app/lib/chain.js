@@ -6,6 +6,9 @@
 // engineer presses Continue (afterQuestions); one without cards goes straight on.
 'use strict';
 const num = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+// Complete connections (medgas-repair 0.2) repairs runs made from a marked drawing (equipment mode) only; a run of an
+// engine before 4.0 names no mode and is always a marked run (final review C1).
+const repairable = (r) => !(r && r.mode) || r.mode === 'equipment';
 
 function nextStep(kind, result, ctx) {
   const c = ctx || {};
@@ -28,6 +31,7 @@ function nextStep(kind, result, ctx) {
     if (c.asks && !c.afterCrossing) return { kind: 'questions', stage: 'crossing', fromRunId: c.runId };
     const o = r.outlets || {};
     const missing = num(o.marked) !== null && num(o.routed) !== null ? num(o.marked) - num(o.routed) : 0;
+    if (missing > 0 && !repairable(r)) return { kind: 'edit', fromRunId: c.runId, skipped: 'repair_not_for_auto' };
     if (missing > 0 && c.hasKey) return { kind: 'repair', fromRunId: c.runId };
     return { kind: 'edit', fromRunId: c.runId, skipped: missing > 0 ? 'repair_no_key' : 'repair_not_needed' };
   }
@@ -62,4 +66,4 @@ function drawStart(spec, ctx) {
   return same ? { kind: 'draw', decisionsFrom: same.id } : { kind: 'questions', stage: 'reading' };
 }
 
-module.exports = { nextStep, afterQuestions, drawStart };
+module.exports = { nextStep, afterQuestions, drawStart, repairable };
