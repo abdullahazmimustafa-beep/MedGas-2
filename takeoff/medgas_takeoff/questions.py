@@ -19,7 +19,6 @@ from collections import defaultdict
 from . import config as C
 
 CAP = 25
-MAIN_PLANT_RATIO = 1.5      # a plant symbol at least this many times larger than the others is the main plant (provisional)
 KIND_ORDER = ("source", "source_choice", "colour_conflict", "gas_conflict", "layer_gas", "symbol", "department", "attach",
               "diameter_conflict", "ambiguous_label", "dead_end", "size_differs")
 
@@ -53,14 +52,14 @@ def _seg(net, eid_list):
 
 def recommend_source(cands, gas):
     """The candidate whose plant symbol may feed the gas (it names the gas, or no gas) and is clearly the main plant:
-    at least MAIN_PLANT_RATIO times the area of every other such candidate's plant. Otherwise None (no evidence)."""
+    at least config.MAIN_PLANT_RATIO times the area of every other such candidate's plant. Otherwise None (no evidence)."""
     ok = [c for c in cands if not c.get("plant_gases") or gas in c["plant_gases"]]
     if not ok:
         return None
     ok = sorted(ok, key=lambda c: (-(c.get("plant_area_m2") or 0.0), c["id"]))
     if len(ok) == 1 and len(cands) == 1:
         return ok[0]["id"]
-    if len(ok) >= 2 and (ok[0].get("plant_area_m2") or 0.0) < MAIN_PLANT_RATIO * (ok[1].get("plant_area_m2") or 0.0):
+    if len(ok) >= 2 and (ok[0].get("plant_area_m2") or 0.0) < C.MAIN_PLANT_RATIO * (ok[1].get("plant_area_m2") or 0.0):
         return None
     if not (ok[0].get("plant_area_m2") or 0.0) > 0:
         return None
@@ -232,15 +231,22 @@ def build(model, networks, calc):
              "options": ["attach", "not_attached"], "recommended": "attach", "targets": sorted(x["symbol"] for x in xs), "tier": 2,
              "blocks": {"level": "units", "gases": list(gs), "units": len(xs), "flow_lpm": "unknown",
                         "text": "these units are left out and the paths of %s are not judged" % ", ".join(gs)}})
-    # ---- pipe in no section (dead ends): ignore or remove, so that the gas can be judged
+    # ---- pipe in no section (dead ends): one question per gas and floor, its pieces numbered (coordinator decision
+    # 2026-12-10): ignore or remove applies to all of them, so that the gas can be judged
     for gas, g in calc["gases"].items():
+        by_floor = defaultdict(list)
         for pc in g.get("dead_ends", []):
-            key = pc["handles"][0] if pc["handles"] else "%s,%s" % tuple(round(v) for v in pc["at"])
-            add({"id": "dead_end|%s|%s" % (gas, key), "kind": "dead_end", "gas": gas,
-                 "places": [_place(model, pc["sheet"], pc["at"], {"segments": pc.get("segments", []), "points": [pc["at"]]},
-                                   "%s: %.1f m of pipe in blue feeds no unit: ignore it (or remove it from the drawing)?" % (gas, pc["length_m"]))],
-                 "text": "%s: %.1f m of pipe connected to the source ends at no unit (dead end): ignore it?" % (gas, pc["length_m"]),
-                 "options": ["ignore", "remove"], "recommended": None, "targets": list(pc["handles"]), "tier": 3,
+            by_floor[pc["sheet"]].append(pc)
+        for sid, pcs in sorted(by_floor.items(), key=lambda kv: (kv[0] is None, kv[0])):
+            floor = next((sh["name"] for sh in model["sheets"] if sh["id"] == sid), "sheet %s" % sid)
+            total = sum(pc["length_m"] for pc in pcs)
+            add({"id": "dead_end|%s|%s" % (gas, floor), "kind": "dead_end", "gas": gas,
+                 "places": [_place(model, pc["sheet"], pc["at"], {"points": [pc["at"]], "candidates": [
+                     {"tag": i + 1, "option": None, "label": "%.1f m" % pc["length_m"], "segments": pc.get("segments", [])}]},
+                     "%s: %d dead end(s), %.1f m in all, numbered: ignore them (or remove them from the drawing)?" % (gas, len(pcs), total))
+                            for i, pc in enumerate(pcs)],
+                 "text": "%s, %s: %d piece(s) of pipe, %.1f m in all, connected to the source end at no unit (dead ends): ignore them?" % (gas, floor, len(pcs), total),
+                 "options": ["ignore", "remove"], "recommended": None, "targets": sorted({h for pc in pcs for h in pc["handles"]}), "tier": 3,
                  "blocks": {"level": "verdict", "gases": [gas], "units": 0, "flow_lpm": 0.0,
                             "text": "paths of %s are not judged while a dead end is unanswered" % gas}})
     # ---- written differs from computed (information)

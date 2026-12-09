@@ -90,7 +90,14 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
             else:
                 new[qid] = dict(ans, targets=asked[qid]["targets"])      # applied to what this run asks about
                 refused.pop(qid, None)
-        if not new:
+        # an accepted answer whose question is still asked, about other places (an earlier answer moved them: e.g. the
+        # dead ends of a floor after the source was chosen), applies to the places asked now
+        changed = False
+        for qid in sorted(accepted):
+            if qid in asked and sorted(asked[qid]["targets"]) != sorted(accepted[qid]["targets"]):
+                accepted[qid] = dict(accepted[qid], targets=asked[qid]["targets"])
+                changed = True
+        if not new and not changed:
             break
         accepted.update(new)
     log("questions: %d (+%d beyond the cap)" % (len(top), len(rest)))

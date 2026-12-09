@@ -208,3 +208,50 @@ def test_no_blank_cells_in_the_summary_rows(tmp_path):
     for r in range(head + 1, head + 1 + len(F.GASES)):
         assert all(sm.cell(r, c).value not in (None, "") for c in range(1, 16)), r
         assert sm.cell(r, 15).value == "none"
+
+
+
+# ---------------------------------------------------------------- coordinator decisions of 2026-12-10 (after round 4)
+def test_dead_ends_of_one_gas_and_floor_are_one_question(tmp_path):
+    import synthetic as S
+    d = tmp_path / "in"
+    d.mkdir()
+    path = d / "two.dxf"
+    S.build_organised(str(path), 0.001, "two_stubs")
+    from medgas_takeoff.reader import dump, layers
+    from medgas_takeoff import reader
+    ans = {"format": "medgas-takeoff-answers/1", "answers": {"layer_gas|%s" % k: {"value": {"gas": v["gas"], "diameter_mm": v["diameter_mm"]}, "targets": [k]}
+           for k, v in layers.accept_proposals(reader.propose_layers(str(path), 0.001))["layers"].items()}}
+    af = tmp_path / "a.json"
+    af.write_text(json.dumps(ans), encoding="utf-8")
+    out = tmp_path / "o"
+    api.run_takeoff(str(path), str(out), 0.001, answers_file=str(af), log=lambda *a: None)
+    qd = json.loads((out / "questions.json").read_text(encoding="utf-8"))
+    dead = [q for q in qs(qd) if q["kind"] == "dead_end"]
+    assert len(dead) == 1 and len(dead[0]["places"]) == 2 and dead[0]["id"] == "dead_end|O2|GROUND FLOOR PLAN"
+    assert [c["tag"] for p in dead[0]["places"] for c in p["marks"]["candidates"]] == [1, 2]
+    ans["answers"][dead[0]["id"]] = {"value": "ignore", "targets": dead[0]["targets"]}
+    af.write_text(json.dumps(ans), encoding="utf-8")
+    api.run_takeoff(str(path), str(tmp_path / "o2"), 0.001, answers_file=str(af), log=lambda *a: None)
+    tk = json.loads((tmp_path / "o2" / "takeoff.json").read_text(encoding="utf-8"))
+    assert not any(x["kind"] == "pipe_in_no_section" for x in tk["calc"]["excluded"]) and tk["calc"]["status"] == "COMPLETE"
+
+
+def test_the_main_plant_ratio_is_a_setting_with_its_evidence():
+    assert getattr(C, "MAIN_PLANT_RATIO", None) == 1.5
+    assert "coordinator decision 2026-12-10" in C.EVIDENCE["MAIN_PLANT_RATIO"]
+    assert not hasattr(Q, "MAIN_PLANT_RATIO")
+
+
+def test_labels_beside_units_are_not_room_texts(tmp_path):
+    import synthetic as S
+    path = tmp_path / "b.dxf"
+    S.build(str(path), 0.001, variant="brand_label")
+    model, nets, merged = S.read_confirmed(str(path), 0.001)
+    ground = next(g for g in model["groups"] if g["floor"] == "GROUND FLOOR PLAN")
+    assert "Zeus" not in ground["room_texts"] and "WARD" in ground["room_texts"] and ground["department"] == "ward"
+
+
+def test_the_readme_notes_the_runtime_with_answers():
+    text = (HERE.parent / "README.md").read_text(encoding="utf-8")
+    assert "up to about twice" in text

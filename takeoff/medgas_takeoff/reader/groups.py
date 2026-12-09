@@ -67,6 +67,16 @@ def draft(model, ents, vocab=None, answers=None):
     scale = model["scale"]
     vocab = vocab or C.vocabulary()
     texts = room_texts(ents, {k for k, p in model.get("layers", {}).items() if p.get("from_name") or p.get("state") == "confirmed"})
+    # a text standing at a gas symbol labels the equipment (a maker's name, an outlet label), it is not a room name
+    reach = C.EQUIPMENT_LABEL_M / model["scale"]
+    gas_syms = [r["bb"] for r in model.get("symbols", []) if r["kind"] in ("term", "gasish", "box", "plant", "lva")]
+    cell_l = max([max(b[2] - b[0], b[3] - b[1]) for b in gas_syms] + [reach]) + 2 * reach
+    sgrid = collections.defaultdict(list)
+    for b in gas_syms:
+        sgrid[(int(((b[0] + b[2]) / 2) // cell_l), int(((b[1] + b[3]) / 2) // cell_l))].append(b)
+    at_symbol = lambda x, y: any(gread.bdist((x, y), b) <= reach for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                                 for b in sgrid.get((int(x // cell_l) + dx, int(y // cell_l) + dy), ()))
+    texts = [t for t in texts if not at_symbol(t[0], t[1])]
     cell = C.ROOM_TEXT_REACH_M / scale
     grid = collections.defaultdict(list)
     for x, y, t in texts:

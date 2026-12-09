@@ -95,6 +95,10 @@ def build(path, unit_m=0.001, variant=None):
     if variant == "ambiguous_label":
         # the tip sits on the tee at x = 18: main before, main after and the tail all touch it
         label("O2 15mm", 18.0, 5.0)
+    if variant == "brand_label":
+        # a maker's label written just above each ground-floor bed-head unit (a label of the equipment, not a room name)
+        for x in UNIT_X:
+            msp.add_text("Zeus", dxfattribs={"layer": "TEXT", "height": 0.1 * k}).set_placement(((x - 0.2) * k, 3.0 * k))
     if variant == "far_label":
         # first floor: the tip is 0.55 m from the first tail and 1.00 m from the zone main (a fixed 0.03 m margin reads it)
         label("O2 15mm", SHEET_DX + 14.55, 4.0)
@@ -219,6 +223,9 @@ def build_organised(path, unit_m=0.001, variant=None):
             L_main = lay(gas, main)
             line(L_main, (ox + BOX_X[1], y), (ox + 14 + dx, y))
             mid = lay(gas, 12) if (gas == "O2" and floor == 1 and variant == "narrow") else L_main
+            if gas == "O2" and floor == 0 and variant == "two_stubs":       # two dead ends on one floor: one question
+                line(L_main, (ox + 16 + dx, y), (ox + 16 + dx, y + 2.0))
+                line(L_main, (ox + 20 + dx, y), (ox + 20 + dx, y + 1.5))
             if gas == "O2" and floor == 0 and variant == "stub":
                 line(L_main, (ox + 16 + dx, y), (ox + 16 + dx, y + 2.0))          # a 2 m dead-end branch that feeds no unit
             gap = {"gap_small": 0.05, "gap_large": 0.50}.get(variant) if (gas == "O2" and floor == 1) else None

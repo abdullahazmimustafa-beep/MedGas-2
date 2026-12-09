@@ -62,6 +62,11 @@ Read from the drawing: units, boxes, pipe lengths, written diameters. Calculated
 computed diameters (engine functions). Inferred: departments, unit types, estimated riser links and assumed
 lengths (each marked). Needs the engineer: unknown departments, ambiguous labels, layer questions, a missing source.
 
+## Runtime
+With an answers file the run reads the drawing again for each round of answers that make new questions appear (the
+layer table first, then what it reveals): a run with answers takes up to about twice as long as a run without
+(accepted by the coordinator on 2026-12-10).
+
 ## Tests
     python3 -m pytest -q takeoff/tests
 

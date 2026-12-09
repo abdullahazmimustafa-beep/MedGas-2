@@ -76,6 +76,8 @@ FREE_M = 0.12               # same for a weak symbol (an architect's exported fa
 # Coordinator decision 2026-12-10, provisional: a terminal symbol that no pipe of any gas reaches is listed once with its
 # place and makes the result INCOMPLETE (counted in the summary), but marks no gas's source flow partial (its gases are
 # unknown). (calc._excluded_flow prices no item of gas None.)
+MAIN_PLANT_RATIO = 1.5      # of several plant symbols at one gas's pipe ends, one this many times larger in area is the main plant (recommended source)
+EQUIPMENT_LABEL_M = 0.30    # a text this close to a gas symbol labels the equipment (e.g. a maker's name), it is not a room name
 ATTACH_NOTE_MAX_M = 0.30    # units attached between HEAL_MAX_M and this: ONE aggregated note per gas and floor (= TOUCH_M)
 NEAR_UNIT_M = 1.00          # a pipe end beyond TOUCH_M but this close to a terminal unit it does not reach: question "attach?"
 BED_TOUCH_M = 1.50          # a pipe end this close to a bed with no unit symbol counts as serving that bed
@@ -232,6 +234,8 @@ EVIDENCE = {
     "JUMP_LATERAL_FRACTION": _INHERITED, "JUMP_FACING_COS": _INHERITED, "TOUCH_M": _INHERITED, "FREE_M": _INHERITED,
     "BED_TOUCH_M": _INHERITED,
     "ATTACH_NOTE_MAX_M": "coordinator decision 2026-12-10, provisional: one aggregated item per gas and floor between 0.08 and 0.30 m (= TOUCH_M); beyond, the per-unit attach question",
+    "MAIN_PLANT_RATIO": "coordinator decision 2026-12-10, provisional: reviewer's case main plant 3.5 m2 vs reserve cylinder 0.95 m2; no drawing-based spread",
+    "EQUIPMENT_LABEL_M": "coordinator decision 2026-12-10, provisional (= TOUCH_M): maker's labels beside outlets measured 0.1-0.2 m from the outlet symbols on one learning drawing (n=30)",
     "NEAR_UNIT_M": "provisional, unproven: chosen to catch an outlet drawn a little off its pipe end (reviewer's case: 0.35 m); only asks, never attaches by itself", "RISER_RADIUS_MAX_M": _INHERITED, "RISER_CIRCLE_PAD_M": _INHERITED, "BOX_INSIDE_M": _INHERITED,
     "FREE_BOX_M": _INHERITED, "PORT_M": _INHERITED, "UNIT_MERGE_M": _INHERITED, "OUTLET_SET_M": _INHERITED,
     "RISER_REACH_M": _INHERITED, "RISER_MATCH_M": _INHERITED, "UNIT_REACH_M": _INHERITED, "SOURCE_REACH_M": _INHERITED,
