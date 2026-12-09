@@ -478,7 +478,8 @@ def networks(model, answers=None):
                 g = per_sheet[sid][0]
                 bb = symbols[h]["bb"] if h in symbols else None
                 c = grp["unit_at"][h]
-                touching = [n for n in g.adj if (gread.bdist(g.nodes[n], bb) * s <= C.TOUCH_M if bb else math.hypot(g.nodes[n][0] - c[0], g.nodes[n][1] - c[1]) * s <= C.UNIT_REACH_M)]
+                reach = C.NEAR_UNIT_M if h in model.get("_attach", ()) else C.TOUCH_M
+                touching = [n for n in g.adj if (gread.bdist(g.nodes[n], bb) * s <= reach if bb else math.hypot(g.nodes[n][0] - c[0], g.nodes[n][1] - c[1]) * s <= C.UNIT_REACH_M)]
                 near = [n for n in touching if (sid, n) in dist]
                 if not near:
                     unconnected.append({"unit": h, "group": grp["id"], "item": item, "sheet": sid,

@@ -84,3 +84,30 @@ def test_f3_unanswered_diameter_conflict_is_incomplete_and_not_judged(tmp_path):
     assert all(any("diameter" in w for w in t["not_judged_because"]) for t in through)
     # paths that do not pass it are still judged
     assert all(t["verdict"] != "not judged" for t in res["gases"]["O2"]["terminals"] if r["id"] not in t["rows"])
+
+
+def test_f1_outlet_beyond_touch_is_a_question_and_blocks_the_verdicts(tmp_path):
+    # one bed-head unit stands 0.35 m beyond its three pipe ends (TOUCH_M is 0.30 m)
+    model, nets, res = run(tmp_path, "outlet_035")
+    ask = [q for q in res["questions"] if q["kind"] == "attach"]
+    assert len(ask) == 1 and sorted(ask[0]["gases"]) == sorted(F.GASES) and ask[0]["gap_m"] == pytest.approx(0.35, abs=0.005)
+    assert res["status"] == "INCOMPLETE"
+    for gas in F.GASES:
+        assert all(t["verdict"] == "not judged" for t in res["gases"][gas]["terminals"]), gas
+        assert any("near a pipe end" in w for w in res["gases"][gas]["not_judged_because"]), gas
+    # answered "attach": the unit joins every gas and the drawing matches the reviewer's values
+    model2, nets2, res2 = run(tmp_path / "x" if (tmp_path / "x").mkdir() is None else tmp_path, "outlet_035",
+                              {"attach": {ask[0]["symbol"]: True}})
+    assert mismatches("outlet_035", nets2, res2) == []
+    assert res2["gases"]["VAC"]["source_flow_lpm"] == X.expected("VAC", "outlet_035")["source_flow"]
+    assert any(n["kind"] == "attached_beyond_drafting" for n in res2["notes"])
+
+
+def test_f1_attachment_beyond_drafting_tolerance_gets_a_note(tmp_path):
+    model, nets, res = run(tmp_path, "outlet_030")
+    assert mismatches("outlet_030", nets, res) == []
+    notes = [n for n in res["notes"] if n["kind"] == "attached_beyond_drafting" and n["name"] == "BHU" and n["gap_m"] > 0.25]
+    # the unit 0.30 m off its three pipe ends: one note per gas (the reviewer's other units stand 0.10 m off, also
+    # beyond the 0.08 m drafting tolerance, so they carry notes too); notes do not change the status
+    assert sorted(n["gas"] for n in notes) == sorted(F.GASES) and all(n["gap_m"] == pytest.approx(0.30, abs=0.005) for n in notes)
+    assert res["status"] == "COMPLETE"

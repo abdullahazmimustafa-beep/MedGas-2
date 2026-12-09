@@ -219,6 +219,8 @@ def build_organised(path, unit_m=0.001, variant=None):
             L_main = lay(gas, main)
             line(L_main, (ox + BOX_X[1], y), (ox + 14 + dx, y))
             mid = lay(gas, 12) if (gas == "O2" and floor == 1 and variant == "narrow") else L_main
+            if gas == "O2" and floor == 0 and variant == "stub":
+                line(L_main, (ox + 16 + dx, y), (ox + 16 + dx, y + 2.0))          # a 2 m dead-end branch that feeds no unit
             gap = {"gap_small": 0.05, "gap_large": 0.50}.get(variant) if (gas == "O2" and floor == 1) else None
             if gap:
                 line(mid, (ox + 14 + dx, y), (ox + 16 + dx, y))

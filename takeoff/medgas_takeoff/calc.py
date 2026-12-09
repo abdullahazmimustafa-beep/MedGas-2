@@ -64,7 +64,7 @@ def calculate(model, networks, answers=None, sizing=None):
     dep_answers = answers.get("departments") or {}
     dep_of = lambda gid: dep_answers.get(gid, groups[gid]["department"]) if gid in groups else None
     out = {"gases": {}, "issues": [], "unknown_flow_groups": [], "method": [p.strip() for p in __doc__.split("\n\n")[2:4]],
-           "excluded": [], "not_judged": [], "questions": []}
+           "excluded": [], "not_judged": [], "questions": [], "notes": []}
     if answers.get("hospital_beds"):
         out["hospital_beds"] = {"value": int(answers["hospital_beds"]), "basis": "engineer's answer hospital_beds"}
     else:
@@ -350,6 +350,15 @@ def calculate(model, networks, answers=None, sizing=None):
             if want > got + listed:
                 out["excluded"].append({"kind": "unit_not_on_network", "gas": gas, "group": gid, "units": want - got - listed, "metres": 0.0,
                                         "reason": "counted in the group (a drawn unit of the same block) but not on the %s network: its %s line is missing or ties to no valve box" % (gas, gas)})
+        # ---- pipe reached from the source that is in no section (dead ends without a read unit, loop closures)
+        in_rows = {eid for r in rows for eid in r["edges"]}
+        rest = [e for e in net["edges"] if e.get("reached") and e["id"] not in in_rows and e["kind"] in ("pipe", "assumed")]
+        g_out["not_in_sections"] = {"edges": len(rest), "length_m": round(sum(e["drawn_m"] for e in rest), 2)}
+        if rest:
+            note("%.1f m of pipe connected to the source is in no section: it ends at no read unit or closes a loop (%d drawn pieces)"
+                 % (g_out["not_in_sections"]["length_m"], len(rest)))
+            out["excluded"].append({"kind": "pipe_in_no_section", "gas": gas, "units": 0, "metres": g_out["not_in_sections"]["length_m"],
+                                    "reason": "pipe connected to the source that ends at no read unit or closes a loop"})
         # ---- terminal paths on the used diameters; a verdict only where every part was read and nothing is excluded
         lim = g_out["limit"]
         gas_blockers = _verdict_blockers(out, gas)
@@ -402,15 +411,6 @@ def calculate(model, networks, answers=None, sizing=None):
         if len(first) > 1:
             note("%d sections leave the source; the source flow is their sum" % len(first))
 
-        # ---- pipe reached from the source that is in no section (dead ends without a read unit, loop closures)
-        in_rows = {eid for r in rows for eid in r["edges"]}
-        rest = [e for e in net["edges"] if e.get("reached") and e["id"] not in in_rows and e["kind"] in ("pipe", "assumed")]
-        g_out["not_in_sections"] = {"edges": len(rest), "length_m": round(sum(e["drawn_m"] for e in rest), 2)}
-        if rest:
-            note("%.1f m of pipe connected to the source is in no section: it ends at no read unit or closes a loop (%d drawn pieces)"
-                 % (g_out["not_in_sections"]["length_m"], len(rest)))
-            out["excluded"].append({"kind": "pipe_in_no_section", "gas": gas, "units": 0, "metres": g_out["not_in_sections"]["length_m"],
-                                    "reason": "pipe connected to the source that ends at no read unit or closes a loop"})
         for r in rows:
             r.pop("_start"); r.pop("_end")
         g_out["rows"] = rows
@@ -472,7 +472,31 @@ def _model_exclusions(out, model):
 
 
 def _symbol_exclusions(out, model):
-    """Terminal symbols that stand outside every group: with no gas line at all, or on a line tied to no valve box."""
+    """Terminal symbols that stand outside every group: with no gas line at all, or on a line tied to no valve box.
+    A pipe end that stops near a unit it does not reach is a question (attach?) and holds back the verdicts of its gas.
+    An attachment beyond drafting tolerance is a note."""
+    for a in model.get("attachments", []):
+        out["notes"].append({"kind": "attached_beyond_drafting", "gas": a["gas"], "symbol": a["symbol"], "name": a["name"], "gap_m": a["gap_m"],
+                             "answered": a["answered"], "text": "%s pipe end attached to %s across %.2f m (beyond drafting tolerance %.2f m)"
+                             % (a["gas"], a["name"], a["gap_m"], C.HEAL_MAX_M)})
+    reached = defaultdict(set)
+    for c in model.get("components", []):
+        for h in c["touch"]:
+            reached[h].add(c["gas"])
+    near = defaultdict(dict)
+    for e in model.get("near_ends", []):
+        if e["gas"] in reached.get(e["symbol"], set()):
+            continue                                  # this gas reaches the unit elsewhere: the end is another matter
+        cur = near[e["symbol"]].get(e["gas"])
+        if cur is None or e["gap_m"] < cur["gap_m"]:
+            near[e["symbol"]][e["gas"]] = e
+    for h, per in sorted(near.items()):
+        any_e = min(per.values(), key=lambda e: e["gap_m"])
+        out["questions"].append({"kind": "attach", "symbol": h, "name": any_e["name"], "gases": sorted(per), "gap_m": any_e["gap_m"],
+                                 "at": any_e["at"], "text": "pipe end(s) of %s stop %.2f m from %s: attach?" % (", ".join(sorted(per)), any_e["gap_m"], any_e["name"])})
+        for gas in sorted(per):
+            out["excluded"].append({"kind": "unit_near_pipe_end", "gas": gas, "units": 1, "metres": 0.0, "unit_ids": [h],
+                                    "reason": "a %s pipe end stops %.2f m from unit %s without reaching it (answer attach)" % (gas, per[gas]["gap_m"], h)})
     rows = [r for r in model.get("symbol_accounting", []) if r["state"] == "unconnected" and r.get("unit") is None]
     if rows:
         out["excluded"].append({"kind": "terminal_symbol_without_pipe", "gas": None, "units": len(rows), "metres": 0.0,
@@ -490,7 +514,9 @@ def _symbol_exclusions(out, model):
 def _verdict_blockers(out, gas):
     kinds = {"gas_blocked": "the gas is blocked by a conflict", "unit_not_on_network": "unit(s) of this gas are not on the network",
              "isolated_pipe": "pipe of this gas is not connected to the source", "unknown_flow": "a group of this gas has an unknown flow",
-             "unit_without_group": "unit(s) on a line of this gas are tied to no valve-box group"}
+             "unit_without_group": "unit(s) on a line of this gas are tied to no valve-box group",
+             "unit_near_pipe_end": "a unit stands near a pipe end of this gas without being attached",
+             "pipe_in_no_section": "pipe of this gas is in no section (dead end or loop)"}
     return sorted({kinds[x["kind"]] for x in out["excluded"] if x["gas"] == gas and x["kind"] in kinds})
 
 

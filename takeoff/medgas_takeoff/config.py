@@ -71,6 +71,7 @@ JUMP_LATERAL_FRACTION = 1.0 / 3.0   # ... when their lateral offset is within SN
 JUMP_FACING_COS = -0.98     # ... and their directions are opposite within about 11 degrees
 TOUCH_M = 0.30              # a pipe end this close to a strong gas symbol is attached to it (also: proven source at a plant symbol)
 FREE_M = 0.12               # same for a weak symbol (an architect's exported family)
+NEAR_UNIT_M = 1.00          # a pipe end beyond TOUCH_M but this close to a terminal unit it does not reach: question "attach?"
 BED_TOUCH_M = 1.50          # a pipe end this close to a bed with no unit symbol counts as serving that bed
 RISER_RADIUS_MAX_M = 0.08   # a circle on a gas layer no larger than this is a riser mark
 RISER_CIRCLE_PAD_M = 0.03   # a pipe end within the circle plus this pad ends at the riser
@@ -222,7 +223,8 @@ EVIDENCE = {
     "RAY_M": "= HEAL_MAX_M; extend gaps n=51, 0.003-0.050 m",
     "JUMP_M": "= HEAL_MAX_M (was 1.30 m: metre-scale, removed by the owner's decision of 2026-12-09)",
     "JUMP_LATERAL_FRACTION": _INHERITED, "JUMP_FACING_COS": _INHERITED, "TOUCH_M": _INHERITED, "FREE_M": _INHERITED,
-    "BED_TOUCH_M": _INHERITED, "RISER_RADIUS_MAX_M": _INHERITED, "RISER_CIRCLE_PAD_M": _INHERITED, "BOX_INSIDE_M": _INHERITED,
+    "BED_TOUCH_M": _INHERITED,
+    "NEAR_UNIT_M": "provisional, unproven: chosen to catch an outlet drawn a little off its pipe end (reviewer's case: 0.35 m); only asks, never attaches by itself", "RISER_RADIUS_MAX_M": _INHERITED, "RISER_CIRCLE_PAD_M": _INHERITED, "BOX_INSIDE_M": _INHERITED,
     "FREE_BOX_M": _INHERITED, "PORT_M": _INHERITED, "UNIT_MERGE_M": _INHERITED, "OUTLET_SET_M": _INHERITED,
     "RISER_REACH_M": _INHERITED, "RISER_MATCH_M": _INHERITED, "UNIT_REACH_M": _INHERITED, "SOURCE_REACH_M": _INHERITED,
     "UNTITLED_SHEET_MIN_PIPE_M": _INHERITED, "FLOOR_ROOF_LEVEL": "convention of the floor words above (ROOF = 90)",

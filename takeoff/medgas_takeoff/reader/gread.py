@@ -299,6 +299,9 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
 
     # ---------------- graphs, repairs, components
     comps_out, repairs = [], Counter()
+    model["attachments"], model["near_ends"] = [], []
+    attach = {h for h, v in (answers.get("attach") or {}).items() if v}
+    model["_attach"] = attach
     graphs = {}                                    # (sheet, gas) -> (graph, port_of, risers): in memory, for pipes.py
     unknown_at = defaultdict(lambda: {"ends": 0, "sheets": set(), "at": None, "gases": set()})
     others_by_sheet = defaultdict(list)
@@ -358,12 +361,17 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
                     p = g.nodes[u]
                     if u in port_of:
                         touch[port_of[u]] = "box"; ends.append({"p": p, "to": port_of[u], "kind": "box"}); continue
-                    best = min((r for r in gasy if r["strong"] and r["kind"] != "box"), key=lambda r: bdist(p, r["bb"]), default=None)
-                    if best is None or bdist(p, best["bb"]) > U(C.TOUCH_M):
-                        best = min((r for r in gasy if not r["strong"] and r["kind"] != "box"), key=lambda r: bdist(p, r["bb"]), default=None)
-                    if best is not None and bdist(p, best["bb"]) <= U(C.TOUCH_M):
+                    best = min((r for r in gasy if r["strong"] and r["kind"] != "box"), key=lambda r: (bdist(p, r["bb"]), r["h"]), default=None)
+                    reach = lambda r: U(C.NEAR_UNIT_M if r["h"] in attach else C.TOUCH_M)
+                    if best is None or bdist(p, best["bb"]) > reach(best):
+                        best = min((r for r in gasy if not r["strong"] and r["kind"] != "box"), key=lambda r: (bdist(p, r["bb"]), r["h"]), default=None)
+                    if best is not None and bdist(p, best["bb"]) <= reach(best):
                         touch[best["h"]] = best["kind"]
                         ends.append({"p": p, "to": best["h"], "kind": best["kind"]})
+                        gap = bdist(p, best["bb"]) * s
+                        if gap > C.HEAL_MAX_M:          # attached beyond drafting tolerance: said
+                            model["attachments"].append({"symbol": best["h"], "name": best["n"], "gas": gas, "sheet": sh["id"], "gap_m": round(gap, 3),
+                                                         "answered": best["h"] in attach, "at": [p[0], p[1]]})
                     elif at_circle(p):
                         ends.append({"p": p, "to": None, "kind": "riser"})
                     else:
@@ -373,6 +381,10 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
                             ends.append({"p": p, "to": bed["h"], "kind": "bed"})
                         else:
                             ends.append({"p": p, "to": None, "kind": "open"})
+                            near = min((r for r in gasy if r["kind"] in ("term", "gasish") and r["strong"]), key=lambda r: (bdist(p, r["bb"]), r["h"]), default=None)
+                            if near is not None and bdist(p, near["bb"]) <= U(C.NEAR_UNIT_M):
+                                model["near_ends"].append({"symbol": near["h"], "name": near["n"], "gas": gas, "sheet": sh["id"],
+                                                           "gap_m": round(bdist(p, near["bb"]) * s, 3), "at": [p[0], p[1]]})
                             o = min(others_by_sheet[sh["id"]], key=lambda r: (bdist(p, r["bb"]), r["h"]), default=None)
                             if o is not None and bdist(p, o["bb"]) <= U(C.TOUCH_M):
                                 rec = unknown_at[o["n"]]

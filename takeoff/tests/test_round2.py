@@ -161,7 +161,8 @@ def test_no_verdict_when_units_are_off_the_network_or_pipe_is_isolated(org):
     o2 = result["gases"]["O2"]
     assert len(nets["O2"]["unconnected"]) == 3 and len(nets["O2"]["isolated"]) == 1
     assert o2["terminals"] and all(t["within_limit"] is None and t["verdict"] == "not judged" for t in o2["terminals"])
-    assert set(o2["not_judged_because"]) == {"unit(s) of this gas are not on the network", "pipe of this gas is not connected to the source"}
+    assert set(o2["not_judged_because"]) == {"unit(s) of this gas are not on the network", "pipe of this gas is not connected to the source",
+                                             "pipe of this gas is in no section (dead end or loop)"}
     for gas in ("VAC", "MA4"):
         assert {t["verdict"] for t in result["gases"][gas]["terminals"]} <= {"within limit", "over limit"}
 
@@ -289,3 +290,12 @@ def test_drafting_gap_is_healed_and_a_half_metre_gap_is_not(org):
     assert any(x["kind"] == "unit_not_on_network" and x["gas"] == "O2" and x["units"] == 2 for x in result2["excluded"])
     assert {t["verdict"] for t in result2["gases"]["O2"]["terminals"]} == {"not judged"}
     assert result2["status"] == "INCOMPLETE"
+
+
+def test_f1_pipe_in_no_section_blocks_the_verdict_of_its_gas(org):
+    model, nets, result = org("stub")
+    x = [e for e in result["excluded"] if e["kind"] == "pipe_in_no_section"]
+    assert [(e["gas"], round(e["metres"], 2)) for e in x] == [("O2", 2.0)]
+    assert all(t["verdict"] == "not judged" for t in result["gases"]["O2"]["terminals"])
+    assert any("in no section" in w for w in result["gases"]["O2"]["not_judged_because"])
+    assert all(t["verdict"] != "not judged" for t in result["gases"]["VAC"]["terminals"])
