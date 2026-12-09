@@ -3,7 +3,7 @@
 'use strict';
 if (window.MGLang && window.MGLang.get() === 'en') window.RULES_AR = {
   appliesTo: 'medgas-architect 3.3',
-  intro: 'The app routes the pipes and sizes them. You place the equipment on the drawing before you load it. Ten rules:',
+  intro: 'Marking the drawing is not needed: upload it as you received it, and the app reads it and asks you. If you want to mark the equipment yourself before loading it, these are the rules:',
   rules: [
     ['A DXF file', 'Save the drawing as DXF. Your original file is never changed.', 'hospital.dxf', 'hospital.dwg'],
     ['Each floor in its own place', 'Draw each floor in its own area of the sheet, with its title.', 'floors side by side', 'floors on top of each other'],
@@ -17,7 +17,7 @@ if (window.MGLang && window.MGLang.get() === 'en') window.RULES_AR = {
     ['Drawing unit and bed count', 'You choose the unit yourself in every project. The bed count sets the main line diameter.', 'mm · 240 beds', 'a guessed unit'],
   ],
   template: 'A DXF file in millimetres with the engineer\'s own blocks (outlets, AVSU boxes, plant) on their layers and at their size, plus an example MG-ZONE polyline and riser row. Copy a block from it into the hospital drawing. Under each block it says which gases the app reads from it, and which are assumptions the engineer must confirm.',
-  consequence: 'What breaks these rules is not guessed: it is reported, and nothing is drawn for it.',
+  consequence: 'On a marked drawing, what breaks these rules is not guessed: the check lists it as an item to fix or to confirm.',
   detailsTitle: 'Details and assumptions (for those who want them)',
   details: [
     'A gas layer: its name contains a gas name as a word of its own (O2, VAC PIPE), or GAZ or MED GAS, or starts with MG-.',
@@ -30,7 +30,6 @@ if (window.MGLang && window.MGLang.get() === 'en') window.RULES_AR = {
     'N2O: 12 mm up to two theatres, 15 from 3 theatres, 22 from 4, 28 from 10, 35 from 30.',
     'Main line: the sections carrying every outlet of that gas. Above 200 beds: oxygen and medical air between 42 and 54 mm.',
   ],
-  checklist: 'I have read the ten rules and prepared the drawing by them',
   bedsHint: 'Sets the main line diameter: above 200 beds = 42 to 54 mm. Left empty, the main line diameter is not checked.',
   stage3: {
     title: 'Conditions for drawing in the edit file',

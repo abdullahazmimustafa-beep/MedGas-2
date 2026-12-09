@@ -156,8 +156,8 @@
       h('details', { class: 'card' }, h('summary', {}, R.detailsTitle), h('ul', { class: 'plain' }, R.details.map((x) => h('li', {}, x)))),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => go('new') }, tr('مشروع جديد')))];
     view.append(h('div', { class: 'wrap' },
-      h('header', { class: 'ph' }, h('div', {}, h('h1', {}, tr('القواعد')), h('div', { class: 'meta' }, h('span', {}, tr('ما يجب أن تكون عليه الرسمة، وكيف ترسم في ملف التعديل'))))),
-      h('div', { class: 'tabs', role: 'tablist' }, tabBtn('before', tr('قبل الرسم')), tabBtn('stage3', tr('الرسم في ملف التعديل'))),
+      h('header', { class: 'ph' }, h('div', {}, h('h1', {}, tr('القواعد')), h('div', { class: 'meta' }, h('span', {}, tr('تعليم الرسمة بنفسك (اختياري)، وكيف ترسم في ملف التعديل'))))),
+      h('div', { class: 'tabs', role: 'tablist' }, tabBtn('before', tr('تعليم الرسمة (اختياري)')), tabBtn('stage3', tr('الرسم في ملف التعديل'))),
       t === 'before' ? before : [stage3Rules()]));
   }
 
@@ -179,7 +179,7 @@
       return go('run', { projectId: d.projectId, runId: d.next.runId, kind: d.next.kind });
     }
     const stop = d.chain && d.chain.stop;
-    const CHAIN = { handover: tr('اكتملت الخطوات الآلية الثلاث. دورك الآن: التعديل اليدوي.'), check_fix: tr('وجد الفحص ما يجب تصحيحه، فتوقف التسلسل الآلي. صحّح ثم أعد الفحص، أو ارسم مع الاستبعاد.'),
+    const CHAIN = { handover: tr('اكتملت الخطوات الآلية. دورك الآن: التعديل اليدوي.'), check_fix: tr('وجد الفحص ما يجب تصحيحه، فتوقف التسلسل الآلي. صحّح ثم أعد الفحص، أو ارسم مع الاستبعاد.'),
       failed: tr('توقف التسلسل الآلي: لم تكتمل هذه الخطوة.'), start_failed: tr('توقف التسلسل الآلي: تعذّر بدء الخطوة التالية.'),
       questions: tr('توقف التسلسل الآلي عند أسئلة لا يجيب عنها إلا أنت. أجب ثم اضغط «تابع».') };
     if (stop === 'questions' && d.chain.runId) { toast(CHAIN.questions); return go('questions', { projectId: d.projectId, runId: d.chain.runId }); }
@@ -224,11 +224,11 @@
       group(tr('اللغة'), tr('لغة واجهة التطبيق. ملفات النتائج (Excel وDXF) تبقى بلغتها.'),
         h('div', { class: 'row' }, h('button', { class: window.MGLang.get() === 'ar' ? 'primary' : '', onclick: () => window.MGLang.set('ar') }, 'العربية'),
           h('button', { class: window.MGLang.get() === 'en' ? 'primary' : '', onclick: () => window.MGLang.set('en') }, 'English'))),
-      group(tr('الـ agent'), tr('يُستعمل في «إكمال الوصل» وفي أسئلة الرسم. المفتاح يُخزَّن مشفّرًا في خزنة النظام ولا يُكتب في أي ملف نتائج أو سجل أو تقرير.'),
+      group(tr('الـ agent'), tr('يُستعمل في «الأسئلة» و«الرسم والحساب»، وفي «إكمال الوصل» للرسمة المعلَّمة. المفتاح يُخزَّن مشفّرًا في خزنة النظام ولا يُكتب في أي ملف نتائج أو سجل أو تقرير.'),
         h('div', { class: 'row' }, h('label', {}, tr('مفتاح API')), key, saveKeyBtn, keyState, s.hasKey ? h('button', { class: 'danger', onclick: async () => { await api.clearKey(); toast(tr('حُذف المفتاح.')); go('settings'); } }, tr('احذف المفتاح')) : null),
         h('div', { class: 'row' }, h('label', {}, tr('النموذج')), model, h('button', { onclick: async () => { await api.setSettings({ model: model.value }); toast(tr('حُفظ النموذج.')); } }, tr('احفظ النموذج'))),
         h('div', { class: 'netinfo' }, h('span', { class: 'i', 'aria-hidden': 'true' }, 'i'), h('div', {}, h('b', {}, tr('متى يحتاج التطبيق الإنترنت؟')),
-          h('p', {}, tr('ثلاث خطوات فقط تستعمل الـ AI agent عند حفظ مفتاح: «الأسئلة» (تسمية الغرف غير المسمّاة من صورها)، وقراءة الرموز غير المقروءة في «الرسم والحساب»، و«إكمال الوصل». تحتاج إنترنت وتستهلك قليلًا من رصيد API. بقية الخطوات تعمل دون إنترنت.'))))),
+          h('p', {}, tr('ثلاث خطوات فقط تستعمل الـ AI agent عند حفظ مفتاح: «الأسئلة» (تسمية الغرف غير المسمّاة من صورها)، وقراءة الرموز غير المقروءة في «الرسم والحساب»، و«إكمال الوصل» (للرسمة المعلَّمة). تحتاج إنترنت وتستهلك قليلًا من رصيد API. بقية الخطوات تعمل دون إنترنت.'))))),
       group(tr('التحديثات'), tr('زر واحد ينزّل الحزم الجديدة وينصّبها بجانب القديمة بعد مطابقة بصمتها، ويخبرك إن صدر إصدار أحدث من التطبيق.'),
         h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async (ev) => { const r = await runUpdateCheck(ev.currentTarget); if (r) go('settings'); } }, tr('حدّث الكل')),
           up && up.app.newer ? h('span', { class: 'badge warn' }, tr('إصدار التطبيق {0} متاح (الحالي {1})', [up.app.latest, up.app.current])) : (up ? h('span', { class: 'badge ok' }, tr('التطبيق على آخر إصدار')) : null),

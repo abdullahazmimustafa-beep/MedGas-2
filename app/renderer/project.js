@@ -34,19 +34,19 @@
     const idx = (k) => S.STATIONS.findIndex((s) => s.key === k);
     let reach = -1;
     S.STATIONS.forEach((s, i) => { if (states[s.key].state === 'done') reach = i; });
-    const wrap = h('div', { class: 'pipe' + (o.mini ? ' mini' : ''), style: `--reach:${reach < 0 ? 0 : reach / (S.STATIONS.length - 1)}` },
+    const wrap = h('div', { class: 'pipe' + (o.mini ? ' mini' : ''), style: `--n:${S.STATIONS.length};--reach:${reach < 0 ? 0 : reach / (S.STATIONS.length - 1)}` },
       h('div', { class: 'pipe-line', 'aria-hidden': 'true' }, h('i', {})));
     S.STATIONS.forEach((s, i) => {
       const st = states[s.key];
       const cls = ['station', st.state, s.key === current ? 'current' : '', s.optional ? 'optional' : '', o.running === s.key ? 'running' : '', o.selected === s.key ? 'selected' : ''].filter(Boolean).join(' ');
-      const mark = st.state === 'done' ? '✓' : st.state === 'failed' ? '!' : st.state === 'running' ? '●' : String(i + 1);
-      const label = `${s.name}: ${st.state === 'running' ? tr('يعمل الآن') : st.state === 'done' ? tr('منجزة') : st.state === 'failed' ? tr('آخر تشغيل لم يكتمل') : tr('لم تبدأ')}${s.key === current ? tr('، الخطوة الحالية') : ''}`;
+      const mark = st.state === 'done' ? '✓' : st.state === 'failed' ? '!' : st.state === 'running' ? '●' : st.state === 'skipped' ? '–' : String(i + 1);
+      const label = `${s.name}: ${st.state === 'running' ? tr('يعمل الآن') : st.state === 'done' ? tr('منجزة') : st.state === 'failed' ? tr('آخر تشغيل لم يكتمل') : st.state === 'skipped' ? st.figure : tr('لم تبدأ')}${s.key === current ? tr('، الخطوة الحالية') : ''}`;
       const node = h(o.onPick && st.run ? 'button' : 'div', { class: cls, 'aria-label': label, title: o.mini ? label : null, onclick: o.onPick && st.run ? () => o.onPick(s.key) : null },
         h('span', { class: 'valve' }, mark),
         o.mini ? null : h('span', { class: 'nm' }, s.name),
         o.mini ? null : whoTag(s.key, { agent: s.key === 'draw' || s.key === 'questions' ? (st.run ? !!(st.run.meta && st.run.meta.agent) : !!C.state.settings.hasKey) : false }),
         o.mini || !o.times || o.times.station[s.key] === null || o.times.station[s.key] === undefined ? null : h('span', { class: 'tm', title: tr('وقت هذه الخطوة') }, '⏱ ' + S.duration(o.times.station[s.key])),
-        o.mini ? null : h('span', { class: 'fig' }, o.running === s.key || st.state === 'running' ? '' : (st.run ? st.figure : [s.optional ? tr('عند الحاجة') : '', s.key === current ? tr('الخطوة التالية') : tr('لم يبدأ')].filter(Boolean).join(' · '))));
+        o.mini ? null : h('span', { class: 'fig' }, o.running === s.key || st.state === 'running' ? '' : (st.run || st.state === 'skipped' ? st.figure : [s.optional ? tr('عند الحاجة') : '', s.key === current ? tr('الخطوة التالية') : tr('لم يبدأ')].filter(Boolean).join(' · '))));
       wrap.append(node);
       void idx;
     });
@@ -97,7 +97,7 @@
   const groupOf = (a) => GROUP[a.code] || (a.level === 'bad' ? 'fix' : a.level === 'warn' ? 'decide' : 'info');
   // What it does to the result, and what the engineer does about it.
   const EFFECT = {
-    not_routed: [tr('لا أنبوب يصل هذه المخارج: ليس لها فقد ضغط، وتدفقها لا يدخل في الأقطار.'), tr('صِلها بإكمال الوصل أو بيدك في ملف التعديل.')],
+    not_routed: [tr('لا أنبوب يصل هذه المخارج: ليس لها فقد ضغط، وتدفقها لا يدخل في الأقطار.'), tr('صِلها بيدك في ملف التعديل (أو بإكمال الوصل في الرسمة المعلَّمة).')],
     excluded: [tr('هذه الوحدات لم تدخل الرسم ولا الحساب.'), tr('أدخل كل وحدة في مضلّع مجموعتها في ملفك الأصلي، ثم أعد الفحص والرسم.')],
     rules_failed: [tr('النتيجة تخالف قاعدة كتبتها أنت.'), tr('راجع القاعدة والقيمة المقاسة، وصحّح الرسم أو القاعدة.')],
     repair_left: [tr('لم يجد إكمال الوصل وصلة مثبتة لهذه المخارج.'), tr('صِلها بيدك في ملف التعديل.')],
@@ -364,11 +364,12 @@
     const h = C.h;
     const src = p.runs.find((x) => x.id === (run.meta || {}).from) || null;
     const srcLabel = src ? [S.RUN_NAME[S.kindOf(src)], C.fmtDate(src.meta && src.meta.started)].join(' · ') : runLabel;
-    const phase = tr('مشاكل قبل التعديل اليدوي (الخطوة 4)');
+    const step = S.STATIONS.findIndex((s) => s.key === 'edit3') + 1;      // its number in the step list
+    const phase = tr('مشاكل قبل التعديل اليدوي (الخطوة {0})', [step]);
     const pdfBtn = h('button', { onclick: (ev) => window.MGProblems.exportPdf(p, src, phase, srcLabel, ev.currentTarget) }, tr('تصدير مشاكل التعديل اليدوي (PDF)'));
     const busy = C.state.info.busy;
     return h('div', { class: 'handover' },
-      h('div', { class: 'ho-head' }, h('span', { class: 'ho-step' }, '4'), h('div', {}, h('b', {}, (run.meta || {}).chain ? tr('اكتملت الخطوات الآلية الثلاث. دورك الآن: التعديل اليدوي.') : tr('الخطوة 4: التعديل اليدوي.')),
+      h('div', { class: 'ho-head' }, h('span', { class: 'ho-step' }, String(step)), h('div', {}, h('b', {}, (run.meta || {}).chain ? tr('اكتملت الخطوات الآلية. دورك الآن: التعديل اليدوي.') : tr('الخطوة {0}: التعديل اليدوي.', [step])),
         h('span', { class: 'muted' }, tr('راجع المشاكل أولًا، ثم عدّل ملف التعديل: خطوطك الجديدة بالبنفسجي، والمسارات الحالية بلون آخر.')))),
       src ? h('div', { class: 'ho-row' }, withWho(h('button', { class: 'primary', onclick: () => window.MGProblems.open(p, src, phase, srcLabel) }, h('span', { class: 'pin', 'aria-hidden': 'true' }), tr('اعرض مشاكل التعديل اليدوي بالصور')), 'preview'), withWho(pdfBtn, 'preview'),
         h('span', { class: 'muted small' }, tr('من نتيجة: {0}', [srcLabel]))) : null,
@@ -431,7 +432,7 @@
     const h = C.h;
     const b = C.defaultBundle();
     return h('section', { class: 'panel' }, h('header', { class: 'phd' }, h('h2', {}, tr('لم يُشغَّل شيء بعد'))),
-      h('div', { class: 'next' }, h('div', { class: 'q' }, h('b', {}, tr('ابدأ بفحص الرسمة: هو الخطوة الأولى دائمًا.')), h('span', {}, tr('إن لم يجد ما يجب تصحيحه أكمل وحده إلى الرسم والحساب ثم إكمال الوصل.'))),
+      h('div', { class: 'next' }, h('div', { class: 'q' }, h('b', {}, tr('ابدأ بفحص الرسمة: هو الخطوة الأولى دائمًا.')), h('span', {}, tr('ثم يكمل وحده: الأسئلة إن وُجدت، فالرسم والحساب، فملف التعديل. يتوقف حيث يلزم قرارك.'))),
         withWho(h('button', { class: 'primary', disabled: C.state.info.busy || !b, onclick: () => C.launch({ projectId: p.id, kind: 'check', bundleName: 'medgas-architect', bundleVersion: b && b.version, chain: true }) }, tr('ابدأ: افحص الرسمة')), 'chain', { agent: !!C.state.settings.hasKey })));
   }
 
@@ -464,7 +465,7 @@
   // Running view: the same pipe with the running station pulsing, the clock, the engine step, and cancel.
   const STEPS = [['read', tr('قراءة الرسمة')], ['plan', tr('التخطيط')], ['route', tr('رسم المسارات')], ['export', tr('الحساب والتصدير')], ['verify', tr('التدقيق')]];
   const RUN_HINT = {
-    check: tr('يقرأ الرسمة فقط ويعدّ ما يجب تصحيحه. من ثوانٍ إلى دقيقتين.'),
+    check: tr('يقرأ الرسمة ويعدّ ما فيها، ولا يرسم شيئًا. من ثوانٍ إلى دقيقتين.'),
     questions: tr('يقرأ ما لم يُحسم من الرسمة ويجهّز صور الأسئلة. من ثوانٍ إلى دقائق.'),
     draw: tr('نحو 5 دقائق لكل مئة مخرج، ونحو ساعة لألف مخرج. يمكنك ترك التطبيق مفتوحًا والعودة لاحقًا.'),
     repair: tr('يبحث عن وصلات مثبتة للمخارج غير الموصولة ثم يعيد الحساب والتدقيق. قد يستغرق أكثر من ساعة في مستشفى كبير.'),

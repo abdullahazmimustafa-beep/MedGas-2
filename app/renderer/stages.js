@@ -6,13 +6,19 @@
 (function (root) {
   // Interface text: the page's translator when there is one (i18n.js), else the Arabic source text as it is.
   const tr = (s, a) => (root.tr ? root.tr(s, a) : (a ? String(s).replace(/\{(\d+)\}/g, (m, i) => (a[i] === undefined || a[i] === null ? '' : String(a[i]))) : String(s)));
+  // The steps of a project: the one list the project page, the projects list and the new-project screen draw. It must
+  // equal the stages the automatic run reaches (lib/chain.js), for an unmarked and for a marked drawing (workflow.test.js).
+  // mode: how the step runs; about: what it does; helper: the bundle it needs besides the engine.
   const STATIONS = [
-    { key: 'check', name: tr('فحص الرسمة') },
-    { key: 'questions', name: tr('الأسئلة'), optional: true },     // both rounds: reading (before the draw) and crossing (after it)
-    { key: 'draw', name: tr('الرسم والحساب') },
-    { key: 'repair', name: tr('إكمال الوصل'), optional: true },
-    { key: 'edit3', name: tr('التعديل وإعادة الحساب') },
+    { key: 'check', name: tr('فحص الرسمة'), mode: tr('آلية'), about: tr('يقرأ الرسمة كما وصلتك ويعدّ ما فيها. في الرسمة المعلَّمة يتوقف إن وجد ما يجب تصحيحه.') },
+    { key: 'questions', name: tr('الأسئلة'), optional: true, mode: tr('بيدك · عند الحاجة'),     // both rounds: reading (before the draw) and crossing (after it)
+      about: tr('يسألك بالصور عمّا لم يحسمه من الرسمة، ثم عن الغرف التي يمرّ بها الأنبوب.') },
+    { key: 'draw', name: tr('الرسم والحساب'), mode: tr('آلية'), about: tr('مسارات، أقطار، هبوط ضغط، DXF وExcel، وبنود للمراجعة.') },
+    { key: 'repair', name: tr('إكمال الوصل'), optional: true, mode: tr('للرسمة المعلَّمة فقط · تحتاج مفتاح API'), about: tr('يوصل ما تثبت صحته فقط'), helper: 'medgas-repair' },
+    { key: 'edit3', name: tr('التعديل وإعادة الحساب'), mode: tr('بيدك'), about: tr('صحّح بالخط البنفسجي في ملف التعديل، والتطبيق يعيد الحساب.'), helper: 'medgas-recalc' },
   ];
+  // A step the project went past without running it, and why (shown, not hidden).
+  const SKIPPED = { auto: tr('لا يلزم: الرسمة خُطّطت آليًا'), not_needed: tr('لا يلزم: كل المخارج موصولة'), engine: tr('لم تُطرح: المحرّك قبل 4.0 لا يسأل') };
   const KINDS = ['check', 'questions', 'draw', 'repair', 'edit', 'recalc'];
   const RUN_NAME = { check: tr('فحص الرسمة'), questions: tr('الأسئلة'), draw: tr('الرسم والحساب'), repair: tr('إكمال الوصل'), edit: tr('ملف التعديل'), recalc: tr('إعادة الحساب'), unknown: tr('تشغيل') };
   const UNKNOWN = tr('؟');
@@ -48,6 +54,15 @@
       if (!run.result && !(run.meta && run.meta.finished)) continue;
       out[key] = { state: failed(run) ? 'failed' : 'done', run, figure: headline(run).text };
     }
+    // after a finished draw: complete connections does not apply to a planned drawing, nor when every outlet is
+    // connected; a draw with no questions run before it was made by an engine that asks nothing (before 4.0)
+    const d = out.draw.state === 'done' ? out.draw.run : null;
+    const skip = (key, why) => { out[key] = { state: 'skipped', run: null, figure: SKIPPED[why], why }; };
+    if (d && !out.repair.run) {
+      if (!repairable(d.result || {})) skip('repair', 'auto');
+      else if (missing(d) === 0) skip('repair', 'not_needed');
+    }
+    if (d && !out.questions.run) skip('questions', 'engine');
     return out;
   }
   function currentStation(runs, opts) {
@@ -255,6 +270,16 @@
         primary: { label: k === 'check' || k === 'questions' ? tr('أعد الفحص') : tr('أعد التشغيل'), action: k === 'unknown' ? 'draw' : k === 'questions' ? 'check' : k } };
       return s;
     }
+    if (k === 'check' && (r.check || {}).mode === 'auto-planned') {
+      // nothing is marked on the drawing: the check is the reading only; zones, valve boxes and risers do not apply
+      const n = (r.check || {}).counts || {};
+      s.figures = [
+        { value: show(n.units), of: null, label: tr('موضع مقروء'), level: '' },
+        { value: tr('غير معلَّمة'), of: null, label: tr('الرسمة: التطبيق يخطّط بنفسه'), level: '' },
+      ];
+      s.next = { text: tr('قُرئت الرسمة. الخطوة التالية: الأسئلة إن وُجدت، ثم الرسم والحساب.'), primary: { label: tr('ارسم'), action: 'draw' }, secondary: { label: tr('أعد الفحص'), action: 'check' } };
+      return s;
+    }
     if (k === 'check') {
       const c = r.check || {}, n = c.counts || {};
       s.figures = [
@@ -273,7 +298,7 @@
       const anyway = !left ? tr('ارسم رغم ذلك') : left === 1 ? tr('ارسم مع استبعاد وحدة واحدة') : left === 2 ? tr('ارسم مع استبعاد وحدتين')
         : left <= 10 ? tr('ارسم مع استبعاد {0} وحدات', [left]) : tr('ارسم مع استبعاد {0} وحدة', [left]);
       s.next = ready
-        ? { text: tr('الرسمة جاهزة. الخطوة التالية: الرسم والحساب.'), primary: { label: tr('ارسم'), action: 'draw' }, secondary: { label: tr('أعد الفحص'), action: 'check' } }
+        ? { text: tr('الرسمة جاهزة. الخطوة التالية: الأسئلة إن وُجدت، ثم الرسم والحساب.'), primary: { label: tr('ارسم'), action: 'draw' }, secondary: { label: tr('أعد الفحص'), action: 'check' } }
         : { text: tr('صحّح ما في القائمة الحمراء في ملفك الأصلي واحفظه، ثم أعد الفحص.'), hint: tr('التطبيق يقرأ ملفك من جديد إن تغيّر.'), primary: { label: tr('أعد الفحص'), action: 'check' }, secondary: { label: anyway, action: 'draw' } };
       return s;
     }
@@ -363,13 +388,13 @@
       s.next = { text: tr('اكتمل الحساب على خطوطك. لتغيير شيء: عدّل الملف نفسه وأعد الحساب.'), primary: { label: tr('افتح ملف التعديل'), action: 'open-edit' }, secondary: { label: tr('أعد الحساب على ملف التعديل بعد حفظه'), action: 'recalc-again' } };
     } else {
       s.next = { text: m ? tr('الخطوة التالية: صِل المخارج الباقية ({0}) أو غيّر أي مسار بيدك في ملف التعديل.', [m]) : tr('الخطوة التالية: راجع المسارات، وغيّر ما تريد بيدك في ملف التعديل.'),
-        hint: hasKey || k !== 'draw' ? '' : tr('إكمال الوصل الآلي يحتاج مفتاح API في الإعدادات.'), primary: { label: tr('عدّل بيدك'), action: 'edit' } };
+        hint: hasKey || k !== 'draw' || !m || !repairable(r) ? '' : tr('إكمال الوصل الآلي يحتاج مفتاح API في الإعدادات.'), primary: { label: tr('عدّل بيدك'), action: 'edit' } };
     }
     return s;
   }
   function withText(s) { s.attention.forEach((x) => { x.text = textOf(x); }); return s; }
 
-  const api = { STATIONS, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
+  const api = { STATIONS, SKIPPED, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGStages = api;
 })(typeof window !== 'undefined' ? window : globalThis);

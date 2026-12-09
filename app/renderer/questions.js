@@ -92,7 +92,7 @@
         n.notSure ? h('span', { class: 'chip' }, tr('لست متأكدًا: {0}', [n.notSure])) : null,
         sm.without_suggestion !== undefined ? h('span', { class: 'chip' }, tr('بلا اقتراح من الوكيل: {0}', [sm.without_suggestion])) : null].filter(Boolean));
       foot.replaceChildren(h('div', { class: 'q' }, h('b', {}, n.open || n.notSure ? tr('ما لم تُجب عنه ({0}) يبقى على افتراضه.', [n.open + n.notSure]) : tr('أُجيب عن كل الأسئلة.')),
-        h('span', {}, q.continued ? tr('بدأ الرسم من هذه الأسئلة من قبل. «تابع» يرسم مرة أخرى بأجوبتك الحالية.') : crossing ? tr('«تابع» يعيد الرسم بأجوبتك، ثم يكمل إلى إكمال الوصل أو ملف التعديل.') : tr('«تابع» يرسم ويحسب بأجوبتك.'))),
+        h('span', {}, q.continued ? tr('بدأ الرسم من هذه الأسئلة من قبل. «تابع» يرسم مرة أخرى بأجوبتك الحالية.') : crossing ? tr('«تابع» يعيد الرسم بأجوبتك، ثم يكمل وحده حتى ملف التعديل.') : tr('«تابع» يرسم ويحسب بأجوبتك.'))),
         h('button', { class: 'primary', disabled: C.state.info.busy, onclick: cont }, tr('تابع')));
     };
     const paintList = () => {

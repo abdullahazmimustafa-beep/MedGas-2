@@ -90,7 +90,7 @@
     const beds = h('input', { type: 'number', min: '1', step: '1', value: d.beds || '', placeholder: tr('اختياري'), id: 'npBeds', class: 'np-beds' });
     const bundle = h('select', { 'aria-label': tr('إصدار المحرّك') }, list.map((b) => h('option', { value: b.version, selected: def && b.version === def.version }, `${b.name} ${b.version}`)));
     const agent = h('input', { type: 'checkbox', id: 'useAgent', checked: !!state.settings.hasKey });
-    const startBtn = h('button', { class: 'primary np-go' }, tr('ابدأ: فحص الرسمة ثم الرسم والحساب'));
+    const startBtn = h('button', { class: 'primary np-go' }, tr('ابدأ: الفحص والأسئلة ثم الرسم والحساب'));
     const fit = () => { const n = title.value.length; title.style.fontSize = (n > 44 ? 20 : n > 30 ? 26 : n > 20 ? 32 : 38) + 'px'; title.title = title.value; };
     title.addEventListener('input', fit);
     const save = () => Object.assign(d, { name: title.value, beds: beds.value });
@@ -120,10 +120,8 @@
       h('div', { class: 'np-foot' }, startBtn, h('span', { class: 'muted' }, tr('ارفع الرسمة كما وصلتك؛ التطبيق يقرأها ويسألك.'))));
     const right = h('aside', { class: 'np-side' },
       h('span', { class: 'np-eyebrow' }, tr('مسار العمل')),
-      stage(1, tr('إلزامية · آلية'), tr('فحص الرسمة'), tr('يعدّ ما يجب تصحيحه قبل الرسم؛ يتوقف هنا إن وجد شيئًا'), true, 'check'),
-      stage(2, tr('آلية'), tr('الرسم والحساب'), tr('مسارات، أقطار، هبوط ضغط، Excel'), true, 'draw'),
-      stage(3, tr('آلية · تحتاج مفتاح API'), tr('إكمال الوصل'), tr('يوصل ما تثبت صحته فقط'), !!helpers('medgas-repair'), 'repair'),
-      stage(4, tr('بيدك'), tr('التعديل وإعادة الحساب'), tr('ارسم خطوطك بالبنفسجي، والتطبيق يحسب ويلوّن'), !!helpers('medgas-recalc'), 'edit3'),
+      // the same steps as the project page, from the one list (stages.js)
+      window.MGStages.STATIONS.map((s, i) => stage(i + 1, s.mode, s.name, s.about, !s.helper || !!helpers(s.helper), s.key)),
       h('div', { class: 'np-meta' },
         h('div', {}, h('span', { class: 'muted' }, tr('المحرّك')), bundle),
         h('div', {}, h('span', { class: 'muted' }, tr('المرجع')), h('span', { class: 'mono' }, 'HTM 02-01')),
