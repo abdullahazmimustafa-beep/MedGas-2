@@ -539,6 +539,12 @@
   "محور",
   "محاور"
  ],
+ "marked_drawing_assumptions": {
+  "note": "engine 4.1 (task Z): two slips that recur in marked drawings are settled by a general rule and listed as ONE confirm-level item per floor and rule (I-ASSUMED, markers on layer MG-CHECK-ASSUMED), never silently. nearest_zone: a terminal unit outside every MG-ZONE polygon whose distance to the nearest polygon is at most zone_snap_m (metres, after the drawing unit) belongs to that group when every other group is at least zone_snap_margin_ratio times farther; otherwise it stays outside every group (fix). non_gas_layer: a terminal-unit block on a non-gas layer inside a group is read when its own block name or the labels inside its definition declare its gases (read_declared_off_layer); a block that declares none (a count, a type or nothing) stays a fix item, and one standing on a unit already read on a gas layer is not read twice. 1.0 m is about the depth of a bed-head unit and its clearance to the wall: a ring drawn around a room can miss its unit by that much, while a unit of another room is normally farther.",
+  "zone_snap_m": 1.0,
+  "zone_snap_margin_ratio": 2.0,
+  "read_declared_off_layer": true
+ },
  "zone_layer_patterns": {
   "note": "v3.2: layer names (whole name, case-insensitive) that carry the AVSU group rings and their labels. Offices write the same layer in more than one way; add a spelling here, not in the code.",
   "rings": [

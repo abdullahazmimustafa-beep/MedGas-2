@@ -214,6 +214,8 @@ def plan_from_equipment(state, eq, project, drop_m=0.6, pendant_rule=None):
                        confirmed_by="engineer")
             d.approach = appr; d.approach_basis = basis
             d.needs_engineer, d.reasons = review_flags(t.gas_basis, dbasis, basis)
+            if t.assumed:                       # engine 4.1: a slip settled by a general rule; listed as I-ASSUMED
+                d.needs_engineer = True; d.reasons = list(d.reasons) + [f"assumed ({t.assumed['rule']}): {t.assumed['detail']}"]
             d.outlets = outlets if outlets is not None else getattr(t, "outlets", None)
             if extra:
                 d.needs_engineer = True; d.reasons = list(d.reasons) + extra
@@ -268,5 +270,5 @@ def plan_from_equipment(state, eq, project, drop_m=0.6, pendant_rule=None):
             "hospital_beds": project.get("hospital_beds"), "alignment": {k: "marked riser" for k in eq.risers},
             "source": source, "floor_alignment": align, "risers": risers, "zones": zones, "circuits": circuits,
             "served_floors": served, "not_planned": [i["id"] for i in eq.issues if i["kind"] in ("no_zone", "zone_overlap")],
-            "unresolved": unresolved, "hierarchy": ["source", "riser", "backbone", "zone (AVSU)", "room branch", "terminal"]}
+            "unresolved": unresolved, "assumed_terminals": [dict(a, xy=list(a["xy"])) for a in eq.assumed], "hierarchy": ["source", "riser", "backbone", "zone (AVSU)", "room branch", "terminal"]}
     return plan, demands

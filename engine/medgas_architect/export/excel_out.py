@@ -162,9 +162,9 @@ def marked_place_rows(chk):
     if not mk:
         return []
     return ([[], ["Marked places", "", "", "", "", "each place below is a marker on the output drawing, on the layer named "
-                  "(MG-CHECK: needs action; MG-CHECK-WALL, MG-CHECK-OPEN, MG-CHECK-ENVELOPE: to confirm, grey, can be frozen)"]]
+                  "(MG-CHECK: needs action; MG-CHECK-WALL, MG-CHECK-OPEN, MG-CHECK-ENVELOPE, MG-CHECK-ASSUMED: to confirm, grey, can be frozen)"]]
             + [[m["code"], m.get("level") or "", "", m.get("floor") or "", ", ".join(f"{v:g}" for v in m["where_m"]),
-                f"{_marker_text(m)} on layer {marker_layer(m)}"] for m in mk])
+                f"{_marker_text(m)} on layer {marker_layer(m)}" + (f": {m['detail']}" if m.get("detail") else "")] for m in mk])
 
 
 def _zone_n(z, g, dem):

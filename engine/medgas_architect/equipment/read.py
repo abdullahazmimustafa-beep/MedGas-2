@@ -8,6 +8,14 @@ Nothing here guesses a position. What cannot be read is reported in ``issues`` w
 ``no_zone`` (terminal outside every group), ``zone_avsu_count`` (group with zero or several AVSUs),
 ``unknown_equipment`` (block on a gas layer with an unknown name and no group), ``floor`` (outside every floor),
 ``terminal_off_gas_layer`` (engine 4.0: a terminal-unit block on a non-gas layer inside a group: it gets no gas).
+
+engine 4.1 (task Z): two recurring slips are settled by a general rule and listed, never silently, as assumptions
+(``Equipment.assumed``; one item per floor and rule in the run's check, validate/invariants.py):
+``nearest_zone``   a terminal outside every group but within ``zone_snap_m`` of one group, the next group at least
+                   ``zone_snap_margin_ratio`` times farther, belongs to that group;
+``non_gas_layer``  a terminal-unit block on a non-gas layer inside a group whose own name or labels declare its gases
+                   is read with those gases.
+The values are settings (config/conventions.json, ``marked_drawing_assumptions``).
 """
 from __future__ import annotations
 
@@ -31,6 +39,7 @@ class Terminal:
     gas_basis: str
     zone: str | None = None
     outlets: dict | None = None      # v3.3: outlets per gas, only when the block's labels add up to the name's number
+    assumed: dict | None = None      # engine 4.1: {"rule", "detail", ...} when a general rule settled a slip in the marking
 
 
 @dataclass
@@ -54,6 +63,20 @@ class Equipment:
     zones: dict = field(default_factory=dict)         # label -> {"avsu": id | None, "terminals": [ids], "floor"}
     issues: list = field(default_factory=list)
     ignored: Counter = field(default_factory=Counter)
+    assumed: list = field(default_factory=list)       # engine 4.1: [{"id", "name", "floor", "xy", "zone", "rule", "detail"}]
+
+
+ASSUMED_DECLARED_BASES = ("name", "block labels")    # gases the block itself writes (not a count, a type or a default)
+
+
+def snap_settings():
+    """engine 4.1: the settings of the two assumption rules (config/conventions.json, marked_drawing_assumptions)."""
+    import json
+    from pathlib import Path
+    cfg = json.loads((Path(__file__).resolve().parent.parent / "config" / "conventions.json").read_text(encoding="utf-8"))
+    a = cfg.get("marked_drawing_assumptions") or {}
+    return {"zone_snap_m": float(a.get("zone_snap_m", 1.0)), "zone_snap_margin_ratio": float(a.get("zone_snap_margin_ratio", 2.0)),
+            "read_declared_off_layer": bool(a.get("read_declared_off_layer", True))}
 
 
 def centre(bb):
@@ -133,13 +156,42 @@ def zones_from_marks(rings, texts, issues=None):
     return {lab: unary_union(ps) for lab, ps in parts.items()}
 
 
-def assign_zones(terminals, avsus, zones, avsu_label_points=()):
-    """Set ``zone`` on terminals and AVSUs; return (zones dict, issues). Pure function (tested)."""
+def nearest_zone(xy, zones, f, snap):
+    """engine 4.1, rule nearest_zone: (label, distance m, None) when one group is within ``zone_snap_m`` of the point and
+    every other group is at least ``zone_snap_margin_ratio`` times farther; else (None, distance m or None, reason)."""
+    from shapely.geometry import Point
+    P = Point(xy)
+    d = sorted((g.distance(P) * f, lab) for lab, g in zones.items())
+    if not d:
+        return None, None, None
+    d1, lab = d[0]
+    if d1 > snap["zone_snap_m"] + 1e-9:
+        return None, d1, None
+    if len(d) > 1 and (d[1][0] <= d1 + 1e-9 or d[1][0] < snap["zone_snap_margin_ratio"] * d1 - 1e-9):
+        return None, d1, (f"{d1:.2f} m from group {lab} and {d[1][0]:.2f} m from group {d[1][1]}: not clearly nearer one "
+                          f"(zone_snap_margin_ratio = {snap['zone_snap_margin_ratio']:g})")
+    return lab, d1, None
+
+
+def assign_zones(terminals, avsus, zones, avsu_label_points=(), f=None, snap=None):
+    """Set ``zone`` on terminals and AVSUs; return (zones dict, issues). Pure function (tested).
+    engine 4.1: with ``f`` and ``snap`` (snap_settings()) a terminal just outside one group is assigned to it, assumed."""
     from shapely.geometry import Point
     issues = []
     members = defaultdict(list); avsu_of = defaultdict(list)
     for t in terminals:
         hit = [lab for lab, g in zones.items() if g.contains(Point(t.xy))]
+        if not hit and snap and f:
+            lab, dist, why = nearest_zone(t.xy, zones, f, snap)
+            if lab:
+                t.zone = lab; members[lab].append(t.id)
+                t.assumed = {"rule": "nearest_zone", "distance_m": round(dist, 3),
+                             "detail": f"{dist:.2f} m outside group {lab} (zone_snap_m = {snap['zone_snap_m']:g}): assigned to it"}
+                continue
+            if why:
+                issues.append({"kind": "no_zone", "id": t.id, "name": t.name, "xy": t.xy, "floor": t.floor,
+                               "detail": f"terminal outside every MG-ZONE group: not routed (the engineer assigns it); {why}"})
+                continue
         if len(hit) == 1:
             t.zone = hit[0]; members[hit[0]].append(t.id)
         elif not hit:
@@ -231,10 +283,10 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
         if not on_layer:
             if role == "plant" and vocab.GAS_TOKEN.search(b.name or ""):
                 plant[floor_of(centre(b.bbox), floors)].append((centre(b.bbox), b.name))
-            elif role in ("terminal", "avsu"):
+            elif role == "avsu":
                 eq.ignored[f"{role} symbol on a non-gas layer"] += 1
-                if role == "terminal":
-                    off_layer.append(b)
+            elif role == "terminal":
+                off_layer.append((b, dfn))            # counted in ``ignored`` below unless rule non_gas_layer reads it
             continue
         key = b.handle or b.id
         xy = centre(b.bbox)
@@ -274,9 +326,27 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
     # engine 4.0: a terminal-unit block (same name/definition rules as above) on a non-gas layer inside an AVSU group
     # gets no gas; it is reported with its place so the engineer moves it to a gas layer (outside every group it stays
     # only counted in ``ignored``: an architect's own blocks can match the same words)
-    for b in off_layer:
+    # engine 4.1 (rule non_gas_layer): such a block whose own name or labels declare its gases is read with them, assumed;
+    # never when a unit on a gas layer already stands there (the same unit drawn twice is not read twice)
+    snap = snap_settings()
+    marked = list(eq.terminals)
+    for b, dfn in off_layer:
         xy = centre(b.bbox)
         hit = sorted(lab for lab, g in zones.items() if g.contains(Point(xy)))
+        if hit and snap["read_declared_off_layer"]:
+            g, basis = vocab.terminal_gases(b.name, dfn)
+            stacked = any(t.bbox[0] <= xy[0] <= t.bbox[2] and t.bbox[1] <= xy[1] <= t.bbox[3] for t in marked)
+            if basis in ASSUMED_DECLARED_BASES and g and not stacked:
+                key = b.handle or b.id
+                t = Terminal(key, b.name, b.layer, xy, b.bbox, getattr(b, "obb", None), floor_of(xy, floors), g, basis)
+                if basis == "block labels":
+                    t.outlets = dfn.outlets(b.name)
+                t.assumed = {"rule": "non_gas_layer", "layer": b.layer,
+                             "detail": f"block on layer {b.layer} (not a gas layer) inside group {hit[0]}: read with the gases "
+                                       f"its {'name' if basis == 'name' else 'labels'} declare{'s' if basis == 'name' else ''} ({', '.join(g)})"}
+                eq.terminals.append(t)
+                continue
+        eq.ignored["terminal symbol on a non-gas layer"] += 1
         if hit:
             eq.issues.append({"kind": "terminal_off_gas_layer", "id": b.handle or b.id, "name": b.name, "xy": xy,
                               "floor": floor_of(xy, floors), "zone": hit[0],
@@ -287,8 +357,10 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
             if re.search(rx, t.name or "", re.I):
                 t.gases = [g for g in vocab.GAS_ORDER if g in gases]; t.gas_basis = f"engineer rule {rid}"
                 break
-    eq.zones, iss = assign_zones(eq.terminals, eq.avsus, zones, texts)
+    eq.zones, iss = assign_zones(eq.terminals, eq.avsus, zones, texts, f=f, snap=snap)
     eq.issues += iss
+    eq.assumed = [{"id": t.id, "name": t.name, "floor": t.floor, "xy": t.xy, "zone": t.zone, "rule": t.assumed["rule"],
+                   "detail": t.assumed["detail"]} for t in eq.terminals if t.assumed and t.zone]
     for t in eq.terminals:
         if t.floor is None:
             eq.issues.append({"kind": "floor", "id": t.id, "name": t.name, "xy": t.xy, "floor": None, "detail": "terminal outside every floor"})

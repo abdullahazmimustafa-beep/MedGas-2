@@ -142,13 +142,15 @@ def check_marks(check, plan_items=None):
     return marks
 
 
-MARKER_TEXT = {"I-POSITIONS": "OPEN {id}", "I-WALLS": "WALL", "I-ENVELOPE": "ENVELOPE"}
+MARKER_TEXT = {"I-POSITIONS": "OPEN {id}", "I-WALLS": "WALL", "I-ENVELOPE": "ENVELOPE", "I-ASSUMED": "ASSUMED {id}"}
 # fix-wave re-review N1: the many places of the aggregated "confirm" items go on their own layer per kind, in a muted
 # colour (ACI 8, dark grey), so that the engineer can freeze or isolate them; MG-CHECK (red) keeps what needs action:
 # outlets not routed, I-STOPPED, I-ORPHAN, plan items, invariant items with a place, and fix-level markers (a wall
 # crossing against the policy, pipe outside the building). MG-CHECK-FAIL (rule book) is a different layer, never touched.
-MARKER_LAYER_OF = {"I-WALLS": "MG-CHECK-WALL", "I-POSITIONS": "MG-CHECK-OPEN", "I-ENVELOPE": "MG-CHECK-ENVELOPE"}
-MARKER_LAYERS = {"MG-CHECK-WALL": 8, "MG-CHECK-OPEN": 8, "MG-CHECK-ENVELOPE": 8}
+# engine 4.1: terminals a general rule settled (I-ASSUMED) on MG-CHECK-ASSUMED, grey as well
+MARKER_LAYER_OF = {"I-WALLS": "MG-CHECK-WALL", "I-POSITIONS": "MG-CHECK-OPEN", "I-ENVELOPE": "MG-CHECK-ENVELOPE",
+                   "I-ASSUMED": "MG-CHECK-ASSUMED"}
+MARKER_LAYERS = {"MG-CHECK-WALL": 8, "MG-CHECK-OPEN": 8, "MG-CHECK-ENVELOPE": 8, "MG-CHECK-ASSUMED": 8}
 CHECK_COLOR = 1
 
 

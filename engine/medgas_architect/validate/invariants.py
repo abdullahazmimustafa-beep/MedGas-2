@@ -26,6 +26,9 @@ re-sizes nothing. Every breach of an invariant becomes one item for the engineer
               crossing
   I-ENVELOPE  also (fix wave, Task 7t F3) pipe the independent verifier cannot prove inside the building (G1 UNVERIFIED;
               and G1 FAIL when the validator found none): one item per floor and status, one marker per run of segments
+  I-ASSUMED   (engine 4.1, task Z) terminals of a marked drawing that a general rule settled (equipment/read.py: assigned
+              to the nearest group, or read from a non-gas layer by the gases their block declares): one confirm item per
+              floor and rule, one grey marker per terminal on MG-CHECK-ASSUMED
   I-ORPHAN    (final review I2) every answer that no longer matches the drawing (its region moved, was renamed or is
               gone) is listed, with the place it was given for: it was not applied
 
@@ -40,7 +43,7 @@ from __future__ import annotations
 
 import math
 
-CODES = ("I-STOPPED", "I-OUTLETS", "I-POSITIONS", "I-ENVELOPE", "I-WALLS", "I-PRESSURE", "I-ANSWERS", "I-ORPHAN")
+CODES = ("I-STOPPED", "I-OUTLETS", "I-POSITIONS", "I-ENVELOPE", "I-WALLS", "I-PRESSURE", "I-ANSWERS", "I-ASSUMED", "I-ORPHAN")
 BLOCKED_KINDS = ("shaft", "prohibited", "outside", "exterior")     # region kinds no pipe may pass (plan/grid.py)
 LIST_IDS = 20                                                       # ids written out in one aggregated item
 ENVELOPE = ("outside the building envelope", "outside every floor", "outside the floor raster")
@@ -214,14 +217,17 @@ def _pressure(C, reg, f):
 
 
 # ---- states --------------------------------------------------------------------------------------------------------
-def _states(V, registry):
+def _states(V, registry, assumed=None):
     final = {x["demand"]: x.get("final") for x in V.get("demands", []) if x.get("demand")}
+    assumed = assumed or {}
     out = []
     for d in sorted(registry, key=lambda d: str(d["id"])):
         fin, st = final.get(d["id"]), d.get("status")
         if fin and fin != AWAITING:
-            state = ("settled" if st == "confirmed_required" else "assumed") if fin == CONNECTED else "failed"
-            basis = fin if fin != CONNECTED or st == "confirmed_required" else f"connected; position {st}"
+            mine = st == "confirmed_required" and d["id"] not in assumed
+            state = ("settled" if mine else "assumed") if fin == CONNECTED else "failed"
+            basis = (fin if fin != CONNECTED or mine else
+                     f"connected; {assumed[d['id']]}" if d["id"] in assumed else f"connected; position {st}")
         elif st == "excluded":
             state, basis = "settled", "not an outlet (excluded)"
         else:
@@ -240,15 +246,17 @@ def check_run(V, P, N, C, registry, floors, f, orphans=None, IV=None, spaces=Non
     "fix" on MG-CHECK with the items that need action, level "confirm" on a muted layer of its kind."""
     reg = {d["id"]: d for d in registry or []}
     nr = not_routed(V, N, P)
-    positions, counts = _states(V, registry or [])
+    A = (P or {}).get("assumed_terminals") or []
+    positions, counts = _states(V, registry or [], {a["id"]: f"assumed ({a['rule']})" for a in A})
+    as_items, as_marks = assumed_items(A, f)
     open_items, open_marks = _open_positions(positions, reg, f)
     wall_items, wall_marks = _walls(IV, f)
     env = _envelope(V, floors, f)
     iv_items, iv_marks = _verifier_envelope(IV, f, validator_found=bool(env))
     items = (_stopped(V, P, N, nr, reg, spaces, f) + _outlets(V, nr, reg, f) + open_items + env + iv_items + wall_items
-             + _pressure(C, reg, f) + orphan_items(orphans))
+             + _pressure(C, reg, f) + as_items + orphan_items(orphans))
     return {"items": items, "not_routed": nr, "positions": positions, "state_counts": counts,
-            "markers": open_marks + iv_marks + wall_marks}
+            "markers": open_marks + iv_marks + wall_marks + as_marks}
 
 
 # ---- I-STOPPED (fix wave) -------------------------------------------------------------------------------------------
@@ -457,6 +465,40 @@ def check_answers(cards, answers):
                                   "Answer it again or check the drawing.",
                                   title="question already answered", floor=c.get("floor") or s.get("floor"), where_m=where))
     return sorted(items, key=lambda i: i["id"])
+
+
+# ---- I-ASSUMED (engine 4.1, task Z) --------------------------------------------------------------------------------
+ASSUMED_RULES = (("nearest_zone", "ZONE", "assigned to the nearest zone",
+                  "Each was outside every MG-ZONE polygon but close to one group only (zone_snap_m); it is drawn and "
+                  "calculated in that group. Confirm the group, or redraw the polygon around the unit and run again."),
+                 ("non_gas_layer", "LAYER", "read from a non-gas layer by their block gases",
+                  "Each block stands inside a group on a layer that is not a gas layer; its own name or labels declare its "
+                  "gases, so it is drawn and calculated with them. Confirm, or move the blocks to a gas layer."))
+
+
+def assumed_items(assumed, f):
+    """(items, markers): one confirm-level item per floor and rule for the terminals a general rule settled
+    (plan["assumed_terminals"], from equipment/read.py), and one marker per terminal (layer MG-CHECK-ASSUMED). The same
+    function feeds the drawing check (app runner) and the run's check, so both show the same items."""
+    items, marks = [], []
+    floors = sorted({a.get("floor") for a in assumed or []}, key=lambda k: (k is None, str(k)))
+    for fl in floors:
+        for rule, tag, what, how in ASSUMED_RULES:
+            xs = sorted((a for a in assumed if a.get("floor") == fl and a.get("rule") == rule), key=lambda a: str(a["id"]))
+            if not xs:
+                continue
+            groups = sorted({str(a.get("zone")) for a in xs})
+            items.append(item("I-ASSUMED", f"{tag}-{fl}", "confirm",
+                              f"{len(xs)} terminal(s) on floor {fl} {what} (groups {', '.join(groups[:12])}"
+                              f"{', ...' if len(groups) > 12 else ''}): {_ids(str(a['id']) for a in xs)}. {how} "
+                              "Each is marked ASSUMED on layer MG-CHECK-ASSUMED (grey); the list is under Marked places.",
+                              title=f"terminals {what}", floor=fl))
+            for a in xs:
+                w = _m(a.get("xy"), f)
+                if w:
+                    marks.append({"code": "I-ASSUMED", "id": str(a["id"]), "floor": fl, "where_m": w, "level": "confirm",
+                                  "rule": rule, "detail": a.get("detail")})
+    return items, marks
 
 
 # ---- I-ORPHAN (final review I2) -------------------------------------------------------------------------------------

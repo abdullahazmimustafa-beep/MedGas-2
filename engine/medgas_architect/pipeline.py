@@ -105,7 +105,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
             (out / "STOPPED.md").write_text("# Run stopped: nothing to route\n\n" + why + "\n")
             cp.append({"stage": "plan (equipment)", "stopped": True, "reason": why}); _json(out / "checkpoints.json", cp)
             _json(out / "equipment.json", {"terminals": len(eq.terminals), "avsus": len(eq.avsus), "zones": len(eq.zones),
-                                             "issues": eq.issues, "ignored": dict(eq.ignored)})
+                                             "issues": eq.issues, "ignored": dict(eq.ignored), "assumed": eq.assumed})
             return {"stopped": {"stage": "plan", "reason": why}, "mode": mode}
         P["drafting"] = {k: v for k, v in style.items() if k.startswith("rule_") and k != "rule_terminal_gases"}
         P["rule_book"] = {"path": book.path, "active": [r.id for r in book.active], "draft": [r.id for r in book.rules if r.status == "draft"]}
@@ -118,7 +118,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
             pickle.dump(state, fh)
         _json(out / "equipment.json", {"terminals": len(eq.terminals), "avsus": len(eq.avsus), "zones": len(eq.zones),
                                          "routable_zones": len(P["zones"]), "risers": eq.risers, "sources": eq.sources,
-                                         "issues": eq.issues, "ignored": dict(eq.ignored)})
+                                         "issues": eq.issues, "ignored": dict(eq.ignored), "assumed": eq.assumed})
         prefs = book.apply_prefs(Prefs.from_style(EV.learned(), project=project.get("routing_preferences")))   # defaults < learned < project < rules
         prefs.envelope_clearance = False      # B1: the engineer-style export fits each gas's offset to the space (v3.2)
         prefs.rule_forbidden_boxes = [b[:4] for b in book.fixture_boxes(state["drawing"], state["f"])]
