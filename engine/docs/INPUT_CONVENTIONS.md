@@ -21,13 +21,20 @@ Reported, never guessed: an outlet outside every group (`no_zone`), a group with
 (`zone_avsu_count`), a gas-layer block with an unknown name outside every group (`unknown_equipment`).
 Gas sets read from block names can be fixed by an engineer rule of type `terminal.gases`.
 
+**Ranked evidence (engine 4.1).** What a block declares about itself (its name, then its attributes, then the labels
+inside its definition) outranks the layer it sits on, which outranks the geometry around it (the ring it lies in or
+near). A stronger clue that is unambiguous settles the element as *assumed*, listed once; clues that disagree, or two
+slips on one element, are never guessed. Attributes declare gases when a value names gases (`O2, VAC`) or a gas tag has
+a positive count (`O2` = `2`).
+
 **Assumed, listed once (engine 4.1).** Two slips that recur are settled by a general rule and listed as one confirm item
 per floor and rule (`I-ASSUMED`; grey markers `ASSUMED <id>` on layer `MG-CHECK-ASSUMED`; the check shows
 `zone_assumed` / `layer_assumed`): a unit outside every group but within `zone_snap_m` (1.0 m) of one group, the next
 group at least `zone_snap_margin_ratio` (2) times farther, belongs to that group; a terminal-unit block on a non-gas layer
 inside a group whose own name or labels declare its gases is read with those gases. Farther or ambiguous units stay
 `no_zone`, and blocks that declare no gases stay `terminal_off_gas_layer`, both to fix. Settings:
-`config/conventions.json` `marked_drawing_assumptions`.
+`config/conventions.json` `marked_drawing_assumptions` (with the geometric reason for each value). The engineer can
+decline a rule for a project ("exclude all" on the check screen): its units are then items to fix.
 
 ## What the package reads from the architecture itself
 

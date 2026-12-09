@@ -220,3 +220,61 @@ def test_a_clean_marked_drawing_has_no_assumption_and_the_same_calculation(tmp_p
     assert _sha(tmp_path / "job" / "network.json") == "46c4d4a6104ca62a"
     assert "MG-CHECK-ASSUMED" not in ezdxf.readfile(r["files"]["dxf"]).layers
     assert json.loads((tmp_path / "job" / "equipment.json").read_text())["assumed"] == []
+
+
+# ---- attributes, ranking and the engineer's refusal ---------------------------------------------------------------
+@pytest.mark.parametrize("attribs,gases", [({"GAS": "O2, VAC"}, ["O2", "VAC"]), ({"غازات": "O2/VAC/MA4"}, ["O2", "MA4", "VAC"]),
+                                           ({"O2": "1", "VAC": "2", "N2O": "0"}, ["O2", "VAC"]), ({"ROOM": "ICU 3"}, []),
+                                           ({"NOTE": "oxygen and vacuum outlets"}, [])])
+def test_gases_declared_by_attributes(attribs, gases):
+    from medgas_architect.equipment import vocab
+    assert vocab.gases_of_attributes(attribs) == gases
+
+
+def _read_attr(tmp_path, blocks, **kw):
+    doc = ezdxf.new("R2018"); msp = doc.modelspace()
+    msp.add_lwpolyline([(0, 0), (10, 0), (10, 10), (0, 10)], close=True, dxfattribs={"layer": "MG-ZONE"})
+    msp.add_text("Z1", dxfattribs={"layer": "MG-ZONE", "insert": (5, 5)})
+    p = tmp_path / "in.dxf"; doc.saveas(p)
+    blk = lambda n, layer, x, y, h, at: NS(name=n, layer=layer, depth=0, handle=h, id=h, bbox=(x - 0.5, y - 0.1, x + 0.5, y + 0.1), obb=None, attribs=at)
+    drawing = NS(blocks=[blk(*b) for b in blocks] + [blk("AVSU 3 GASES", "MED-GAS", 1, 1, "HA", {})])
+    floors = [NS(id="F1", name="F1", bbox=(-100, -100, 100, 100), auxiliary=False)]
+    return read_equipment(p, drawing, floors, f=1.0, **kw)
+
+
+def test_a_block_named_in_another_language_is_read_by_its_attributes(tmp_path):
+    eq = _read_attr(tmp_path, [("سرير-٣", "أثاث", 4, 4, "H1", {"غازات": "O2, VAC"})])
+    (t,) = eq.terminals
+    assert t.gases == ["O2", "VAC"] and t.gas_basis == "block attributes" and t.assumed["rule"] == "non_gas_layer"
+
+
+def test_name_against_attributes_is_shown_on_a_gas_layer_and_not_assumed_off_it(tmp_path):
+    eq = _read_attr(tmp_path, [("BHU O2 VAC", "MED-GAS", 2, 2, "H1", {"GAS": "O2, N2O"}),
+                               ("BHU O2 VAC", "A-FURN", 6, 6, "H2", {"GAS": "O2, N2O"})])
+    assert [t.id for t in eq.terminals] == ["H1"] and "CONFLICT" in eq.terminals[0].gas_basis
+    assert [i["id"] for i in eq.issues if i["kind"] == "gas_name_vs_labels"] == ["H1"]
+    (off,) = [i for i in eq.issues if i["kind"] == "terminal_off_gas_layer"]
+    assert off["id"] == "H2" and "disagree" in off["detail"]
+
+
+def test_a_declined_rule_reads_as_before(tmp_path):
+    eq = _read_attr(tmp_path, [("BHU O2 MA4 VAC", "A-FURN", 4, 4, "H2", {})], assumptions_off=("non_gas_layer",))
+    assert eq.terminals == [] and eq.assumed == []
+    (off,) = [i for i in eq.issues if i["kind"] == "terminal_off_gas_layer"]
+    assert "declined" in off["detail"]
+
+
+def _square(cx, cy, half, ang):
+    import math
+    c, s = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+    return [(cx + c * u - s * v, cy + s * u + c * v) for u, v in ((-half, -half), (half, -half), (half, half), (-half, half))]
+
+
+def test_a_terminal_between_two_turned_zones_in_millimetres_is_not_guessed():
+    from shapely.geometry import Polygon
+    z1 = Polygon([(x * 1000, y * 1000) for x, y in _square(0, 0, 2, 30)])
+    z2 = Polygon([(x * 1000, y * 1000) for x, y in _square(5.2, 0, 2, 30)])
+    mid = ((z1.centroid.x + z2.centroid.x) / 2, (z1.centroid.y + z2.centroid.y) / 2)
+    t = _t("T", mid)
+    z, issues = assign_zones([t], [], {"Z1": z1, "Z2": z2}, f=0.001, snap=snap_settings())
+    assert t.zone is None and issues[0]["kind"] == "no_zone" and "not clearly nearer" in issues[0]["detail"]

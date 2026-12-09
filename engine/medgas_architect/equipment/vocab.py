@@ -174,3 +174,28 @@ def avsu_gases(name: str, definition=None):
         return None, "unknown"
     gases = set(base) | explicit
     return [g for g in GAS_ORDER if g in gases], f"count:{n}"
+
+
+_ATTR_SPLIT = re.compile(r"\s*(?:[,;/+&|]|\s)\s*")
+_YES = re.compile(r"^\s*(?:[1-9]\d*|YES|Y|TRUE|X|ON)\s*$", re.I)
+
+
+def gases_of_attributes(attribs):
+    """engine 4.1: the gases a block's own attributes declare (per insert, like the labels of its definition):
+    a value that is a gas label ("O2"), a value listing only gases ("O2, VAC, MA4"; "O2/VAC"), or a tag that is a gas
+    label with a positive count or yes ("O2" = "2"). Anything else in the attributes says nothing. [] when none."""
+    from .definition import label_gas
+    found = set()
+    for tag, value in sorted((attribs or {}).items()):
+        v = str(value or "").strip()
+        g = label_gas(v)
+        if g:
+            found.add(g); continue
+        toks = [t for t in _ATTR_SPLIT.split(v) if t]
+        gs = [label_gas(t) or (_canon(t) if GAS_TOKEN.fullmatch(t) else None) for t in toks]
+        if toks and all(gs):
+            found.update(gs); continue
+        tg = label_gas(str(tag or ""))
+        if tg and _YES.match(v):
+            found.add(tg)
+    return [g for g in GAS_ORDER if g in found]

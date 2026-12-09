@@ -31,6 +31,21 @@ PLAN_IDS = [("P-RISER-", "no_riser", "fix"), ("P-ZONEFLOOR-", "unit_on_other_flo
             ("P-ZONEDEPT-", "mixed_departments", "confirm"), ("P-AVSUGAS-", "box_gas_gap", "confirm"), ("P-SOURCE", "source", "confirm")]
 LEVELS = ["fix", "confirm"]
 ASSUMED_CODES = (("nearest_zone", "zone_assumed"), ("non_gas_layer", "layer_assumed"))      # engine 4.1
+RULE_OF = {code: rule for rule, code in ASSUMED_CODES}
+
+
+def group_of(it, declined=()):
+    """Task Z: every finding is ONE group with its count and ONE decision for the engineer, whatever its kind.
+    proposal: "assumed" (a 4.1 rule settled the elements: accept all, exclude all, or look at them), "default" (the app
+    goes on with the value it filled in: accept all or look), None (nothing can be proposed: look at them, fix the drawing).
+    A declined rule's units are back among the fix items; its group says so."""
+    rule = RULE_OF.get(it["code"])
+    if rule:
+        return {"count": it["n"], "proposal": "assumed", "rule": rule, "choices": ["accept_all", "exclude_all", "look"],
+                "declined": rule in declined}
+    if it["level"] == "confirm":
+        return {"count": it["n"], "proposal": "default", "rule": None, "choices": ["accept_all", "look"], "declined": False}
+    return {"count": it["n"], "proposal": None, "rule": None, "choices": ["look"], "declined": False}
 MAX_WHERE = 60
 
 
@@ -41,7 +56,7 @@ def _add(items, code, level, where=None, n=1):
         it["where"].append(where)
 
 
-def build_report(equipment, plan, registry):
+def build_report(equipment, plan, registry, declined=()):
     items = OrderedDict()
     for i in equipment.get("issues") or []:
         code, level = KINDS.get(i.get("kind"), ("other", "confirm"))
@@ -85,7 +100,7 @@ def build_report(equipment, plan, registry):
     blocks = OrderedDict()
     for d in registry or []:
         basis = str(d.get("gases_basis") or "")
-        if basis.startswith("name") or basis.startswith("engineer rule") or basis == "block labels":   # written, not assumed
+        if basis.startswith("name") or basis.startswith("engineer rule") or basis in ("block labels", "block attributes"):   # written
             continue
         rep = (d.get("representations") or [{}])[0]
         key = (rep.get("family") or "?", tuple(d.get("gases") or []), basis)
@@ -94,11 +109,14 @@ def build_report(equipment, plan, registry):
         items["assumed_gases"] = {"code": "assumed_gases", "level": "confirm", "n": sum(blocks.values()), "where": [],
                                   "blocks": [{"name": k[0], "units": n, "gases": list(k[1]), "basis": k[2]} for k, n in blocks.items()]}
     ordered = sorted(items.values(), key=lambda it: LEVELS.index(it["level"]))
+    for it in ordered:
+        it["group"] = group_of(it, declined)
     risers = equipment.get("risers") or {}
     counts = {"units": equipment.get("terminals", 0), "units_in_groups": len(registry or []), "avsus": equipment.get("avsus", 0),
               "groups": equipment.get("zones", 0), "groups_usable": equipment.get("routable_zones", 0),
               "floors_with_riser": len(risers), "source_found": bool(equipment.get("sources"))}
-    return {"ready": not any(it["level"] == "fix" for it in ordered), "counts": counts, "items": ordered}
+    return {"ready": not any(it["level"] == "fix" for it in ordered), "counts": counts, "items": ordered,
+            "assumptions_off": sorted(declined)}
 
 
 def _load(p):
@@ -121,18 +139,21 @@ def run_check(spec, out):
     from medgas_architect.pipeline import run
     out = Path(out)
     project = {"hospital_beds": int(spec["beds"])} if spec.get("beds") else {}
+    declined = [str(x) for x in spec.get("assumptions_off") or []]       # 4.1 rules the engineer declined (exclude all)
+    if declined:
+        project["assumptions_off"] = declined
     r = run(str(spec["drawing"]), out, unit=spec["unit"], project=project, provider=None, stop_after="plan", maps=False, equipment="auto")
     mode = r.get("mode") or "equipment"
     if mode == "auto-planned":                    # nothing is marked: the check is the reading only, and the equipment items do not apply
         return _checked_unmarked(spec, out, r)
     eq = _load(out / "equipment.json") or {}
     if r.get("stopped"):
-        rep = build_report(eq, {}, [])
+        rep = build_report(eq, {}, [], declined)
         rep["ready"] = False
         rep["stopped"] = str((r["stopped"] or {}).get("reason") or "").strip()[:1500]
         msg = "The drawing cannot be run as it is."
     else:
-        rep = build_report(eq, r.get("plan") or {}, _load(out / "demand-registry.json") or [])
+        rep = build_report(eq, r.get("plan") or {}, _load(out / "demand-registry.json") or [], declined)
         fix = sum(1 for i in rep["items"] if i["level"] == "fix")
         msg = (f"Read {rep['counts']['units']} units in {rep['counts']['groups']} groups; "
                f"{fix} kind(s) of problem to fix, {len(rep['items']) - fix} to confirm. Nothing was routed.")

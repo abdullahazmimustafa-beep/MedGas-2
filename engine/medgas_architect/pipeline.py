@@ -48,11 +48,13 @@ def _default(o):
     return str(o)
 
 
-def _read_marks(arch, state, book):
-    """What the engineer marked on the drawing (the engine's equipment reader, with the rule book's gas overrides)."""
+def _read_marks(arch, state, book, project=None):
+    """What the engineer marked on the drawing (the engine's equipment reader, with the rule book's gas overrides and,
+    engine 4.1, the assumption rules the engineer declined for this project: project["assumptions_off"])."""
     from .equipment.read import read_equipment
     return read_equipment(arch, state["drawing"], state["floors"], state["f"],
-                          gas_overrides=[(rx, g, r.id) for r in book.of("terminal.gases") for rx, g in [(r.params["block_name_regex"], r.params["gases"])]])
+                          gas_overrides=[(rx, g, r.id) for r in book.of("terminal.gases") for rx, g in [(r.params["block_name_regex"], r.params["gases"])]],
+                          assumptions_off=tuple((project or {}).get("assumptions_off") or ()))
 
 
 def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, stop_after=None, cache_dir=None, maps=True, resume_from=None, equipment=False):
@@ -81,7 +83,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     eq = None
     if equipment == "auto":
         # 4.0: a drawing is marked when the engine's own equipment reader finds a terminal unit on a gas layer
-        eq = _read_marks(arch, state, book)
+        eq = _read_marks(arch, state, book, project)
         equipment = bool(eq.terminals)
         if not equipment:
             eq = None
@@ -95,7 +97,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         from .plan.from_equipment import plan_from_equipment
         from .understand import demand as DM
         style = book.apply_style(EV.learned())
-        eq = eq or _read_marks(arch, state, book)
+        eq = eq or _read_marks(arch, state, book, project)
         pr = book.of("terminal.theatre_pendants")
         P, dems = plan_from_equipment(state, eq, project, drop_m=style.get("rule_drop_m", 0.6),
                                       pendant_rule=(pr[0].id, pr[0].params) if pr else None)

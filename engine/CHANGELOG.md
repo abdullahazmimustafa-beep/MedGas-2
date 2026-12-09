@@ -16,7 +16,19 @@
     the app's drawing check (`zone_assumed` / `layer_assumed`, every place listed). Each unit is marked `ASSUMED <id>` on
     the grey layer `MG-CHECK-ASSUMED` and listed under "Marked places" in the workbook sheet "Items to check" with its
     reason; its demand carries the reason and needs the engineer; its position state is `assumed`.
+  - *Ranked evidence, one principle* (`equipment/read.py` docstring, `docs/INPUT_CONVENTIONS.md`): what the block declares
+    (name > attributes > labels inside its definition) > the layer it sits on > the geometry around it. A stronger,
+    unambiguous clue settles the element as assumed; conflicting clues (name against attributes or labels), two groups
+    about as near, or two slips on one element (a non-gas layer AND outside every ring) are never guessed.
+  - *Block attributes* (`vocab.gases_of_attributes`, `read.unit_gases`): an insert's attributes that name gases ("O2, VAC",
+    "O2/VAC/MA4", or a gas tag with a positive count) declare its gases (basis `block attributes`), after the name and
+    before the labels; a block with an unknown name whose attributes list gases is a terminal unit.
+  - *Declining a rule* (`read_equipment(assumptions_off=...)`, `project["assumptions_off"]`): the engineer's "exclude all"
+    for a rule puts its units back among the items to fix, as in 4.0; the app passes it to the check and the draw.
   - A drawing without such slips gives the same network and calculation as 4.0 (CI sample pinned).
+  - Tests: `tests/test_v41_assumed_marks.py`, `tests/test_v41_assumed_property.py` (property test over turned zones in
+    m / cm / mm), `tests/acceptance_6c/test_rule_z_assumed.py` (runner, Arabic and French layer and block names, cm and
+    mm, turned frames, attributes, partial gases, conflicts, a declined rule).
 
 ## 4.0
 - Source moved into the MedGas 2 repository (`engine/`); the engine is developed and tested here from now on.

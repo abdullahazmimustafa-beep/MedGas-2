@@ -68,6 +68,9 @@ class Spec:
     divider_layer: str = "WALLS"
     only_east_of: float | None = None   # beds/zones only east of this x
     riser_y: float = 0.0
+    zone_short_m: float = 0.0          # task Z: the zone rings stop this much short of the outer wall (beds left outside)
+    bed_attribs: tuple = ()            # task Z: (tag, value) attributes written on every bed-head insert
+    bad_bed_block: str | None = None   # task Z: another block name for the beds on the bad layer
     doors: bool = True
     plant_door: bool = True
 
@@ -193,7 +196,11 @@ def build(spec: Spec, path) -> dict:
             if spec.only_east_of is not None and bx < spec.only_east_of:
                 continue
             ly = spec.bad_layer if (side, i) in bad else first_layer
-            msp.add_blockref(spec.bed_block, f.pt(bx, by), dxfattribs={"layer": ly, "rotation": f.rot_deg})
+            nm = spec.bad_bed_block if (side, i) in bad and spec.bad_bed_block else spec.bed_block
+            _define_block(doc, nm, f, "bed")
+            ref = msp.add_blockref(nm, f.pt(bx, by), dxfattribs={"layer": ly, "rotation": f.rot_deg})
+            for tag, val in spec.bed_attribs:
+                ref.add_attrib(tag, val, f.pt(bx, by), dxfattribs={"layer": ly, "height": f.L(0.1)})
             info["beds"] += 1
         # zones
         zr = spec.zone_rooms
@@ -204,7 +211,8 @@ def build(spec: Spec, path) -> dict:
                 continue
             x0, x1 = xs0 + z0 * rw + 0.15, xs0 + z1 * rw - 0.15
             z += 1
-            pts = [f.pt(x0, -hw - rd + 0.15), f.pt(x1, -hw - rd + 0.15), f.pt(x1, hw + rd - 0.15), f.pt(x0, hw + rd - 0.15)]
+            yo = hw + rd - 0.15 - spec.zone_short_m
+            pts = [f.pt(x0, -yo), f.pt(x1, -yo), f.pt(x1, yo), f.pt(x0, yo)]
             msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": "MG-ZONE"})
             ax = (x0 + x1) / 2
             msp.add_blockref(spec.avsu_block, f.pt(ax, hw - 0.4), dxfattribs={"layer": first_layer, "rotation": f.rot_deg})

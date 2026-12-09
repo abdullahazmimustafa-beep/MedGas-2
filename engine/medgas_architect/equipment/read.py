@@ -16,6 +16,13 @@ engine 4.1 (task Z): two recurring slips are settled by a general rule and liste
 ``non_gas_layer``  a terminal-unit block on a non-gas layer inside a group whose own name or labels declare its gases
                    is read with those gases.
 The values are settings (config/conventions.json, ``marked_drawing_assumptions``).
+
+Evidence about one element is ranked (engine 4.1): what the block itself declares (its name, its attributes, the labels
+inside its definition) > the layer it sits on > the geometry around it (the zone polygon it lies in or near). A weaker
+clue gives way to a stronger one only when the stronger one is unambiguous: the element is then read, state "assumed",
+and listed once per floor and rule. When the block's own clues disagree (name against attributes or labels), when two
+groups are about as near, or when two slips meet on one element (a non-gas layer AND outside every group), nothing is
+guessed: the element stays an item to fix.
 """
 from __future__ import annotations
 
@@ -66,7 +73,25 @@ class Equipment:
     assumed: list = field(default_factory=list)       # engine 4.1: [{"id", "name", "floor", "xy", "zone", "rule", "detail"}]
 
 
-ASSUMED_DECLARED_BASES = ("name", "block labels")    # gases the block itself writes (not a count, a type or a default)
+ASSUMED_DECLARED_BASES = ("name", "block labels", "block attributes")   # gases the block itself writes (not a count,
+                                                                      # a type or a default) and nothing contradicts
+
+
+def unit_gases(name, dfn, attribs):
+    """(gases, basis) of a terminal unit from what the block declares, ranked: name > attributes > labels inside the
+    definition > type / count / default (vocab.terminal_gases). Two declared sources that disagree: the higher one is used
+    and the basis says CONFLICT (shown, never settled)."""
+    g, basis = vocab.terminal_gases(name, dfn)
+    ag = vocab.gases_of_attributes(attribs)
+    if not ag:
+        return g, basis
+    if basis.startswith("name") and not basis.startswith("name (CONFLICT"):
+        return (g, basis) if set(ag) == set(g) else (g, f"name (CONFLICT: block attributes give {','.join(ag)})")
+    if basis.startswith("name (CONFLICT"):
+        return g, basis
+    if basis == "block labels" and set(ag) != set(g):
+        return ag, f"block attributes (CONFLICT: labels inside the block give {','.join(g)})"
+    return ag, "block attributes"
 
 
 def snap_settings():
@@ -264,8 +289,10 @@ def pick_riser(circles, link):
             "by_gas": by_gas, "repeated_gases": sorted(set(repeated), key=vocab.GAS_ORDER.index)}
 
 
-def read_equipment(path, drawing, floors, f, gas_overrides=()):
-    """gas_overrides: [(block-name regex, gases, rule id)] from the engineer's rule book (win over the vocabulary)."""
+def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=()):
+    """gas_overrides: [(block-name regex, gases, rule id)] from the engineer's rule book (win over the vocabulary).
+    assumptions_off: rules of 4.1 the engineer declined for this project ("nearest_zone", "non_gas_layer"): their units
+    stay items to fix, as in 4.0."""
     import re
     eq = Equipment()
     floors = [fl for fl in floors if not getattr(fl, "auxiliary", False)]
@@ -280,6 +307,9 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
         on_layer = vocab.is_equipment_layer(b.layer)
         dfn = DEF.lookup(definitions, b.name)
         role = vocab.role_of_block(b.name, dfn)
+        attribs = getattr(b, "attribs", None) or {}
+        if role == "unknown" and vocab.gases_of_attributes(attribs):
+            role = "terminal"                         # 4.1: a block whose attributes list gases is a terminal unit
         if not on_layer:
             if role == "plant" and vocab.GAS_TOKEN.search(b.name or ""):
                 plant[floor_of(centre(b.bbox), floors)].append((centre(b.bbox), b.name))
@@ -295,14 +325,15 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
             g, basis = vocab.avsu_gases(b.name, dfn)
             eq.avsus.append(Avsu(key, b.name, xy, b.bbox, fl, g, basis))
         elif role == "terminal":
-            g, basis = vocab.terminal_gases(b.name, dfn)
+            g, basis = unit_gases(b.name, dfn, attribs)
             t = Terminal(key, b.name, b.layer, xy, b.bbox, getattr(b, "obb", None), fl, g, basis)
             if basis == "block labels":
                 t.outlets = dfn.outlets(b.name)
             elif "CONFLICT" in basis:
+                src, _, other = basis.partition(" (CONFLICT: ")
                 eq.issues.append({"kind": "gas_name_vs_labels", "id": key, "name": b.name, "xy": xy, "floor": fl,
-                                  "detail": f"the block name gives {', '.join(g)}; the labels inside the block give "
-                                            f"{', '.join(dfn.services)}: the name is used; the engineer confirms"})
+                                  "detail": f"the block {'name' if src == 'name' else src} gives {', '.join(g)}; the "
+                                            f"{other.rstrip(')')}: the {'name' if src == 'name' else src} is used; the engineer confirms"})
             eq.terminals.append(t)
         elif role == "plant":
             plant[fl].append((xy, b.name))
@@ -329,21 +360,27 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
     # engine 4.1 (rule non_gas_layer): such a block whose own name or labels declare its gases is read with them, assumed;
     # never when a unit on a gas layer already stands there (the same unit drawn twice is not read twice)
     snap = snap_settings()
+    off = set(assumptions_off or ())
     marked = list(eq.terminals)
     for b, dfn in off_layer:
         xy = centre(b.bbox)
         hit = sorted(lab for lab, g in zones.items() if g.contains(Point(xy)))
-        if hit and snap["read_declared_off_layer"]:
-            g, basis = vocab.terminal_gases(b.name, dfn)
+        why = ("rule non_gas_layer declined for this project" if "non_gas_layer" in off
+               else "its name, attributes and labels do not declare its gases")
+        if hit and snap["read_declared_off_layer"] and "non_gas_layer" not in off:
+            g, basis = unit_gases(b.name, dfn, getattr(b, "attribs", None) or {})
             stacked = any(t.bbox[0] <= xy[0] <= t.bbox[2] and t.bbox[1] <= xy[1] <= t.bbox[3] for t in marked)
+            why = ("a unit on a gas layer already stands there" if stacked else
+                   f"its own clues disagree ({basis})" if "CONFLICT" in basis else why)
             if basis in ASSUMED_DECLARED_BASES and g and not stacked:
                 key = b.handle or b.id
                 t = Terminal(key, b.name, b.layer, xy, b.bbox, getattr(b, "obb", None), floor_of(xy, floors), g, basis)
                 if basis == "block labels":
                     t.outlets = dfn.outlets(b.name)
+                src = {"name": "name declares", "block labels": "labels declare", "block attributes": "attributes declare"}[basis]
                 t.assumed = {"rule": "non_gas_layer", "layer": b.layer,
                              "detail": f"block on layer {b.layer} (not a gas layer) inside group {hit[0]}: read with the gases "
-                                       f"its {'name' if basis == 'name' else 'labels'} declare{'s' if basis == 'name' else ''} ({', '.join(g)})"}
+                                       f"its {src} ({', '.join(g)})"}
                 eq.terminals.append(t)
                 continue
         eq.ignored["terminal symbol on a non-gas layer"] += 1
@@ -351,13 +388,13 @@ def read_equipment(path, drawing, floors, f, gas_overrides=()):
             eq.issues.append({"kind": "terminal_off_gas_layer", "id": b.handle or b.id, "name": b.name, "xy": xy,
                               "floor": floor_of(xy, floors), "zone": hit[0],
                               "detail": f"terminal block on layer {b.layer} (not a gas layer) inside AVSU group {hit[0]}: "
-                                        "not read, so it gets no gas; move it to a gas layer"})
+                                        f"not read ({why}), so it gets no gas; move it to a gas layer"})
     for t in eq.terminals:
         for rx, gases, rid in gas_overrides:
             if re.search(rx, t.name or "", re.I):
                 t.gases = [g for g in vocab.GAS_ORDER if g in gases]; t.gas_basis = f"engineer rule {rid}"
                 break
-    eq.zones, iss = assign_zones(eq.terminals, eq.avsus, zones, texts, f=f, snap=snap)
+    eq.zones, iss = assign_zones(eq.terminals, eq.avsus, zones, texts, f=f, snap=None if "nearest_zone" in off else snap)
     eq.issues += iss
     eq.assumed = [{"id": t.id, "name": t.name, "floor": t.floor, "xy": t.xy, "zone": t.zone, "rule": t.assumed["rule"],
                    "detail": t.assumed["detail"]} for t in eq.terminals if t.assumed and t.zone]

@@ -48,3 +48,49 @@ def test_every_place_is_listed_even_past_the_usual_cap():
     many = [dict(A[0], id=f"X{k}") for k in range(100)]
     rep = C.build_report(dict(EQ, assumed=many), {"unresolved": [], "assumed_terminals": many}, REG)
     assert item(rep, "zone_assumed")[0]["n"] == 100 and len(item(rep, "zone_assumed")[0]["where"]) == 100
+
+
+# ---- every finding is one group with its count and one decision (owner, task Z) ------------------------------------
+def test_every_finding_of_every_kind_is_one_group_with_one_decision():
+    eq = dict(EQ, ignored={"terminal symbol on a non-gas layer": 5},
+              issues=[{"kind": "no_zone", "id": f"Q{k}", "name": "BHU", "xy": [k, 1.0], "floor": "F1", "detail": "x"} for k in range(30)]
+              + [{"kind": "extra_riser_circles", "id": "F1", "xy": [5.0, 6.0], "floor": "F1", "detail": "7 circles"}])
+    plan = {"unresolved": [{"id": "P-ZONEDEPT-Z05", "decision": "group mixes departments", "proposal": "x"}], "assumed_terminals": A}
+    reg = REG + [{"id": "z", "gases": ["O2"], "gases_basis": "count:2", "representations": [{"family": "bhu 2"}]}]
+    rep = C.build_report(eq, plan, reg)
+    codes = [i["code"] for i in rep["items"]]
+    assert len(codes) == len(set(codes))                      # one line per cause, never one per element
+    for it in rep["items"]:
+        g = it["group"]
+        assert g["count"] == it["n"] and g["choices"] and g["choices"][-1] == "look"
+        if it["level"] == "fix":
+            assert g["proposal"] is None and g["choices"] == ["look"]
+        elif it["code"] in ("zone_assumed", "layer_assumed"):
+            assert g["proposal"] == "assumed" and g["choices"] == ["accept_all", "exclude_all", "look"]
+        else:
+            assert g["proposal"] == "default" and g["choices"] == ["accept_all", "look"]
+    assert item(rep, "no_zone")[0]["n"] == 30
+
+
+def test_a_declined_rule_is_named_in_its_group_and_in_the_report():
+    rep = C.build_report(EQ, {"unresolved": [], "assumed_terminals": A}, REG, declined=["nearest_zone"])
+    assert item(rep, "zone_assumed")[0]["group"]["declined"] is True
+    assert item(rep, "layer_assumed")[0]["group"]["declined"] is False
+    assert rep["assumptions_off"] == ["nearest_zone"]
+
+
+def test_the_draw_job_passes_the_declined_rules_to_engines_that_take_a_project(monkeypatch, tmp_path):
+    import types
+    import job as J
+    seen = {}
+
+    def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, answers_file=None, mode="auto"):
+        seen["project"] = project
+        return {"status": "done"}
+    api = types.ModuleType("medgas_architect.api"); api.run_job = run_job
+    monkeypatch.setitem(sys.modules, "medgas_architect", types.ModuleType("medgas_architect"))
+    monkeypatch.setitem(sys.modules, "medgas_architect.api", api)
+    J._draw({"drawing": "x.dxf", "unit": "m", "assumptions_off": ["non_gas_layer"]}, tmp_path)
+    assert seen["project"] == {"assumptions_off": ["non_gas_layer"]}
+    J._draw({"drawing": "x.dxf", "unit": "m"}, tmp_path)
+    assert seen["project"] is None
