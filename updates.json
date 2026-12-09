@@ -91,8 +91,8 @@
       "name": "medgas-takeoff",
       "version": "0.1",
       "file": "bundles/medgas-takeoff-0.1.zip",
-      "sha256": "66a729440c7a38a3a187710fe58e05556e15ead891d397036f0366fff3b57525",
-      "bytes": 112394,
+      "sha256": "c2226d3ce5a98fba9333879f0d2cd5b8e027d155ad182391719688600232c26f",
+      "bytes": 122086,
       "min_app": "2.0.0-alpha.5",
       "needs": "medgas-architect 4.1",
       "notes": "Calculation only (outside the five steps): reads a drawing whose medical-gas pipes are already drawn, one layer per gas and diameter, and calculates flow and pressure drop with the engine's approved formulas and tables. Draws nothing; asks the engineer what it cannot settle (layer table, conflicts, sources, units beside pipe ends) and says COMPLETE or INCOMPLETE. Experiment."
