@@ -230,3 +230,15 @@ test('final review I2: answers that no longer match the drawing are their own li
   assert.deepStrictEqual(o.list, [orphan]);
   assert.ok(o.text && o.text.includes('1'));
 });
+
+test('fix wave: the per-floor items of a run are one problem line per kind, fix-level apart', () => {
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const win = { MGStages: S, MGViewer: { itemsOf: () => [] } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'problems.js'), 'utf8'), { window: win, tr: (s, a) => (a ? s.replace(/\{(\d)\}/g, (_, i) => a[i]) : s) });
+  const it = (id, level) => ({ id, code: id.split('-').slice(0, 2).join('-'), level, question: id, note: 'n' });
+  const r = drawDone(10, 10, { for_engineer: [it('I-WALLS-F1-UNVERIFIED', 'confirm'), it('I-WALLS-F2-UNVERIFIED', 'confirm'), it('I-WALLS-F2-FAIL', 'fix'),
+    it('I-POSITIONS-F1', 'confirm'), it('I-POSITIONS-F2', 'confirm')] });
+  const list = win.MGProblems.problemsOf(run('R2', 'draw', r), null).filter((x) => x.kind === 'decision');
+  assert.strictEqual(list.length, 3);
+  assert.strictEqual(JSON.stringify(list.map((x) => x.group)), JSON.stringify(['fix', 'decide', 'decide']));
+});

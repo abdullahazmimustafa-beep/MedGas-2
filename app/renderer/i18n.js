@@ -4,6 +4,11 @@
 'use strict';
 (function (root) {
   const EN = {
+ "طابق لم يُوصل فيه أي مخرج: السبب مذكور في البند.": "A floor where no outlet was connected: the item names the cause.",
+ "مواضع بقيت مفتوحة بانتظار قرارك: لم تدخل الرسم ولا الحساب. علامة OPEN على طبقة MG-CHECK.": "Positions left open, awaiting your decision: not drawn and not calculated. Marked OPEN on layer MG-CHECK.",
+ "اختراقات جدران تحتاج موافقتك: علامة WALL على طبقة MG-CHECK عند كل اختراق.": "Wall penetrations that need your approval: each is marked WALL on layer MG-CHECK.",
+ "أنابيب لا يمكن إثبات أنها داخل المبنى: علامة ENVELOPE على طبقة MG-CHECK.": "Pipe that cannot be proved inside the building: marked ENVELOPE on layer MG-CHECK.",
+ "إجابة لم تعد تطابق الرسمة فلم تُطبَّق: أجب عن الغرفة مرة أخرى.": "An answer that no longer matches the drawing was not applied: answer the room again.",
  "{0} إجابة لم تعد تطابق الرسمة فلم تُطبَّق": "{0} answer(s) no longer match the drawing and were not applied",
  "الغرفة التي أجبت عنها تغيّرت في الرسمة (مكانها أو اسمها)، فلم تُطبَّق إجابتك عليها.": "The room you answered changed on the drawing (its place or its name), so your answer was not applied to it.",
  "أجب عن الغرفة مرة أخرى في صفحة الأسئلة.": "Answer the room again on the questions page.",

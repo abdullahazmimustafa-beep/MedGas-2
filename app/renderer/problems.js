@@ -43,12 +43,14 @@
       title: (x.status === 'FAIL' ? tr('قاعدة لم تتحقّق: ') : tr('قاعدة للمراجعة: ')) + x.id, detail: x.statement + (x.measured ? ' — ' + x.measured : ''),
       text: [null, x.status === 'FAIL' ? tr('النتيجة تخالف قاعدة كتبتها أنت.') : tr('قاعدة لم يستطع المحرّك التحقق منها بالكامل.'), x.status === 'FAIL' ? tr('راجع القاعدة والقيمة المقاسة، وصحّح الرسم أو القاعدة.') : tr('تحقّق منها بنفسك.')] }));
     // decisions per group of the same kind are one written item each (the zone ids listed), not one per zone
-    const KIND_OF = [['P-AVSUGAS-', 'box_gas_gap'], ['P-PENDANTGAS-', 'pendant_gas_no_riser'], ['P-ZONEDEPT-', 'mixed_departments'], ['P-RISER-', 'no_riser'], ['P-ZONEFLOOR-', 'unit_on_other_floor'], ['P-SOURCE', 'source']];
+    const KIND_OF = [['P-AVSUGAS-', 'box_gas_gap'], ['P-PENDANTGAS-', 'pendant_gas_no_riser'], ['P-ZONEDEPT-', 'mixed_departments'], ['P-RISER-', 'no_riser'], ['P-ZONEFLOOR-', 'unit_on_other_floor'], ['P-SOURCE', 'source'],
+      // fix wave: the run's own per-floor items are one line each kind (their places are markers on MG-CHECK)
+      ['I-STOPPED-', 'nothing_routed'], ['I-POSITIONS-', 'open_positions'], ['I-WALLS-', 'walls_to_authorise'], ['I-ENVELOPE-VERIFY-', 'envelope_unproved'], ['I-ORPHAN-', 'orphan_answer']];
     const groups = new Map();
     (r.for_engineer || []).filter((x) => !/^E-/.test(String(x.id || ''))).forEach((x) => {       // E-* repeat the drawing's own issues
       const id = String(x.id || '');
       const k = KIND_OF.find(([pre]) => id.startsWith(pre));
-      const key = k ? k[1] : id;
+      const key = k ? k[1] + (x.level === 'fix' ? ':fix' : '') : id;      // a fix-level item never shares a confirm line
       const g = groups.get(key) || { code: k ? k[1] : null, ids: [], first: x };
       g.ids.push(k ? id.slice(k[0].length) || id : id);
       groups.set(key, g);
