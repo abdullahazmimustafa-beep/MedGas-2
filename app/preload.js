@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('medgas', {
   projects: call('projects:list'),
   project: call('projects:get'),
   createProject: call('projects:create'),
+  checkDecide: call('check:decide'),
   startJob: call('job:start'),
   cancelJob: call('job:cancel'),
   openFile: call('file:open'),

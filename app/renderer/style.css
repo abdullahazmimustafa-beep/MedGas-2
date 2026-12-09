@@ -573,3 +573,6 @@ button.qs-unsure{padding:0 8px;font-size:13px;margin-inline-start:2px}
 .qs-foot .q b{font-size:15px;font-weight:600}
 .qs-foot .q span{color:var(--muted);font-size:13px}
 .qs-foot button.primary{padding:8px 28px}
+/* task Z: one decision for a whole group of check findings */
+.decide-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+button.chip-btn.on{background:var(--amber);color:#111;border-color:var(--amber)}

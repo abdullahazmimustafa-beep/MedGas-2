@@ -220,6 +220,13 @@
     return CHECK[a.code] || a.code;
   }
 
+  // task Z: the one decision a group of findings offers (check screen)
+  const CHOICE = {
+    accept_all: tr('اقبل الاقتراح للكل'),
+    exclude_all: tr('استبعدها كلها'),
+    look: tr('اعرضها على المخطط'),
+  };
+  const DECIDED = { accepted: tr('قبلتَ الاقتراح لكل المجموعة.'), excluded: tr('استبعدتَ المجموعة: لن تدخل الرسم، وتعود بنودًا للتصحيح في الفحص التالي.') };
   const ORDER = ['bad', 'warn'];
   const byLevel = (a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level);
   const CHECK_LEVEL = { fix: 'bad', confirm: 'warn' };
@@ -248,7 +255,9 @@
         { value: show(n.floors_with_riser), of: null, label: tr('طابق فيه صاعد'), level: num(n.floors_with_riser) === 0 ? 'bad' : '' },
         { value: n.source_found === undefined ? UNKNOWN : (n.source_found ? tr('موجود') : tr('غير موجود')), of: null, label: tr('المصدر'), level: n.source_found === false ? 'warn' : '' },
       ];
-      s.attention = (c.items || []).map((i) => ({ level: CHECK_LEVEL[i.level] || 'warn', code: i.code, count: i.n, where: i.where || [], blocks: i.blocks || null })).sort(byLevel);
+      // task Z: each item is one group of elements with one cause, its count and ONE decision (group.choices)
+      s.attention = (c.items || []).map((i) => ({ level: CHECK_LEVEL[i.level] || 'warn', code: i.code, count: i.n, where: i.where || [], blocks: i.blocks || null,
+        group: i.group || { count: i.n, proposal: i.level === 'fix' ? null : 'default', choices: i.level === 'fix' ? ['look'] : ['accept_all', 'look'] } })).sort(byLevel);
       if (c.stopped) s.stopped = { reason: 'stopped', message: c.stopped };
       const ready = !!c.ready && !c.stopped;
       const left = num(n.units) !== null && num(n.units_in_groups) !== null ? num(n.units) - num(n.units_in_groups) : null;
@@ -351,7 +360,7 @@
   }
   function withText(s) { s.attention.forEach((x) => { x.text = textOf(x); }); return s; }
 
-  const api = { STATIONS, RUN_NAME, UNKNOWN, CHECK, CODE, textOf, kindOf, stationOf, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
+  const api = { STATIONS, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGStages = api;
 })(typeof window !== 'undefined' ? window : globalThis);

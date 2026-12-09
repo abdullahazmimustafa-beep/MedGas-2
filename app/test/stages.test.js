@@ -285,3 +285,15 @@ test('task Z: the draw lists the I-ASSUMED items of each rule as one line to dec
   assert.ok(list.every((x) => x.group === 'decide'));
   assert.ok(list[0].title.startsWith(S.CHECK.zone_assumed) && list[1].title.startsWith(S.CHECK.layer_assumed), list.map((x) => x.title).join(' | '));
 });
+
+test('task Z: every check finding of every kind is one group with its count and one decision', () => {
+  const c = { status: 'checked', check: { ready: false, counts: { units: 50, units_in_groups: 20 }, items: [
+    { code: 'no_zone', level: 'fix', n: 30, where: [], group: { count: 30, proposal: null, choices: ['look'] } },
+    { code: 'zone_assumed', level: 'confirm', n: 12, where: [], group: { count: 12, proposal: 'assumed', choices: ['accept_all', 'exclude_all', 'look'] } },
+    { code: 'extra_plant_group', level: 'confirm', n: 1, where: [] }] } };       // an older runner: no group in the result
+  const s = S.summary(run('R1', 'check', c), {});
+  assert.deepStrictEqual(s.attention.map((a) => [a.code, a.group.count, a.group.choices.join('/')]),
+    [['no_zone', 30, 'look'], ['zone_assumed', 12, 'accept_all/exclude_all/look'], ['extra_plant_group', 1, 'accept_all/look']]);
+  for (const ch of ['accept_all', 'exclude_all', 'look']) assert.ok(S.CHOICE[ch]);
+  assert.ok(S.DECIDED.accepted && S.DECIDED.excluded);
+});

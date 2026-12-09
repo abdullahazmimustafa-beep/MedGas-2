@@ -127,16 +127,41 @@
         const mapBtn = items.length ? h('button', { class: 'onmap', onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); showOn(0); } }, h('span', { class: 'pin', 'aria-hidden': 'true' }), tr('وضّح المشكلة على المخطط'), items.length > 1 ? ' (' + items.length + ')' : '') : null;
         const calcBtn = a.code === 'pressure' ? h('button', { class: 'onmap', onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); const c = document.getElementById('calc'); if (c) { c.showTab('gases'); c.scrollIntoView({ behavior: 'smooth' }); } } }, tr('وضّح الحساب')) : null;
         if (a.units && a.tableOf) a.table = a.tableOf((i) => showOn(i));
+        const decision = a.group && vctx && vctx.project ? decisionRow(a, vctx, showOn, items.length) : null;
         const row = h('details', { class: 'att ' + a.level, id: 'att-' + a.code },
           h('summary', {}, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 't' }, a.text), h('span', { class: 'n' }, affected), mapBtn || calcBtn, label),
           h('div', { class: 'att-more' },
             eff ? h('dl', { class: 'eff' }, h('dt', {}, tr('الأثر')), h('dd', {}, eff[0]), h('dt', {}, tr('المطلوب')), h('dd', {}, eff[1])) : null,
+            decision,
             h('div', { class: 'code' }, h('span', { class: 'mono', dir: 'ltr' }, a.code), window.MGDetails.copyBtn(a.code, tr('نسخ الرمز'))),
             more));
         row.addEventListener('toggle', () => { label.textContent = row.open ? tr('إخفاء التفاصيل') : tr('عرض التفاصيل'); });
         box.append(row);
       }
     }
+    return box;
+  }
+  // Task Z: ONE decision for the whole group (accept the proposal for all / exclude all / look at them); a group the app
+  // can propose nothing for has its single action (look at them, then fix the drawing).
+  const RULED = { zone_assumed: 'nearest_zone', layer_assumed: 'non_gas_layer' };
+  function decisionRow(a, vctx, showOn, nPlaces) {
+    const h = C.h, p = vctx.project;
+    const stateOf = () => (RULED[a.code] && (p.assumptions_off || []).includes(RULED[a.code]) ? 'excluded' : (p.check_accepted || []).includes(a.code) ? 'accepted' : null);
+    const note = h('span', { class: 'muted small' });
+    const box = h('div', { class: 'decide-row' }, h('b', {}, a.group.choices.length > 1 ? tr('قرار واحد لكل المجموعة ({0}):', [a.group.count]) : tr('الإجراء ({0}):', [a.group.count])));
+    const paint = () => { const st = stateOf(); note.textContent = st ? S.DECIDED[st] : ''; box.querySelectorAll('button[data-c]').forEach((b) => b.classList.toggle('on', (st === 'accepted' && b.dataset.c === 'accept_all') || (st === 'excluded' && b.dataset.c === 'exclude_all'))); };
+    for (const c of a.group.choices) {
+      if (c === 'look' && !nPlaces) continue;
+      box.append(h('button', { class: 'chip-btn', 'data-c': c, onclick: async (ev) => {
+        ev.preventDefault();
+        if (c === 'look') return showOn(0);
+        const r = await C.api.checkDecide(p.id, a.code, c);
+        if (r && r.ok) { Object.assign(p, { assumptions_off: r.project.assumptions_off, check_accepted: r.project.check_accepted }); paint(); }
+        else C.toast(tr('تعذّر حفظ القرار.'));
+      } }, S.CHOICE[c]));
+    }
+    box.append(note);
+    paint();
     return box;
   }
   // Opens one attention item and brings it into view (from a figure or the coverage line).
@@ -269,7 +294,7 @@
     }
     const attention = s.attention.map((a) => Object.assign({}, a, a.code && s.kind === 'check' ? { checkLevel: a.level === 'bad' ? 'fix' : 'confirm' } : {}));
     const files = filesBlock(s.files, hint);
-    const vctx = { projectId: p.id, runId: run.id, runLabel, source: kind === 'check' ? 'input' : kind === 'recalc' ? 'recalc' : 'draw', unit: p.unit };
+    const vctx = { projectId: p.id, runId: run.id, runLabel, source: kind === 'check' ? 'input' : kind === 'recalc' ? 'recalc' : 'draw', unit: p.unit, project: kind === 'check' ? p : null };
     const attCol = h('div', { class: 'att-col' }, h('h3', {}, tr('ما يحتاج انتباهك')), attentionList(attention, vctx));
     if (files) box.append(files);
     if (attention.length || (!stop && s.figures.length) || computed) box.append(h('div', { class: 'body one' }, attCol));

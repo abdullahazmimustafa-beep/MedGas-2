@@ -14,6 +14,7 @@ const { runDetails, copyName } = require('./lib/results');
 const { nextStep, afterQuestions, drawStart, repairable } = require('./lib/chain');
 const AN = require('./lib/answers');
 const { buildHtml } = require('./lib/problemsPdf');
+const DEC = require('./lib/decisions');
 const MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5'];
 const UNITS = ['mm', 'cm', 'm'];
 const REPAIR_MODEL = 'claude-opus-5-5';
@@ -367,7 +368,8 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
   const spec = { kind, bundle_dir: b.dir, helper_dir: helper ? helper.dir : null, drawing: src.drawing, out: outDir, unit: p.unit, beds: p.beds,
     agent: useAgent ? 'anthropic' : 'none', from_out: fromOut, edited, edit_name: path.basename(src.drawing, path.extname(src.drawing)) + '-EDIT.dxf',
     cache_dir: dir('projects', projectId, 'cache'), geom_dir: dir('projects', projectId, 'geom'), app_version: APP_VERSION, run_id: runId,
-    stage: meta.stage, from_run: kind === 'questions' ? fromOut : null, answers: answersCopy, decisions_from: decisionsOut };
+    stage: meta.stage, from_run: kind === 'questions' ? fromOut : null, answers: answersCopy, decisions_from: decisionsOut,
+    ...DEC.specExtras(p, kind) };      // task Z: the 4.1 rules the engineer declined (exclude all) for this project
   const specFile = path.join(runDir, 'spec.json');
   writeJson(specFile, spec);
   const log = fs.createWriteStream(path.join(runDir, 'engine.log'));
@@ -600,6 +602,15 @@ function handlers() {
   ipcMain.handle('projects:list', async () => listProjects());
   ipcMain.handle('projects:get', async (e, id) => (safeId(id) ? getProject(id) : null));
   ipcMain.handle('projects:create', async (e, spec) => createProject(spec || {}));
+  // task Z: one decision for a whole group of check findings (accept all / exclude all / look)
+  ipcMain.handle('check:decide', async (e, id, code, choice) => {
+    if (!safeId(id)) return { ok: false, error: 'project' };
+    const f = path.join(projectDir(id), 'project.json');
+    const p = readJson(f, null);
+    if (!p) return { ok: false, error: 'project' };
+    try { const q = DEC.decide(p, String(code), String(choice)); writeJson(f, q); return { ok: true, state: DEC.stateOf(q, String(code)), project: q }; }
+    catch (ex) { return { ok: false, error: String(ex.message || ex) }; }
+  });
   ipcMain.handle('job:start', async (e, spec) => startJob(spec || {}));
   ipcMain.handle('job:cancel', async () => cancelJob());
   ipcMain.handle('file:open', async (e, p) => {
