@@ -90,12 +90,18 @@ def test_reading_questions_label_cards_one_per_normalised_label(run, dxf):
 
 
 def test_reading_questions_none_when_nothing_changes_the_result(run, dxf):
-    """The Arabic bed block is a known patient bed; no unnamed-room question
-    is needed because every position is settled."""
+    """The Arabic bed block is a known patient bed, so no symbol question is
+    asked. Amended by controller ruling (task B1 review, round 1, M1): the plan
+    holds unnamed bed rooms and a name no vocabulary reads, and those positions
+    change the result (see test_answer_region_department_settles_unnamed_room_positions),
+    so unnamed-room and label cards are asked, as on the upright drawing."""
     r = run("questions", dxf["m_arabic_bed"], "m", stage="reading")
-    assert r.result["status"] == "none"
+    assert r.result["status"] == "questions"
     q, cards = _cards(r.out)
-    assert cards == [] and q["summary"]["cards"] == 0
+    kinds = {c["kind"] for c in cards}
+    assert "symbol_role" not in kinds
+    assert "room_kind_unnamed" in kinds and "room_kind_label" in kinds
+    assert q["summary"]["cards"] == len(cards)
 
 
 def test_reading_questions_same_for_metres_and_millimetres(run, dxf):
