@@ -225,3 +225,11 @@ def test_a_draw_replays_the_agent_replies_of_the_reading_run(unmarked, tmp_path,
     assert res["status"] == "done" and len(calls) == n                                  # nothing asked twice
     assert (tmp_path / "r" / "agent-decisions.json").read_bytes() == saved             # the source run is as it was
     assert (tmp_path / "d" / "agent-decisions.json").exists()
+
+
+# ---- final review I1: a marked drawing gets no reading card (its marks answer them) -----------------------------------
+def test_the_reading_job_on_a_marked_drawing_gives_no_card(tmp_path):
+    res = J._questions(spec_for(SAMPLE, tmp_path / "q"), tmp_path / "q")
+    assert res["status"] == "none" and res["cards"] == 0
+    assert "marked" in res["message"]
+    assert json.loads((tmp_path / "q" / "questions.json").read_text())["cards"] == []

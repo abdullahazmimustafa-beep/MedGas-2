@@ -38,8 +38,23 @@ def _reading(spec, out, provider, project):
             cache_dir=spec.get("cache_dir") or None, maps=False, equipment=False)
     model = r["understanding"]
     state = load_state(out)
+    if _marked(spec, state, project):
+        # final review I1: a marked drawing is routed from its marks (the draw decides the mode the same way), so a
+        # reading card could change nothing: none is built
+        return [], state, int((model.get("agent") or {}).get("live_calls") or 0), MARKED
     cards = Q.build_cards("reading", state, model)
-    return cards, state, int((model.get("agent") or {}).get("live_calls") or 0)
+    return cards, state, int((model.get("agent") or {}).get("live_calls") or 0), None
+
+
+MARKED = "The drawing is marked: positions come from the marks, so there is nothing to ask before the draw."
+
+
+def _marked(spec, state, project):
+    """True when the draw will route this drawing in equipment mode: the engine's own test (pipeline, mode "auto"), a
+    terminal unit on a gas layer read by the equipment reader with the rule book's gas overrides."""
+    from medgas_architect.pipeline import _read_marks
+    from medgas_architect.rules import load_rules
+    return bool(_read_marks(str(spec["drawing"]), state, load_rules(project.get("rules_file"))).terminals)
 
 
 def _crossing(spec, out, provider, project):
@@ -56,7 +71,7 @@ def _crossing(spec, out, provider, project):
     res = ask_pictures(state, Q.crossed_unsettled(network, state["spaces"]), out, provider=provider, project=project)
     asked = {(e["floor"], e["region"]) for e in res["entries"]}
     model["pictures"] = [p for p in model.get("pictures") or [] if (p["floor"], p["region"]) not in asked] + res["entries"]
-    return Q.build_cards("crossing", state, model, network), state, res["calls"]
+    return Q.build_cards("crossing", state, model, network), state, res["calls"], None
 
 
 def run_questions(spec, out):
@@ -69,7 +84,7 @@ def run_questions(spec, out):
     out.mkdir(parents=True, exist_ok=True)
     provider, note = _provider(spec.get("agent") or "none")
     project = _project(spec)
-    cards, state, calls = (_reading if stage == "reading" else _crossing)(spec, out, provider, project)
+    cards, state, calls, why_none = (_reading if stage == "reading" else _crossing)(spec, out, provider, project)
     Q.write_questions(cards, out, state=state, stage=stage)
     try:
         (out / "state.pkl").unlink()                  # the working state is not part of the result
@@ -81,7 +96,7 @@ def run_questions(spec, out):
         agent["note"] = note
     res = {"status": "questions" if cards else "none", "stage": stage, "cards": len(cards), "file": "questions.json",
            "summary": doc["summary"], "agent": agent,
-           "message": f"{len(cards)} question(s) to answer." if cards else "Nothing to ask: every position could be settled from the drawing."}
+           "message": f"{len(cards)} question(s) to answer." if cards else (why_none or "Nothing to ask: every position could be settled from the drawing.")}
     items = _answered_again(cards, spec)
     if items is not None:
         res["for_engineer"] = items

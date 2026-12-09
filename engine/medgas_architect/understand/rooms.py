@@ -228,10 +228,28 @@ def plan_text_ids(d, f):
     return out
 
 
+def _zone_layer_rx():
+    """Final review I1: the layers that carry the engineer's AVSU group rings and their labels (config
+    zone_layer_patterns, the same spellings the equipment reader accepts). A text there is a zone mark."""
+    z = conventions().get("zone_layer_patterns") or {}
+    pats = list(dict.fromkeys((z.get("rings") or []) + (z.get("labels") or []))) or ["MG[-_ ]?ZONES?"]
+    return re.compile("^(?:" + "|".join(pats) + ")$", re.I)
+
+
+_ZONE_LAYER = _zone_layer_rx()
+
+
+def is_zone_mark(t):
+    """Final review I1: a text on a zone layer is the engineer's group mark (e.g. "Z01"), never a room name."""
+    return bool(_ZONE_LAYER.match(str(getattr(t, "layer", "") or "").strip()))
+
+
 def is_room_name(t, floor_bbox):
     s = t.text.strip()
     if not s or len(s) > 60 or _AREA.match(s):
         return False
+    if is_zone_mark(t):
+        return False                                # final review I1: a zone mark names a group, not a room
     if _TITLE.search(s) and re.search(r"\b(FLOOR|PLAN|LEVEL)\b", s, re.I):
         return False                                # v2.1: a floor title is not a room name
     if t.owner is not None and t.id not in TAG_NAME_IDS:
