@@ -25,6 +25,19 @@
     before the labels; a block with an unknown name whose attributes list gases is a terminal unit.
   - *Declining a rule* (`read_equipment(assumptions_off=...)`, `project["assumptions_off"]`): the engineer's "exclude all"
     for a rule puts its units back among the items to fix, as in 4.0; the app passes it to the check and the draw.
+  - *Review round 1* (`tests/test_v41_review_r1.py`):
+    - a block is terminal-like by its name or definition only; attributes give the gases of such a block, never its
+      role. Blocks that list gases without being terminal-like (room tags, room-data and schedule blocks) are not read
+      and are listed once per floor (`service_block`, check `service_blocks_not_read`, look only);
+    - rule `nearest_zone` needs room evidence (`read.room_evidence`, setting `zone_room_overlap_min` 0.5): the unit's
+      own room lies mostly inside the ring, or no wall lies between it and the ring; a unit in an un-ringed room back
+      to back with a ringed one stays `no_zone`, with the reason;
+    - an off-layer unit symbol within `duplicate_symbol_m` (0.5 m) of a unit marked on a gas layer in the same room is a
+      duplicate, not a second outlet, listed once (`duplicate_symbol`, check `duplicate_symbols`);
+    - "exclude all" (a declined rule) leaves its units out of the runs and lists them once (`zone_excluded` /
+      `layer_excluded`, `I-ASSUMED-XZONE-` / `-XLAYER-`, markers EXCLUDED), never as fix items; the check stays ready
+      and the group offers "restore";
+    - settings read once (cached); markers say ASSUMED / EXCLUDED / DUPLICATE / NOT READ.
   - A drawing without such slips gives the same network and calculation as 4.0 (CI sample pinned).
   - Tests: `tests/test_v41_assumed_marks.py`, `tests/test_v41_assumed_property.py` (property test over turned zones in
     m / cm / mm), `tests/acceptance_6c/test_rule_z_assumed.py` (runner, Arabic and French layer and block names, cm and

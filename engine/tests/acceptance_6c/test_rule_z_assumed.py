@@ -39,14 +39,25 @@ def test_units_far_outside_their_zone_stay_to_fix(runner):
     assert items["no_zone"]["group"] == {"count": info["beds"], "proposal": None, "rule": None, "choices": ["look"], "declined": False}
 
 
-def test_attributes_declare_the_gases_of_a_block_with_a_non_english_name(runner):
+def test_attributes_declare_the_gases_of_a_terminal_like_block(runner):
     spec = Spec("attr", Frame(1000, 57, (3, 3)), gas_layers=AR, bad_layer="أثاث", bad_layer_rooms=(("N", 0), ("S", 1)),
-                bed_block="وحدة رأس سرير", bed_attribs=(("غازات", "O2, VAC, MA4"),), rooms_per_side=4)
+                bed_block="BED HEAD UNIT", bed_attribs=(("غازات", "O2, VAC, MA4"),), rooms_per_side=4)
     res, items, info = _check(runner, "attr", spec, "mm")
     assert "terminal_off_gas_layer" not in items
     assert items["layer_assumed"]["n"] == 4 and items["layer_assumed"]["level"] == "confirm"
     assert res["check"]["counts"]["units"] == info["beds"]
-    assert all("attributes declare (O2, MA4, VAC)" in w["detail"] for w in items["layer_assumed"]["where"])
+    assert all("attributes declare its gases (O2, MA4, VAC)" in w["detail"] for w in items["layer_assumed"]["where"])
+
+
+def test_a_block_with_a_non_english_name_and_gas_attributes_only_is_one_look_group_not_outlets(runner):
+    """review I-1: on the architect's layer, a block whose name says nothing and whose attributes list gases may be a room
+    tag: never read as an outlet; its blocks are one group to look at."""
+    spec = Spec("tag", Frame(1000, 57, (3, 3)), gas_layers=AR, bad_layer="أثاث", bad_layer_rooms=(("N", 0), ("S", 1)),
+                bad_bed_block="بطاقة غرفة", bed_attribs=(("غازات", "O2, VAC, MA4"),), rooms_per_side=4)
+    res, items, info = _check(runner, "tag", spec, "mm")
+    it = items["service_blocks_not_read"]
+    assert it["level"] == "confirm" and it["n"] == 4 and it["group"]["choices"] == ["look"]
+    assert res["check"]["counts"]["units"] == info["beds"] - 4 and res["check"]["ready"] is True
 
 
 def test_a_block_declaring_only_some_gases_is_read_with_those_only(runner):
@@ -54,7 +65,7 @@ def test_a_block_declaring_only_some_gases_is_read_with_those_only(runner):
                 bad_bed_block="WALL OUTLET O2", rooms_per_side=4)
     res, items, info = _check(runner, "part", spec, "cm")
     it = items["layer_assumed"]
-    assert it["n"] == 2 and all(w["detail"].endswith("name declares (O2)") for w in it["where"])
+    assert it["n"] == 2 and all("name declares its gases (O2)" in w["detail"] for w in it["where"])
 
 
 def test_two_slips_on_one_unit_are_not_guessed(runner):
@@ -89,21 +100,39 @@ def test_the_draw_routes_every_assumed_unit_and_lists_one_item_per_rule(runner):
     assert len(eq["assumed"]) == info["beds"]
 
 
-def test_a_declined_rule_puts_its_units_back_to_fix(runner, tmp_path):
+def _job(runner, kind, dxf, unit, tmp_path, tag, off):
     import os
     import subprocess
     import sys
-    spec = Spec("decl", Frame(100, 33, (40, -12)), gas_layers=AR, zone_short_m=0.95, rooms_per_side=4)
-    dxf, info = runner.drawing("decl", spec)
-    out = tmp_path / "out"
-    sp = tmp_path / "spec.json"
-    sp.write_text(json.dumps({"kind": "check", "bundle_dir": runner.bundle_dir, "drawing": str(dxf), "out": str(out), "unit": "cm",
-                              "beds": None, "agent": "none", "cache_dir": str(tmp_path / "cache"), "app_version": "z", "run_id": "decl",
-                              "assumptions_off": ["nearest_zone"]}))
     from conftest import REPO
+    out = tmp_path / f"out-{kind}-{tag}"
+    sp = tmp_path / f"spec-{kind}-{tag}.json"
+    sp.write_text(json.dumps({"kind": kind, "bundle_dir": runner.bundle_dir, "drawing": str(dxf), "out": str(out), "unit": unit,
+                              "beds": None, "agent": "none", "cache_dir": str(tmp_path / f"cache-{tag}"), "app_version": "z",
+                              "run_id": tag, "assumptions_off": off}))
     r = subprocess.run([sys.executable, str(REPO / "app/runner/job.py"), str(sp)], capture_output=True, text=True, cwd=REPO,
                        env={k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}, timeout=1500)
-    res = json.loads(r.stdout.strip().splitlines()[-1].split("MEDGAS-RESULT", 1)[1])
-    items = {i["code"]: i for i in res["check"]["items"]}
-    assert "zone_assumed" not in items and items["no_zone"]["n"] == info["beds"] and items["no_zone"]["level"] == "fix"
-    assert res["check"]["assumptions_off"] == ["nearest_zone"]
+    return json.loads(r.stdout.strip().splitlines()[-1].split("MEDGAS-RESULT", 1)[1])
+
+
+def test_exclude_all_leaves_the_units_out_of_a_real_run_and_restoring_brings_them_back(runner, tmp_path):
+    """review I-3: "exclude all" on the layer group: the check stays ready (no fix item), the group stays visible as
+    excluded with its count and a restore action; the draw goes on without those units and lists them; restoring the
+    rule reads them again."""
+    spec = Spec("decl", Frame(100, 33, (40, -12)), gas_layers=AR, bad_layer="أثاث", bad_layer_rooms=(("N", 1), ("S", 2)), rooms_per_side=4)
+    dxf, info = runner.drawing("decl", spec)
+    chk = _job(runner, "check", dxf, "cm", tmp_path, "c-off", ["non_gas_layer"])
+    items = {i["code"]: i for i in chk["check"]["items"]}
+    assert chk["check"]["ready"] is True and not [i for i in chk["check"]["items"] if i["level"] == "fix"]
+    x = items["layer_excluded"]
+    assert x["level"] == "confirm" and x["n"] == 4 and x["group"]["choices"] == ["restore", "look"] and x["group"]["declined"] is True
+    assert chk["check"]["counts"]["units"] == chk["check"]["counts"]["units_in_groups"] == info["beds"] - 4
+    drw = _job(runner, "draw", dxf, "cm", tmp_path, "d-off", ["non_gas_layer"])
+    assert drw["status"] == "done" and drw["outlets"]["marked"] == drw["outlets"]["routed"] == info["beds"] - 4
+    xs = [x for x in drw["for_engineer"] if str(x["id"]).startswith("I-ASSUMED-XLAYER-")]
+    assert len(xs) == 1 and xs[0]["level"] == "confirm" and xs[0]["message"].startswith("4 terminal(s)")
+    assert not [x for x in drw["for_engineer"] if str(x["id"]).startswith("E-TERMINAL_OFF_GAS_LAYER")]
+    back = _job(runner, "check", dxf, "cm", tmp_path, "c-on", [])
+    items = {i["code"]: i for i in back["check"]["items"]}
+    assert "layer_excluded" not in items and items["layer_assumed"]["n"] == 4
+    assert back["check"]["counts"]["units"] == info["beds"]

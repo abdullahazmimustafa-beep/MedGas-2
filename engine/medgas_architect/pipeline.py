@@ -54,7 +54,7 @@ def _read_marks(arch, state, book, project=None):
     from .equipment.read import read_equipment
     return read_equipment(arch, state["drawing"], state["floors"], state["f"],
                           gas_overrides=[(rx, g, r.id) for r in book.of("terminal.gases") for rx, g in [(r.params["block_name_regex"], r.params["gases"])]],
-                          assumptions_off=tuple((project or {}).get("assumptions_off") or ()))
+                          assumptions_off=tuple((project or {}).get("assumptions_off") or ()), spaces=state.get("spaces"))
 
 
 def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, stop_after=None, cache_dir=None, maps=True, resume_from=None, equipment=False):

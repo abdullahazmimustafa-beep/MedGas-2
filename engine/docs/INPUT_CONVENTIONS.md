@@ -34,7 +34,11 @@ group at least `zone_snap_margin_ratio` (2) times farther, belongs to that group
 inside a group whose own name or labels declare its gases is read with those gases. Farther or ambiguous units stay
 `no_zone`, and blocks that declare no gases stay `terminal_off_gas_layer`, both to fix. Settings:
 `config/conventions.json` `marked_drawing_assumptions` (with the geometric reason for each value). The engineer can
-decline a rule for a project ("exclude all" on the check screen): its units are then items to fix.
+decline a rule for a project ("exclude all" on the check screen): its units are then left out of the runs and listed
+once, and the group can be restored. A unit is assigned to the nearest ring only with room evidence (its room lies
+mostly inside the ring, or no wall between). A block is a terminal unit by its name or definition only: attributes give
+gases, never the role, so room tags listing services are listed, not read. An off-layer unit symbol within 0.5 m of a
+marked unit in the same room is a duplicate, listed, not read.
 
 ## What the package reads from the architecture itself
 

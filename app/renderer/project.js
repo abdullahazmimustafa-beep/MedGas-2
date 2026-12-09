@@ -143,13 +143,20 @@
   }
   // Task Z: ONE decision for the whole group (accept the proposal for all / exclude all / look at them); a group the app
   // can propose nothing for has its single action (look at them, then fix the drawing).
-  const RULED = { zone_assumed: 'nearest_zone', layer_assumed: 'non_gas_layer' };
+  // An excluded group (review I-3) stays on the check screen with its count and a "restore" action.
+  const RULED = { zone_assumed: 'nearest_zone', layer_assumed: 'non_gas_layer', zone_excluded: 'nearest_zone', layer_excluded: 'non_gas_layer' };
   function decisionRow(a, vctx, showOn, nPlaces) {
     const h = C.h, p = vctx.project;
-    const stateOf = () => (RULED[a.code] && (p.assumptions_off || []).includes(RULED[a.code]) ? 'excluded' : (p.check_accepted || []).includes(a.code) ? 'accepted' : null);
+    const stateOf = () => {
+      const rule = RULED[a.code];
+      if (rule && (p.assumptions_off || []).includes(rule)) return 'excluded';
+      if (rule && /_excluded$/.test(a.code)) return 'restored';
+      if ((p.check_accepted || []).includes(a.code)) return rule ? 'accepted' : 'acknowledged';     // review M-2
+      return null;
+    };
     const note = h('span', { class: 'muted small' });
     const box = h('div', { class: 'decide-row' }, h('b', {}, a.group.choices.length > 1 ? tr('قرار واحد لكل المجموعة ({0}):', [a.group.count]) : tr('الإجراء ({0}):', [a.group.count])));
-    const paint = () => { const st = stateOf(); note.textContent = st ? S.DECIDED[st] : ''; box.querySelectorAll('button[data-c]').forEach((b) => b.classList.toggle('on', (st === 'accepted' && b.dataset.c === 'accept_all') || (st === 'excluded' && b.dataset.c === 'exclude_all'))); };
+    const paint = () => { const st = stateOf(); note.textContent = st ? S.DECIDED[st] : ''; box.querySelectorAll('button[data-c]').forEach((b) => b.classList.toggle('on', ((st === 'accepted' || st === 'acknowledged') && b.dataset.c === 'accept_all') || (st === 'excluded' && b.dataset.c === 'exclude_all') || (st === 'restored' && b.dataset.c === 'restore'))); };
     for (const c of a.group.choices) {
       if (c === 'look' && !nPlaces) continue;
       box.append(h('button', { class: 'chip-btn', 'data-c': c, onclick: async (ev) => {

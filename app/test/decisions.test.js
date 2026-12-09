@@ -23,3 +23,13 @@ test('accepting a group the app filled in by default is recorded; it cannot be e
   assert.deepStrictEqual(D.decide(p, 'no_zone', 'look'), Object.assign({}, p));
   assert.strictEqual(D.stateOf({}, 'layer_assumed'), null);
 });
+
+test('review I-3: an excluded group can be restored at any time from its own line', () => {
+  let p = D.decide({}, 'layer_assumed', 'exclude_all');
+  assert.strictEqual(D.stateOf(p, 'layer_excluded'), 'excluded');      // the next check shows the excluded group
+  p = D.decide(p, 'layer_excluded', 'restore');
+  assert.deepStrictEqual(p.assumptions_off, []);
+  assert.strictEqual(D.stateOf(p, 'layer_excluded'), 'restored');
+  assert.deepStrictEqual(D.specExtras(p, 'draw'), { assumptions_off: [] });
+  assert.throws(() => D.decide(p, 'duplicate_symbols', 'restore'));
+});

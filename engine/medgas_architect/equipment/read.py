@@ -13,8 +13,13 @@ engine 4.1 (task Z): two recurring slips are settled by a general rule and liste
 (``Equipment.assumed``; one item per floor and rule in the run's check, validate/invariants.py):
 ``nearest_zone``   a terminal outside every group but within ``zone_snap_m`` of one group, the next group at least
                    ``zone_snap_margin_ratio`` times farther, belongs to that group;
-``non_gas_layer``  a terminal-unit block on a non-gas layer inside a group whose own name or labels declare its gases
-                   is read with those gases.
+``non_gas_layer``  a terminal-unit block on a non-gas layer inside a group whose own name, attributes or labels
+                   declare its gases is read with those gases (a block is terminal-like by its name or definition only;
+                   attributes give gases, never the role);
+``duplicate_symbol`` such a block within ``duplicate_symbol_m`` of a unit marked on a gas layer in the same room is
+                   that unit's duplicate symbol: not read;
+``service_block``  a block that lists gases in its attributes without being terminal-like (a room tag): not read.
+A rule the engineer declined leaves its units out of the run, listed.
 The values are settings (config/conventions.json, ``marked_drawing_assumptions``).
 
 Evidence about one element is ranked (engine 4.1): what the block itself declares (its name, its attributes, the labels
@@ -29,6 +34,9 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from functools import lru_cache
+
+import numpy as np
 
 from . import vocab
 
@@ -70,7 +78,8 @@ class Equipment:
     zones: dict = field(default_factory=dict)         # label -> {"avsu": id | None, "terminals": [ids], "floor"}
     issues: list = field(default_factory=list)
     ignored: Counter = field(default_factory=Counter)
-    assumed: list = field(default_factory=list)       # engine 4.1: [{"id", "name", "floor", "xy", "zone", "rule", "detail"}]
+    assumed: list = field(default_factory=list)       # engine 4.1: [{"id", "name", "floor", "xy", "zone", "rule", "read",
+                                                      #               "declined", "detail"}]: settled by a rule, read or not
 
 
 ASSUMED_DECLARED_BASES = ("name", "block labels", "block attributes")   # gases the block itself writes (not a count,
@@ -94,14 +103,70 @@ def unit_gases(name, dfn, attribs):
     return ag, "block attributes"
 
 
-def snap_settings():
-    """engine 4.1: the settings of the two assumption rules (config/conventions.json, marked_drawing_assumptions)."""
+@lru_cache(maxsize=1)
+def _assumption_config():
     import json
     from pathlib import Path
     cfg = json.loads((Path(__file__).resolve().parent.parent / "config" / "conventions.json").read_text(encoding="utf-8"))
-    a = cfg.get("marked_drawing_assumptions") or {}
+    return cfg.get("marked_drawing_assumptions") or {}
+
+
+def snap_settings():
+    """engine 4.1: the settings of the assumption rules (config/conventions.json, marked_drawing_assumptions)."""
+    a = _assumption_config()
     return {"zone_snap_m": float(a.get("zone_snap_m", 1.0)), "zone_snap_margin_ratio": float(a.get("zone_snap_margin_ratio", 2.0)),
+            "zone_room_overlap_min": float(a.get("zone_room_overlap_min", 0.5)),
+            "duplicate_symbol_m": float(a.get("duplicate_symbol_m", 0.5)),
             "read_declared_off_layer": bool(a.get("read_declared_off_layer", True))}
+
+
+def room_evidence(spaces, f, min_overlap=None):
+    """engine 4.1 (review I-2): the room evidence rule nearest_zone needs: ok(terminal, label, ring) -> (bool, reason).
+    Yes when the unit's own room (region of the floor's space model) lies at least ``zone_room_overlap_min`` inside the
+    ring, or when no wall (barrier) lies on the straight line from the unit to its nearest point of the ring. No room
+    geometry on the unit's floor: no evidence, so no assignment."""
+    from shapely import contains_xy
+    from shapely.ops import nearest_points
+    from shapely.geometry import Point
+    from ..understand.rooms import line_of_sight
+    lim = snap_settings()["zone_room_overlap_min"] if min_overlap is None else min_overlap
+    cells = {}
+
+    def overlap(sp, reg, ring):
+        k = int(str(reg.id)[1:])
+        if (id(sp), k) not in cells:
+            r, c = np.nonzero(sp.labels == k)
+            cells[(id(sp), k)] = (sp.origin[0] + (c + 0.5) * sp.cell, sp.origin[1] + (r + 0.5) * sp.cell)
+        xs, ys = cells[(id(sp), k)]
+        return float(contains_xy(ring, xs, ys).mean()) if len(xs) else 0.0
+
+    def ok(t, lab, ring):
+        sp = (spaces or {}).get(t.floor)
+        if sp is None:
+            return False, "no room geometry on its floor to show that it belongs to the nearest group"
+        reg = sp.region_at(*t.xy)
+        if reg is not None:
+            fr = overlap(sp, reg, ring)
+            if fr >= lim:
+                return True, f"its room {reg.id} lies {fr:.0%} inside the ring"
+        q = nearest_points(ring.boundary, Point(t.xy))[0]
+        if line_of_sight(sp, t.xy, (q.x, q.y)):
+            return True, "no wall between it and the ring"
+        return False, (f"a wall separates it from group {lab}" + (f" and its room {reg.id} is not inside that ring" if reg is not None else "")
+                       + ": it may belong to a room the engineer did not ring")
+    return ok
+
+
+def same_room(spaces, a, b, floor):
+    """Two points are in the same room: same region, or no wall on the line between them (no space model: True)."""
+    sp = (spaces or {}).get(floor)
+    if sp is None:
+        return True
+    from ..understand.rooms import line_of_sight
+    ra, rb = sp.region_at(*a), sp.region_at(*b)
+    if ra is not None and rb is not None and ra.id == rb.id:
+        return True
+    return line_of_sight(sp, a, b)
 
 
 def centre(bb):
@@ -198,9 +263,12 @@ def nearest_zone(xy, zones, f, snap):
     return lab, d1, None
 
 
-def assign_zones(terminals, avsus, zones, avsu_label_points=(), f=None, snap=None):
+def assign_zones(terminals, avsus, zones, avsu_label_points=(), f=None, snap=None, room_ok=None, declined=False):
     """Set ``zone`` on terminals and AVSUs; return (zones dict, issues). Pure function (tested).
-    engine 4.1: with ``f`` and ``snap`` (snap_settings()) a terminal just outside one group is assigned to it, assumed."""
+    engine 4.1: with ``f`` and ``snap`` (snap_settings()) a terminal just outside one group is assigned to it, assumed,
+    when ``room_ok`` (room_evidence) confirms it by its room or by no wall between (review I-2; without ``room_ok`` the
+    geometry alone decides). ``declined``: the engineer declined the rule; such a terminal is left out (not assigned, not
+    a fix item) and marked ``assumed["declined"]``."""
     from shapely.geometry import Point
     issues = []
     members = defaultdict(list); avsu_of = defaultdict(list)
@@ -208,10 +276,17 @@ def assign_zones(terminals, avsus, zones, avsu_label_points=(), f=None, snap=Non
         hit = [lab for lab, g in zones.items() if g.contains(Point(t.xy))]
         if not hit and snap and f:
             lab, dist, why = nearest_zone(t.xy, zones, f, snap)
+            room = None
+            if lab and room_ok is not None:
+                good, room = room_ok(t, lab, zones[lab])
+                if not good:
+                    lab, why = None, f"{dist:.2f} m outside group {lab}, but {room}"
             if lab:
-                t.zone = lab; members[lab].append(t.id)
-                t.assumed = {"rule": "nearest_zone", "distance_m": round(dist, 3),
-                             "detail": f"{dist:.2f} m outside group {lab} (zone_snap_m = {snap['zone_snap_m']:g}): assigned to it"}
+                t.assumed = {"rule": "nearest_zone", "distance_m": round(dist, 3), "zone": lab, "declined": declined,
+                             "detail": f"{dist:.2f} m outside group {lab} (zone_snap_m = {snap['zone_snap_m']:g})"
+                                       + (f"; {room}" if room else "") + (": left out (rule declined)" if declined else ": assigned to it")}
+                if not declined:
+                    t.zone = lab; members[lab].append(t.id)
                 continue
             if why:
                 issues.append({"kind": "no_zone", "id": t.id, "name": t.name, "xy": t.xy, "floor": t.floor,
@@ -289,14 +364,16 @@ def pick_riser(circles, link):
             "by_gas": by_gas, "repeated_gases": sorted(set(repeated), key=vocab.GAS_ORDER.index)}
 
 
-def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=()):
+def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=(), spaces=None):
     """gas_overrides: [(block-name regex, gases, rule id)] from the engineer's rule book (win over the vocabulary).
     assumptions_off: rules of 4.1 the engineer declined for this project ("nearest_zone", "non_gas_layer"): their units
-    stay items to fix, as in 4.0."""
+    are left out of the run and listed once (review I-3), never items to fix. spaces: floor id -> FloorSpace (rooms and
+    walls), the room evidence of rule nearest_zone and of duplicate symbols."""
     import re
     eq = Equipment()
     floors = [fl for fl in floors if not getattr(fl, "auxiliary", False)]
     unknown = []
+    service = []                                    # 4.1: off-layer blocks that list gases but are not terminal-like
     off_layer = []                                  # terminal-unit blocks on a non-gas layer (checked against the groups below)
     plant = defaultdict(list)
     from . import definition as DEF
@@ -308,8 +385,8 @@ def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=(
         dfn = DEF.lookup(definitions, b.name)
         role = vocab.role_of_block(b.name, dfn)
         attribs = getattr(b, "attribs", None) or {}
-        if role == "unknown" and vocab.gases_of_attributes(attribs):
-            role = "terminal"                         # 4.1: a block whose attributes list gases is a terminal unit
+        # review I-1: attributes give the gases of a block that is already terminal-like (by its name or definition);
+        # they never make a block a terminal (room tags and room-data blocks list the room's services the same way)
         if not on_layer:
             if role == "plant" and vocab.GAS_TOKEN.search(b.name or ""):
                 plant[floor_of(centre(b.bbox), floors)].append((centre(b.bbox), b.name))
@@ -317,6 +394,8 @@ def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=(
                 eq.ignored[f"{role} symbol on a non-gas layer"] += 1
             elif role == "terminal":
                 off_layer.append((b, dfn))            # counted in ``ignored`` below unless rule non_gas_layer reads it
+            elif role == "unknown" and vocab.gases_of_attributes(attribs):
+                service.append(b)                     # review I-1: lists services, not a terminal: listed if in a group
             continue
         key = b.handle or b.id
         xy = centre(b.bbox)
@@ -362,25 +441,36 @@ def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=(
     snap = snap_settings()
     off = set(assumptions_off or ())
     marked = list(eq.terminals)
+    note = lambda b, xy, rule, lab, detail, read=False, declined=False: eq.assumed.append(
+        {"id": b.handle or b.id, "name": b.name, "floor": floor_of(xy, floors), "xy": xy, "zone": lab, "rule": rule,
+         "read": read, "declined": declined, "detail": detail})
     for b, dfn in off_layer:
         xy = centre(b.bbox)
         hit = sorted(lab for lab, g in zones.items() if g.contains(Point(xy)))
-        why = ("rule non_gas_layer declined for this project" if "non_gas_layer" in off
-               else "its name, attributes and labels do not declare its gases")
-        if hit and snap["read_declared_off_layer"] and "non_gas_layer" not in off:
+        why = "its name, attributes and labels do not declare its gases"
+        if hit:
+            # review I-4: the architect's own symbol beside a marked unit of the same room is a duplicate, never a second outlet
+            fl = floor_of(xy, floors)
+            near = sorted((math.dist(xy, t.xy) * f, t.id) for t in marked if t.floor == fl)
+            dup = [i for d, i in near if d <= snap["duplicate_symbol_m"] + 1e-9
+                   and same_room(spaces, xy, next(t.xy for t in marked if t.id == i), fl)]
+            if dup:
+                note(b, xy, "duplicate_symbol", hit[0], f"block on layer {b.layer} within {snap['duplicate_symbol_m']:g} m of marked unit "
+                                                        f"{dup[0]} in the same room: a duplicate symbol, not read as a second outlet")
+                continue
             g, basis = unit_gases(b.name, dfn, getattr(b, "attribs", None) or {})
-            stacked = any(t.bbox[0] <= xy[0] <= t.bbox[2] and t.bbox[1] <= xy[1] <= t.bbox[3] for t in marked)
-            why = ("a unit on a gas layer already stands there" if stacked else
-                   f"its own clues disagree ({basis})" if "CONFLICT" in basis else why)
-            if basis in ASSUMED_DECLARED_BASES and g and not stacked:
+            why = f"its own clues disagree ({basis})" if "CONFLICT" in basis else why
+            if basis in ASSUMED_DECLARED_BASES and g and snap["read_declared_off_layer"]:
+                src = {"name": "name declares", "block labels": "labels declare", "block attributes": "attributes declare"}[basis]
+                detail = (f"block on layer {b.layer} (not a gas layer) inside group {hit[0]}: its {src} its gases ({', '.join(g)})")
+                if "non_gas_layer" in off:
+                    note(b, xy, "non_gas_layer", hit[0], detail + ": left out (rule declined)", declined=True)
+                    continue
                 key = b.handle or b.id
-                t = Terminal(key, b.name, b.layer, xy, b.bbox, getattr(b, "obb", None), floor_of(xy, floors), g, basis)
+                t = Terminal(key, b.name, b.layer, xy, b.bbox, getattr(b, "obb", None), fl, g, basis)
                 if basis == "block labels":
                     t.outlets = dfn.outlets(b.name)
-                src = {"name": "name declares", "block labels": "labels declare", "block attributes": "attributes declare"}[basis]
-                t.assumed = {"rule": "non_gas_layer", "layer": b.layer,
-                             "detail": f"block on layer {b.layer} (not a gas layer) inside group {hit[0]}: read with the gases "
-                                       f"its {src} ({', '.join(g)})"}
+                t.assumed = {"rule": "non_gas_layer", "layer": b.layer, "detail": detail + ": read with them"}
                 eq.terminals.append(t)
                 continue
         eq.ignored["terminal symbol on a non-gas layer"] += 1
@@ -389,15 +479,29 @@ def read_equipment(path, drawing, floors, f, gas_overrides=(), assumptions_off=(
                               "floor": floor_of(xy, floors), "zone": hit[0],
                               "detail": f"terminal block on layer {b.layer} (not a gas layer) inside AVSU group {hit[0]}: "
                                         f"not read ({why}), so it gets no gas; move it to a gas layer"})
+    for b in service:                                # review I-1: services listed by a room tag or a schedule, never an outlet
+        xy = centre(b.bbox)
+        hit = sorted(lab for lab, g in zones.items() if g.contains(Point(xy)))
+        if hit:
+            gs = vocab.gases_of_attributes(getattr(b, "attribs", None) or {})
+            note(b, xy, "service_block", hit[0], f"block '{b.name}' on layer {b.layer} lists gases in its attributes ({', '.join(gs)}) "
+                                                 "but neither its name nor its definition shows a terminal unit (a room tag or a "
+                                                 "schedule?): not read as an outlet")
     for t in eq.terminals:
         for rx, gases, rid in gas_overrides:
             if re.search(rx, t.name or "", re.I):
                 t.gases = [g for g in vocab.GAS_ORDER if g in gases]; t.gas_basis = f"engineer rule {rid}"
                 break
-    eq.zones, iss = assign_zones(eq.terminals, eq.avsus, zones, texts, f=f, snap=None if "nearest_zone" in off else snap)
+    eq.zones, iss = assign_zones(eq.terminals, eq.avsus, zones, texts, f=f, snap=snap, room_ok=room_evidence(spaces, f),
+                                 declined="nearest_zone" in off)
     eq.issues += iss
-    eq.assumed = [{"id": t.id, "name": t.name, "floor": t.floor, "xy": t.xy, "zone": t.zone, "rule": t.assumed["rule"],
-                   "detail": t.assumed["detail"]} for t in eq.terminals if t.assumed and t.zone]
+    left_out = {t.id for t in eq.terminals if t.assumed and t.assumed.get("declined")}
+    eq.assumed = sorted(eq.assumed + [{"id": t.id, "name": t.name, "floor": t.floor, "xy": t.xy, "zone": t.zone or t.assumed.get("zone"),
+                                       "rule": t.assumed["rule"], "read": t.id not in left_out, "declined": t.id in left_out,
+                                       "detail": t.assumed["detail"]}
+                                      for t in eq.terminals if t.assumed and (t.zone or t.id in left_out)],
+                        key=lambda a: (str(a["floor"]), a["rule"], str(a["id"])))
+    eq.terminals = [t for t in eq.terminals if t.id not in left_out]
     for t in eq.terminals:
         if t.floor is None:
             eq.issues.append({"kind": "floor", "id": t.id, "name": t.name, "xy": t.xy, "floor": None, "detail": "terminal outside every floor"})

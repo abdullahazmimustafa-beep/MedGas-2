@@ -114,7 +114,7 @@ def test_block_without_declared_gases_on_a_furniture_layer_stays_a_fix(tmp_path)
 
 def test_a_declared_block_stacked_on_a_marked_unit_is_not_read_twice(tmp_path):
     eq = _read(tmp_path, [("BHU O2 MA4 VAC", "MED-GAS", 2, 2, "H1"), ("BHU O2 MA4 VAC", "A-FURN", 2, 2, "H2")])
-    assert [t.id for t in eq.terminals] == ["H1"] and eq.assumed == []
+    assert [t.id for t in eq.terminals] == ["H1"] and [(a["id"], a["rule"], a["read"]) for a in eq.assumed] == [("H2", "duplicate_symbol", False)]
 
 
 # ---- the check: one item per floor and rule, grey markers -----------------------------------------------------------
@@ -242,8 +242,14 @@ def _read_attr(tmp_path, blocks, **kw):
     return read_equipment(p, drawing, floors, f=1.0, **kw)
 
 
-def test_a_block_named_in_another_language_is_read_by_its_attributes(tmp_path):
+def test_a_block_named_in_another_language_with_gas_attributes_only_is_listed_not_read(tmp_path):
+    """review I-1: attributes alone do not make an outlet (a room tag lists services the same way)."""
     eq = _read_attr(tmp_path, [("سرير-٣", "أثاث", 4, 4, "H1", {"غازات": "O2, VAC"})])
+    assert eq.terminals == [] and [(a["id"], a["rule"], a["read"]) for a in eq.assumed] == [("H1", "service_block", False)]
+
+
+def test_a_terminal_like_block_takes_its_gases_from_its_attributes(tmp_path):
+    eq = _read_attr(tmp_path, [("WALL OUTLET", "أثاث", 4, 4, "H1", {"غازات": "O2, VAC"})])
     (t,) = eq.terminals
     assert t.gases == ["O2", "VAC"] and t.gas_basis == "block attributes" and t.assumed["rule"] == "non_gas_layer"
 
@@ -257,11 +263,11 @@ def test_name_against_attributes_is_shown_on_a_gas_layer_and_not_assumed_off_it(
     assert off["id"] == "H2" and "disagree" in off["detail"]
 
 
-def test_a_declined_rule_reads_as_before(tmp_path):
+def test_a_declined_rule_leaves_the_units_out_and_lists_them(tmp_path):
+    """review I-3: declining a rule leaves its units out of the run, listed; it does not bring back a fix item."""
     eq = _read_attr(tmp_path, [("BHU O2 MA4 VAC", "A-FURN", 4, 4, "H2", {})], assumptions_off=("non_gas_layer",))
-    assert eq.terminals == [] and eq.assumed == []
-    (off,) = [i for i in eq.issues if i["kind"] == "terminal_off_gas_layer"]
-    assert "declined" in off["detail"]
+    assert eq.terminals == [] and [(a["id"], a["read"], a["declined"]) for a in eq.assumed] == [("H2", False, True)]
+    assert not [i for i in eq.issues if i["kind"] == "terminal_off_gas_layer"]
 
 
 def _square(cx, cy, half, ang):

@@ -41,8 +41,8 @@
       "name": "medgas-architect",
       "version": "4.1",
       "file": "bundles/medgas-architect-v4.1.zip",
-      "sha256": "d67d0b3663c3402c0bd1fedeef5ab4e45f929898836545148f03ac1838f71a00",
-      "bytes": 314218,
+      "sha256": "2a1f86b9a467f4520bb1fb7ec2cb64cb1e6acbf22077c39b5441745e35e6f890",
+      "bytes": 317769,
       "notes": "4.1: two slips that recur in marked drawings no longer need a fix per block: a unit just outside one zone polygon (up to 1 m, clearly nearer that zone) is assigned to it, and a unit on a non-gas layer inside a zone whose block writes its gases is read with them. Each rule is one item per floor for the engineer to confirm, the units marked ASSUMED on the grey layer MG-CHECK-ASSUMED and listed in the workbook; farther or ambiguous units, and blocks that write no gases, stay to fix. Evidence is ranked (what the block declares, then its layer, then the geometry): conflicting or double slips are never guessed; gases can also be read from block attributes; the engineer can exclude a whole group, and the units then stay to fix. Drawings without these slips give the same results as 4.0. Earlier versions stay installed beside it."
     }
   ],

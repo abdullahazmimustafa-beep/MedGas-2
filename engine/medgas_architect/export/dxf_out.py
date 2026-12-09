@@ -155,6 +155,8 @@ CHECK_COLOR = 1
 
 
 def _marker_text(m):
+    if m.get("text"):                     # 4.1: the marker names itself (ASSUMED / EXCLUDED / DUPLICATE / NOT READ)
+        return m["text"]
     return MARKER_TEXT.get(m.get("code"), "{code}").format(id=m.get("id"), code=m.get("code"))
 
 

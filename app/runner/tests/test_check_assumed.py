@@ -72,11 +72,26 @@ def test_every_finding_of_every_kind_is_one_group_with_one_decision():
     assert item(rep, "no_zone")[0]["n"] == 30
 
 
-def test_a_declined_rule_is_named_in_its_group_and_in_the_report():
-    rep = C.build_report(EQ, {"unresolved": [], "assumed_terminals": A}, REG, declined=["nearest_zone"])
-    assert item(rep, "zone_assumed")[0]["group"]["declined"] is True
-    assert item(rep, "layer_assumed")[0]["group"]["declined"] is False
-    assert rep["assumptions_off"] == ["nearest_zone"]
+def test_a_declined_rule_is_one_excluded_group_with_restore_and_the_check_stays_ready():
+    """review I-3: the engine lists the units of a declined rule as left out (read False, declined True)."""
+    X = [dict(a, read=False, declined=True) for a in A if a["rule"] == "nearest_zone"] + [a for a in A if a["rule"] == "non_gas_layer"]
+    rep = C.build_report(dict(EQ, assumed=X), {"unresolved": [], "assumed_terminals": X}, REG, declined=["nearest_zone"])
+    (x,) = item(rep, "zone_excluded")
+    assert x["level"] == "confirm" and x["n"] == 4 and x["group"]["choices"] == ["restore", "look"] and x["group"]["declined"] is True
+    assert x["group"]["rule"] == "nearest_zone"
+    assert not item(rep, "zone_assumed") and item(rep, "layer_assumed")[0]["group"]["declined"] is False
+    assert rep["ready"] is True and rep["assumptions_off"] == ["nearest_zone"]
+
+
+def test_duplicates_and_service_blocks_are_one_group_each():
+    D = [{"id": f"D{k}", "name": "BHU", "floor": "F1", "xy": [k, 1.0], "zone": "Z1", "rule": "duplicate_symbol", "read": False, "detail": "d"} for k in range(5)]
+    S = [{"id": f"S{k}", "name": "ROOM_TAG", "floor": "F2", "xy": [k, 2.0], "zone": "Z2", "rule": "service_block", "read": False, "detail": "s"} for k in range(3)]
+    rep = C.build_report(dict(EQ, assumed=D + S), {"unresolved": [], "assumed_terminals": D + S}, REG)
+    (d,) = item(rep, "duplicate_symbols")
+    (s,) = item(rep, "service_blocks_not_read")
+    assert (d["n"], d["level"], d["group"]["choices"]) == (5, "confirm", ["accept_all", "look"])
+    assert (s["n"], s["level"], s["group"]["choices"]) == (3, "confirm", ["look"])
+    assert rep["ready"] is True
 
 
 def test_the_draw_job_passes_the_declined_rules_to_engines_that_take_a_project(monkeypatch, tmp_path):

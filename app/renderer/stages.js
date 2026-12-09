@@ -184,6 +184,10 @@
     // engine 4.1 (task Z): slips settled by a general rule; drawn and calculated, listed for the engineer's decision
     zone_assumed: tr('وحدات خارج مضلّعات MG-ZONE بمسافة قصيرة أُسندت إلى أقرب مجموعة: رُسمت وحُسبت ضمنها. علامة ASSUMED على طبقة MG-CHECK-ASSUMED (رمادية). تأكد من المجموعة.'),
     layer_assumed: tr('وحدات على طبقة ليست طبقة غاز داخل مجموعة، قُرئت بالغازات المكتوبة في البلوك نفسه: رُسمت وحُسبت. علامة ASSUMED على طبقة MG-CHECK-ASSUMED (رمادية). تأكد منها.'),
+    zone_excluded: tr('وحدات خارج مضلّعات MG-ZONE استبعدتَها: لا تدخل الرسم ولا الحساب. علامة EXCLUDED على طبقة MG-CHECK-ASSUMED. يمكنك إعادتها.'),
+    layer_excluded: tr('وحدات على طبقة ليست طبقة غاز استبعدتَها: لا تدخل الرسم ولا الحساب. علامة EXCLUDED على طبقة MG-CHECK-ASSUMED. يمكنك إعادتها.'),
+    duplicate_symbols: tr('رموز وحدات مكررة بجانب وحدة معلَّمة في الغرفة نفسها: لم تُقرأ مخرجًا ثانيًا. علامة DUPLICATE على طبقة MG-CHECK-ASSUMED.'),
+    service_blocks_not_read: tr('بلوكات تذكر غازات في خصائصها لكنها ليست وحدات مخارج (بطاقات غرف أو جداول؟): لم تُقرأ. علامة NOT READ على طبقة MG-CHECK-ASSUMED. انظر إليها.'),
     other: tr('ملاحظة من المحرّك (نصّه كما هو)'),
   };
   const CODE = {
@@ -223,10 +227,13 @@
   // task Z: the one decision a group of findings offers (check screen)
   const CHOICE = {
     accept_all: tr('اقبل الاقتراح للكل'),
+    restore: tr('أعد إدخالها'),
     exclude_all: tr('استبعدها كلها'),
     look: tr('اعرضها على المخطط'),
   };
-  const DECIDED = { accepted: tr('قبلتَ الاقتراح لكل المجموعة.'), excluded: tr('استبعدتَ المجموعة: لن تدخل الرسم، وتعود بنودًا للتصحيح في الفحص التالي.') };
+  const DECIDED = { accepted: tr('قبلتَ الاقتراح لكل المجموعة.'), acknowledged: tr('سُجّل أنك راجعت المجموعة؛ هذا لا يغيّر النتيجة.'),
+    excluded: tr('استبعدتَ المجموعة: لا تدخل الرسم ولا الحساب، وتبقى ظاهرة هنا بعددها. يمكنك إعادتها في أي وقت.'),
+    restored: tr('أعدتَ المجموعة: تدخل الرسم في التشغيل التالي.') };
   const ORDER = ['bad', 'warn'];
   const byLevel = (a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level);
   const CHECK_LEVEL = { fix: 'bad', confirm: 'warn' };

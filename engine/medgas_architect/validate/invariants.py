@@ -247,7 +247,7 @@ def check_run(V, P, N, C, registry, floors, f, orphans=None, IV=None, spaces=Non
     reg = {d["id"]: d for d in registry or []}
     nr = not_routed(V, N, P)
     A = (P or {}).get("assumed_terminals") or []
-    positions, counts = _states(V, registry or [], {a["id"]: f"assumed ({a['rule']})" for a in A})
+    positions, counts = _states(V, registry or [], {a["id"]: f"assumed ({a['rule']})" for a in A if a.get("read", True)})
     as_items, as_marks = assumed_items(A, f)
     open_items, open_marks = _open_positions(positions, reg, f)
     wall_items, wall_marks = _walls(IV, f)
@@ -468,36 +468,53 @@ def check_answers(cards, answers):
 
 
 # ---- I-ASSUMED (engine 4.1, task Z) --------------------------------------------------------------------------------
-ASSUMED_RULES = (("nearest_zone", "ZONE", "assigned to the nearest zone",
-                  "Each was outside every MG-ZONE polygon but close to one group only (zone_snap_m); it is drawn and "
-                  "calculated in that group. Confirm the group, or redraw the polygon around the unit and run again."),
-                 ("non_gas_layer", "LAYER", "read from a non-gas layer by their block gases",
-                  "Each block stands inside a group on a layer that is not a gas layer; its own name or labels declare its "
-                  "gases, so it is drawn and calculated with them. Confirm, or move the blocks to a gas layer."))
+ASSUMED_RULES = (
+    ("nearest_zone", False, "ZONE", "assigned to the nearest zone",
+     "Each was outside every MG-ZONE polygon but close to one group only (zone_snap_m), in a room of that group or with no wall "
+     "between; it is drawn and calculated in that group. Confirm the group, or redraw the polygon around the unit and run again.",
+     "ASSUMED {id}"),
+    ("non_gas_layer", False, "LAYER", "read from a non-gas layer by their block gases",
+     "Each block stands inside a group on a layer that is not a gas layer; its own name, attributes or labels declare its gases, "
+     "so it is drawn and calculated with them. Confirm, or move the blocks to a gas layer.", "ASSUMED {id}"),
+    ("nearest_zone", True, "XZONE", "left out: outside their zone (you declined assigning them to the nearest zone)",
+     "They are not drawn or calculated. Restore the proposal on the check screen to include them, or ring them and run again.",
+     "EXCLUDED {id}"),
+    ("non_gas_layer", True, "XLAYER", "left out: on a non-gas layer (you declined reading them by their block gases)",
+     "They are not drawn or calculated. Restore the proposal on the check screen to include them, or move them to a gas layer.",
+     "EXCLUDED {id}"),
+    ("duplicate_symbol", False, "DUP", "ignored as duplicate symbols beside a marked unit of the same room",
+     "Each is an off-layer unit symbol within duplicate_symbol_m of a unit marked on a gas layer: it is not a second outlet. "
+     "If it is a real second unit, move it to a gas layer.", "DUPLICATE {id}"),
+    ("service_block", False, "TAG", "not read: blocks that list gases but are not terminal units (room tags, schedules?)",
+     "Their attributes name gases, but neither their names nor their definitions show a terminal unit, so they are not outlets. "
+     "Look at them; if one is an outlet, mark it on a gas layer.", "NOT READ {id}"),
+)
 
 
 def assumed_items(assumed, f):
-    """(items, markers): one confirm-level item per floor and rule for the terminals a general rule settled
-    (plan["assumed_terminals"], from equipment/read.py), and one marker per terminal (layer MG-CHECK-ASSUMED). The same
-    function feeds the drawing check (app runner) and the run's check, so both show the same items."""
+    """(items, markers): one confirm-level item per floor and kind for the elements a general rule settled
+    (plan["assumed_terminals"], from equipment/read.py): read and assumed, left out by the engineer's decision, ignored as
+    duplicate symbols, or not read as blocks that only list services; one marker per element (layer MG-CHECK-ASSUMED).
+    The same list feeds the drawing check (app runner), so both show the same groups."""
     items, marks = [], []
     floors = sorted({a.get("floor") for a in assumed or []}, key=lambda k: (k is None, str(k)))
     for fl in floors:
-        for rule, tag, what, how in ASSUMED_RULES:
-            xs = sorted((a for a in assumed if a.get("floor") == fl and a.get("rule") == rule), key=lambda a: str(a["id"]))
+        for rule, declined, tag, what, how, mark in ASSUMED_RULES:
+            xs = sorted((a for a in assumed if a.get("floor") == fl and a.get("rule") == rule and bool(a.get("declined")) == declined),
+                        key=lambda a: str(a["id"]))
             if not xs:
                 continue
             groups = sorted({str(a.get("zone")) for a in xs})
             items.append(item("I-ASSUMED", f"{tag}-{fl}", "confirm",
                               f"{len(xs)} terminal(s) on floor {fl} {what} (groups {', '.join(groups[:12])}"
                               f"{', ...' if len(groups) > 12 else ''}): {_ids(str(a['id']) for a in xs)}. {how} "
-                              "Each is marked ASSUMED on layer MG-CHECK-ASSUMED (grey); the list is under Marked places.",
+                              f"Each is marked {mark.split()[0]} on layer MG-CHECK-ASSUMED (grey); the list is under Marked places.",
                               title=f"terminals {what}", floor=fl))
             for a in xs:
                 w = _m(a.get("xy"), f)
                 if w:
                     marks.append({"code": "I-ASSUMED", "id": str(a["id"]), "floor": fl, "where_m": w, "level": "confirm",
-                                  "rule": rule, "detail": a.get("detail")})
+                                  "rule": rule, "detail": a.get("detail"), "text": mark.format(id=a["id"])})
     return items, marks
 
 

@@ -297,3 +297,20 @@ test('task Z: every check finding of every kind is one group with its count and 
   for (const ch of ['accept_all', 'exclude_all', 'look']) assert.ok(S.CHOICE[ch]);
   assert.ok(S.DECIDED.accepted && S.DECIDED.excluded);
 });
+
+test('review I-3 + I-1 + I-4: excluded, duplicate and not-read groups have texts, decisions and their draw lines', () => {
+  for (const c of ['zone_excluded', 'layer_excluded', 'duplicate_symbols', 'service_blocks_not_read']) assert.match(S.CHECK[c], /MG-CHECK-ASSUMED/, c);
+  assert.ok(S.CHOICE.restore && S.DECIDED.restored && S.DECIDED.acknowledged);
+  const c = { status: 'checked', check: { ready: true, counts: { units: 96, units_in_groups: 96 },
+    items: [{ code: 'layer_excluded', level: 'confirm', n: 4, where: [], group: { count: 4, proposal: 'excluded', rule: 'non_gas_layer', choices: ['restore', 'look'], declined: true } }] } };
+  const s = S.summary(run('R1', 'check', c), {});
+  assert.deepStrictEqual(s.attention.map((a) => [a.code, a.level, a.group.choices.join('/')]), [['layer_excluded', 'warn', 'restore/look']]);
+  assert.strictEqual(s.next.primary.action, 'draw');
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const win = { MGStages: S, MGViewer: { itemsOf: () => [] } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'problems.js'), 'utf8'), { window: win, tr: (x, a) => (a ? x.replace(/\{(\d)\}/g, (_, i) => a[i]) : x) });
+  const it = (id) => ({ id, code: 'I-ASSUMED', level: 'confirm', question: id, note: 'n' });
+  const r = drawDone(96, 96, { for_engineer: [it('I-ASSUMED-XLAYER-F1'), it('I-ASSUMED-DUP-F1'), it('I-ASSUMED-TAG-F1'), it('I-ASSUMED-ZONE-F1')] });
+  const titles = win.MGProblems.problemsOf(run('R2', 'draw', r), null).filter((x) => x.kind === 'decision').map((x) => x.title);
+  assert.strictEqual(JSON.stringify(titles), JSON.stringify([S.CHECK.layer_excluded, S.CHECK.duplicate_symbols, S.CHECK.service_blocks_not_read, S.CHECK.zone_assumed]));
+});

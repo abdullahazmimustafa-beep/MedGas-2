@@ -30,22 +30,34 @@ KINDS = {
 PLAN_IDS = [("P-RISER-", "no_riser", "fix"), ("P-ZONEFLOOR-", "unit_on_other_floor", "fix"), ("P-PENDANTGAS-", "pendant_gas_no_riser", "fix"),
             ("P-ZONEDEPT-", "mixed_departments", "confirm"), ("P-AVSUGAS-", "box_gas_gap", "confirm"), ("P-SOURCE", "source", "confirm")]
 LEVELS = ["fix", "confirm"]
-ASSUMED_CODES = (("nearest_zone", "zone_assumed"), ("non_gas_layer", "layer_assumed"))      # engine 4.1
-RULE_OF = {code: rule for rule, code in ASSUMED_CODES}
+# engine 4.1: elements a general rule settled, by (rule, declined by the engineer) -> (code, proposal, choices)
+ASSUMED_CODES = (
+    ("nearest_zone", False, "zone_assumed", "assumed", ["accept_all", "exclude_all", "look"]),
+    ("non_gas_layer", False, "layer_assumed", "assumed", ["accept_all", "exclude_all", "look"]),
+    ("nearest_zone", True, "zone_excluded", "excluded", ["restore", "look"]),          # review I-3: left out, undoable
+    ("non_gas_layer", True, "layer_excluded", "excluded", ["restore", "look"]),
+    ("duplicate_symbol", False, "duplicate_symbols", "default", ["accept_all", "look"]),   # review I-4: ignored, not read
+    ("service_block", False, "service_blocks_not_read", None, ["look"]),               # review I-1: never an outlet
+)
+GROUP_OF_CODE = {code: (rule, declined, proposal, choices) for rule, declined, code, proposal, choices in ASSUMED_CODES}
 
 
 def group_of(it, declined=()):
     """Task Z: every finding is ONE group with its count and ONE decision for the engineer, whatever its kind.
-    proposal: "assumed" (a 4.1 rule settled the elements: accept all, exclude all, or look at them), "default" (the app
-    goes on with the value it filled in: accept all or look), None (nothing can be proposed: look at them, fix the drawing).
-    A declined rule's units are back among the fix items; its group says so."""
-    rule = RULE_OF.get(it["code"])
-    if rule:
-        return {"count": it["n"], "proposal": "assumed", "rule": rule, "choices": ["accept_all", "exclude_all", "look"],
-                "declined": rule in declined}
+    proposal: "assumed" (a 4.1 rule settled the elements: accept all, exclude all, or look at them), "excluded" (the
+    engineer excluded them: they are left out of the runs; restore, or look), "default" (the app goes on with the value it
+    filled in: accept all or look), None (nothing can be proposed: look at them, then fix the drawing if needed).
+    Fix-level groups offer "look" only: their elements are not drawn until the drawing changes, and the global
+    "draw excluding N units" already is their "exclude all" (review M-1)."""
+    if it["code"] in GROUP_OF_CODE:
+        rule, dec, proposal, choices = GROUP_OF_CODE[it["code"]]
+        return {"count": it["n"], "proposal": proposal, "rule": rule if rule in ("nearest_zone", "non_gas_layer") else None,
+                "choices": list(choices), "declined": dec or (rule in declined and proposal == "assumed")}
     if it["level"] == "confirm":
         return {"count": it["n"], "proposal": "default", "rule": None, "choices": ["accept_all", "look"], "declined": False}
     return {"count": it["n"], "proposal": None, "rule": None, "choices": ["look"], "declined": False}
+
+
 MAX_WHERE = 60
 
 
@@ -88,8 +100,9 @@ def build_report(equipment, plan, registry, declined=()):
     assumed = (plan or {}).get("assumed_terminals")
     if assumed is None:
         assumed = equipment.get("assumed") or []
-    for rule, code in ASSUMED_CODES:
-        xs = sorted((a for a in assumed if a.get("rule") == rule), key=lambda a: (str(a.get("floor")), str(a.get("id"))))
+    for rule, dec, code, _, _ in ASSUMED_CODES:
+        xs = sorted((a for a in assumed if a.get("rule") == rule and bool(a.get("declined")) == dec),
+                    key=lambda a: (str(a.get("floor")), str(a.get("id"))))
         if xs:
             floors = OrderedDict()
             for a in xs:
