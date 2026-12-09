@@ -439,7 +439,8 @@ def calculate(model, networks, answers=None, sizing=None):
             note("%d sections leave the source; the source flow is their sum" % len(first))
 
         for r in rows:
-            r.pop("_start"); r.pop("_end"); r.pop("_drop_raw", None)
+            r.pop("_start"); r.pop("_end")
+            r["drop_exact"] = r.pop("_drop_raw", None)          # unrounded, for sums; "drop" is rounded for display
         g_out["rows"] = rows
     for (gid, gas), why in sorted(unknown.items()):
         out["unknown_flow_groups"].append({"group": gid, "gas": gas, "reason": why})

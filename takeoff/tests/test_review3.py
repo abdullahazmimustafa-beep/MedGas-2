@@ -186,3 +186,25 @@ def test_headers_carry_units_and_layer_rows_their_place(tmp_path):
     assert wb["Pressure VAC"].cell(hr(wb["Pressure VAC"]), 14).value == "Drop (mmHg)"
     assert wb["Pressure VAC"].cell(hr(wb["Pressure VAC"]), 15).value == "Cumulative drop (mmHg)"
     assert not hasattr(C, "PIPELESS_SYMBOL_MARKS_GAS_PARTIAL")
+
+
+def test_cumulative_drop_ends_at_the_path_total(tmp_path):
+    # the cumulative column sums unrounded drops like the path total does (review 3, optional item; cmp_wb column O)
+    res, tk, qd, out, path = go(tmp_path)
+    wb = openpyxl.load_workbook(next(out.glob("*.xlsx")))
+    for gas in F.GASES:
+        g = tk["calc"]["gases"][gas]
+        ws = wb["Pressure %s" % gas]
+        hr = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == "Section")
+        last = hr + len(g["index_path"]["rows"])
+        assert ws.cell(last, 15).value == g["index_path"]["total"] == X.expected(gas)["index"]["total"], gas
+
+
+def test_no_blank_cells_in_the_summary_rows(tmp_path):
+    # the reviewer's scan.py: a judged gas says "none" under "Not judged because", never a blank cell
+    res, tk, qd, out, path = go(tmp_path)
+    sm = openpyxl.load_workbook(next(out.glob("*.xlsx")))["Summary"]
+    head = next(r for r in range(1, sm.max_row + 1) if sm.cell(r, 1).value == "Gas")
+    for r in range(head + 1, head + 1 + len(F.GASES)):
+        assert all(sm.cell(r, c).value not in (None, "") for c in range(1, 16)), r
+        assert sm.cell(r, 15).value == "none"

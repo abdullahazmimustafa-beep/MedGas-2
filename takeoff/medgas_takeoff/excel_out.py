@@ -69,7 +69,7 @@ def _summary(ws, calc, questions, meta):
                v(idx["length_m"]) if idx else UNKNOWN, v(idx["total"]) if idx else UNKNOWN,
                v(g["limit"]) if g["pressure"] else "no pressure table (flow only)", v(g["unit"]) if g["pressure"] else "-",
                (idx["verdict"] if idx else "not judged") if g["pressure"] else "flow only",
-               judged, len(g["terminals"]) - judged, "; ".join(g.get("not_judged_because") or [])]
+               judged, len(g["terminals"]) - judged, "; ".join(g.get("not_judged_because") or []) or "none"]
         for c, val in enumerate(row, 1):
             ws.cell(r, c, val)
         verdict = ws.cell(r, 12)
@@ -134,7 +134,8 @@ def _pressure(ws, gas, g, calc):
         x = rows[rid]
         on_index = i < len(order)
         if on_index:
-            cum = None if (cum is None or x["drop"] is None) else cum + x["drop"]
+            d = x.get("drop_exact", x["drop"])
+            cum = None if (cum is None or d is None) else cum + d                # sums of unrounded drops, rounded for display
         differs = x["written_mm"] is not None and x["computed_mm"] is not None and x["written_mm"] != x["computed_mm"]
         notes = "; ".join(filter(None, [x.get("flow_basis"), x.get("estimated_basis"), "label %s" % x["label_state"] if x["label_state"] in ("ambiguous", "conflict") else "",
                                         "provenance %s" % x["provenance"] if x.get("provenance") == "inferred" else ""] + x.get("notes", [])))
