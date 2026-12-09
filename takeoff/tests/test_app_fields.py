@@ -1,5 +1,5 @@
-"""What the app's layer table reads from a layer question: the layer, its metres of lines, the proposal and the
-evidence as separate fields (the app shows them as columns; it never parses the English text)."""
+"""What the app's layer table reads from a layer question: the layer, its metres of lines, the proposal, the
+evidence and the tube diameters a diameter may take as separate fields (the app shows them as columns; it never parses the English text)."""
 import json
 import sys
 from pathlib import Path
@@ -18,5 +18,6 @@ def test_a_layer_question_carries_the_layer_its_length_proposal_and_evidence(tmp
     q = next(x for x in qs if x["id"] == "layer_gas|MA4_15")
     assert q.get("layer") == {
         "name": "MA4_15", "length_m": 18.0, "proposed": {"gas": "MA4", "diameter_mm": 15},
+        "tube_mm": [12, 15, 22, 28, 35, 42, 54, 76, 108],
         "evidence": ["name gives gas MA4 and diameter 15 mm",
                      "6 of 12 line ends at gas symbols (units 6, plant 0, riser marks 0, valve boxes 0)"]}

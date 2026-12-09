@@ -101,7 +101,7 @@ def build(model, networks, calc):
              # the app's layer table shows these as columns (it never parses the text)
              "layer": {"name": p["layer"], "length_m": round(float(p["length_m"]), 1),
                        "proposed": {"gas": gas, "diameter_mm": p.get("diameter_mm")} if gas else None,
-                       "evidence": list(p.get("evidence", []))},
+                       "tube_mm": list(C.TUBE_MM), "evidence": list(p.get("evidence", []))},
              "places": [_place(model, _sheet_of(model, xy), xy, {"layers": [p["layer"]]}, title)],
              "text": "Layer %r (%.1f m of lines): which gas and diameter? %s" % (p["layer"], p["length_m"], "; ".join(p.get("evidence", []))),
              "options": [{"gas": g, "diameter_mm": None} for g in gases_all] + ["not_gas"],
