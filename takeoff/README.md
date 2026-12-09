@@ -30,6 +30,18 @@ Design: `docs/superpowers/specs/2026-12-09-calc-only-takeoff-design.md`.
   when nothing tells it, it is unknown (None), never a default.
 - Deterministic: sorted iteration and fixed tie-breaks; the same drawing and unit give the same result.
 
+## Calculation (`calc.py`)
+- Section = maximal chain of the gas's shortest-path tree between branch points, terminal units, valve boxes,
+  risers and the source. Flow = sum over the valve-box groups served of the engine's `approved_flow(department,
+  gas, n)`, n = the group's counting units downstream (a theatre counts once per valve box); the engine's
+  monotonic rule applies. Design length = the engine's `design_length`.
+- Computed diameters come from the engine's own sizing (`medgas_architect.calc.calculate._size`) with the engine's
+  rule book. The used diameter is the engineer's answer, else the one written in the drawing, else the computed
+  one marked `estimated`. A written diameter the pressure table cannot serve is reported and kept; its drop and
+  every path through it are unknown, never replaced silently.
+- A group with no department, or a department with no approved formula for the gas, has an unknown flow (None),
+  and so has every section it loads. AGSS: flow only.
+
 ## Kinds of knowledge
 Read from the drawing: units, boxes, pipe lengths, written diameters. Calculated: flows, design lengths, drops,
 computed diameters (engine functions). Inferred: departments, unit types, estimated riser links and assumed
@@ -39,4 +51,5 @@ lengths (each marked). Needs the engineer: unknown departments, ambiguous labels
     python3 -m pytest -q takeoff/tests
 
 Synthetic drawings only (`tests/synthetic.py`). Real drawings stay outside the repository; the characterization
-check against the reference reader is `experiments/takeoff/characterize.py` (paths as arguments).
+check against the reference reader is `experiments/takeoff/characterize.py` and the one-run report on real drawings
+is `experiments/takeoff/real_runs.py` (paths as arguments; reports are written outside the repository).

@@ -137,8 +137,10 @@ def test_label_states(base):
     assert read(o2, 18.0, 4.0) == {(None, "none")}               # second tail: no label
     assert read(vac, 6.0, 5.5) == {(42, "read")}
     assert read(o2, S.SHEET_DX + 6.0, 5.0) == {(22, "read")}     # first-floor header
-    assert read(vac, S.SHEET_DX + 6.0, 5.5) == {(None, "none")}
-    assert sorted(lb["state"] for lb in o2["labels"]) == ["read"] * 4
+    assert read(o2, S.SHEET_DX + 16.0, 5.0) == {(12, "read")}    # first-floor zone main between the tees
+    assert read(vac, S.SHEET_DX + 6.0, 5.5) == {(12, "read")}
+    assert read(vac, S.SHEET_DX + 12.0, 5.5) == {(None, "none")}
+    assert sorted(lb["state"] for lb in o2["labels"]) == ["read"] * 5
 
 
 def test_focus1_wrong_unit_stops(tmp_path):

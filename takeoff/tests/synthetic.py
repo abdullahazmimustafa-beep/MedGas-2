@@ -32,7 +32,9 @@ LABELS = [(0, "O2", "O2 28mm", 6.0, 5.0),       # ground header (riser -> box)
           (0, "O2", "O2 22mm", 12.0, 5.0),      # ground zone main, box -> first tee
           (0, "O2", "O2 12mm", 14.0, 4.0),      # ground tail of the first unit
           (0, "VAC", "VAC 42mm", 6.0, 5.5),     # ground header
-          (1, "O2", "O2 22mm", 6.0, 5.0)]       # first-floor header
+          (1, "O2", "O2 22mm", 6.0, 5.0),       # first-floor header
+          (1, "O2", "O2 12mm", 16.0, 5.0),      # first-floor zone main between the first and second tee
+          (1, "VAC", "VAC 12mm", 6.0, 5.5)]     # first-floor header
 
 # hand-computed drawn lengths, metres
 HEADER_M = BOX_X[0] - RISER_X["O2"]                 # 8.0 for O2; VAC 7.8
