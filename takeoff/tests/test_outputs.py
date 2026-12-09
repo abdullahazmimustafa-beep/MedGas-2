@@ -238,12 +238,12 @@ def test_workbook_values_equal_the_calculation(tmp_path):
         for i, rid in enumerate(ids):
             r = hr + 1 + i
             x = rows[rid]
-            assert ws.cell(r, col["Drop"]).value == pytest.approx(x["drop"])
+            assert ws.cell(r, col["Drop (%s)" % g["unit"]]).value == pytest.approx(x["drop"])
             assert ws.cell(r, col["Used mm"]).value == x["used_mm"] and ws.cell(r, col["Size source"]).value == x["size_source"]
             assert ws.cell(r, col["Design m"]).value == x["design_m"] and ws.cell(r, col["Flow L/min"]).value == pytest.approx(x["flow_lpm"])
             if i < len(g["index_path"]["rows"]):
                 cum += x["drop"]
-                assert ws.cell(r, col["Cumulative drop"]).value == pytest.approx(cum, abs=1e-4)
+                assert ws.cell(r, col["Cumulative drop (%s)" % g["unit"]]).value == pytest.approx(cum, abs=1e-4)
     fl = wb["Flow"]
     hr = find_row(fl, 1, "Floor")
     col = {fl.cell(hr, c).value: c for c in range(1, fl.max_column + 1)}

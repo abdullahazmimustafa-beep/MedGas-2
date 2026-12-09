@@ -2,8 +2,9 @@
 
 File: {"format": "medgas-takeoff-answers/1", "answers": {question id: {"value": ..., "targets": [...]}}}.
 ``targets`` are copied from the question (layer names, text handles, symbol handles, node ids ...): an answer is
-applied to exactly those. After the run, ``not_applied`` lists every answer whose targets no longer exist in the
-drawing (the question no longer exists): it changed nothing.
+applied to exactly those. An answer is applied only when THIS run asks its question (same id) and its value is one of
+the question's options (run.py settles that in passes: answering the layer table makes the next questions appear).
+Every other answer is listed as not applied, with the reason; it changed nothing.
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ def from_questions(questions, choose="recommended"):
 def apply(doc):
     """{question id: answer} -> the answers dict reader.read / pipes.networks / calc.calculate take."""
     a = {"layers": {}, "conflicts": {}, "line_gas": {}, "label_use": {}, "attach": {}, "sources": {}, "symbols": {},
-         "departments_by_box": {}, "diameters": {}}
+         "departments_by_box": {}, "diameters": {}, "ignore_pipes": []}
     for qid, ans in sorted(doc.get("answers", {}).items()):
         kind, _, key = qid.partition("|")
         v, targets = ans.get("value"), ans.get("targets") or []
@@ -70,6 +71,9 @@ def apply(doc):
         elif kind == "department":
             for box in targets:
                 a["departments_by_box"][box] = v
+        elif kind == "dead_end":
+            a.setdefault("ignore_pipes", [])
+            a["ignore_pipes"].extend(targets)
         elif kind == "size_differs":
             if v == "use_computed":
                 for t in targets:
@@ -78,41 +82,15 @@ def apply(doc):
     return a
 
 
-def not_applied(doc, model, networks, calc):
-    """Answers whose targets do not exist in this run: listed, they changed nothing."""
-    layers = set(model.get("layers", {}))
-    conflicts = {c["id"] for c in model.get("conflicts", [])} | {c["id"] for n in networks.values() for c in n.get("conflicts", [])}
-    lines = {e.get("handle") for n in networks.values() for e in n.get("edges", [])} | {h for c in model.get("conflicts", []) for h in c.get("handles", [])}
-    texts = set(model.get("size_text_handles", []))
-    symbols = {r["h"] for r in model.get("symbols", [])}
-    names = {r["n"] for r in model.get("symbols", [])} | {u["name"] for u in model.get("unknown_symbols", [])}
-    boxes = {g.get("box_key") for g in model.get("groups", [])}
-    rows = {r["id"] for g in calc.get("gases", {}).values() for r in g.get("rows", [])}
-    out = []
-    for qid, ans in sorted(doc.get("answers", {}).items()):
-        kind, _, key = qid.partition("|")
-        targets = ans.get("targets") or []
-        if kind == "layer_gas":
-            ok = any(t in layers for t in targets)
-        elif kind == "colour_conflict":
-            ok = any(t in conflicts for t in targets)
-        elif kind == "gas_conflict":
-            ok = any(t in conflicts or t[5:] in lines for t in targets)
-        elif kind in ("diameter_conflict", "ambiguous_label"):
-            ok = any(t in texts for t in targets)
-        elif kind == "attach":
-            ok = any(t in symbols for t in targets)
-        elif kind in ("source", "source_choice"):
-            v = str(ans.get("value") or "")
-            ok = key in networks and (v[5:] if v.startswith("cand:") else v) in networks[key].get("nodes", {})
-        elif kind == "symbol":
-            ok = any(t in names for t in targets)
-        elif kind == "department":
-            ok = any(t in boxes for t in targets)
-        elif kind == "size_differs":
-            ok = any(t.split(":")[1] in rows for t in targets)
-        else:
-            ok = False
-        if not ok:
-            out.append({"id": qid, "value": ans.get("value"), "reason": "the question no longer exists in this drawing; the answer was not applied"})
-    return out
+def check_value(question, value):
+    """None when ``value`` is an answer the question offers, else the reason it is not."""
+    if question["kind"] == "layer_gas":
+        from . import config as C
+        if value == "not_gas":
+            return None
+        if isinstance(value, dict) and value.get("gas") in C.GAS_ORDER and (value.get("diameter_mm") is None or value.get("diameter_mm") in C.TUBE_MM):
+            return None
+        return "the value is not a gas of %s with a tube diameter of %s, nor \"not_gas\"" % ("/".join(C.GAS_ORDER), "/".join(map(str, C.TUBE_MM)))
+    if value in question["options"]:
+        return None
+    return "the value %r is not one of the offered options %s" % (value, question["options"])

@@ -178,7 +178,8 @@ def test_crossing_pipe_isolated_means_not_judged(tmp_path):
 
 # ---------------------------------------------------------------- item 4: completeness status
 def test_completeness_status_counts_what_is_left_out(org):
-    model, nets, result = org("deviation")
+    # the engineer said layer '0' is not a gas layer (since review 3 its line, continuing an O2 pipe, is asked about)
+    model, nets, result = org("deviation", {"layers": {"0": None}})
     assert result["status"] == "INCOMPLETE"
     # three first-floor O2 units; isolated: zone main 10.4 -> 22.0 plus three 2 m tails; dead end: riser -> x = 6
     assert result["summary"]["units_excluded"] == 3
@@ -316,7 +317,7 @@ def test_f2_a_plant_named_for_another_gas_is_not_a_source(org):
 
 def test_f6_source_flow_is_marked_partial_with_the_known_excluded_flow(org):
     # three first-floor O2 units (critical care) are cut off by the deviation: their flow is known by the formula
-    model, nets, result = org("deviation")
+    model, nets, result = org("deviation", {"layers": {"0": None}})
     o2 = result["gases"]["O2"]
     assert o2["source_flow_lpm"] == AP.approved_flow("ward", "O2", 3)
     assert o2["source_flow_partial"] is True
@@ -331,3 +332,11 @@ def test_f6_source_flow_is_marked_partial_with_the_known_excluded_flow(org):
                                       ("Nitrous Oxide 12", "N2O"), ("AGSS", "AGSS"), ("AGS", "AGSS"), ("CO2", "CO2"), ("Air", None)])
 def test_gas_aliases_in_layer_names(name, gas):
     assert L.parse_name(name)[0] == gas
+
+
+def test_a_layer_continuing_a_gas_pipe_to_a_valve_box_is_asked(org):
+    # layer '0' carries 4 m of the first-floor O2 header: one end meets an O2 pipe, the other stands at the valve box
+    model, nets, result = org("deviation")
+    p = model["layers"]["0"]
+    assert p["candidate"] and p["joins"] == {"O2": 1} and p["touch"]["boxes"] == 1 and p["gas"] == "O2" and p["state"] == "unconfirmed"
+    assert result["gases"]["O2"]["excluded_flow_lpm"] == "unknown"           # an unconfirmed O2 layer may carry anything

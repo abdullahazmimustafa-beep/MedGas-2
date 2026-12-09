@@ -307,7 +307,7 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
     attach = {h for h, v in (answers.get("attach") or {}).items() if v}
     model["_attach"] = attach
     graphs = {}                                    # (sheet, gas) -> (graph, port_of, risers): in memory, for pipes.py
-    unknown_at = defaultdict(lambda: {"ends": 0, "sheets": set(), "at": None, "gases": set()})
+    unknown_at = defaultdict(lambda: {"ends": 0, "sheets": set(), "at": None, "gases": set(), "handles": set()})
     others_by_sheet = defaultdict(list)
     for o in others:
         others_by_sheet[o["sheet"]].append(o)
@@ -374,7 +374,7 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
                         ends.append({"p": p, "to": best["h"], "kind": best["kind"]})
                         gap = bdist(p, best["bb"]) * s
                         if gap > C.HEAL_MAX_M:          # attached beyond drafting tolerance: said
-                            model["attachments"].append({"symbol": best["h"], "name": best["n"], "gas": gas, "sheet": sh["id"], "gap_m": round(gap, 3),
+                            model["attachments"].append({"symbol": best["h"], "name": best["n"], "kind": best["kind"], "gas": gas, "sheet": sh["id"], "gap_m": round(gap, 3),
                                                          "answered": best["h"] in attach, "at": [p[0], p[1]]})
                     elif at_circle(p):
                         ends.append({"p": p, "to": None, "kind": "riser"})
@@ -394,6 +394,7 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
                                 rec = unknown_at[o["n"]]
                                 rec["ends"] += 1; rec["sheets"].add(sh["id"]); rec["gases"].add(gas)
                                 rec["at"] = rec["at"] or [p[0], p[1]]
+                                rec["handles"].add(o["h"])
                 comps_out.append({"sheet": sh["id"], "gas": gas, "len_m": round(g.length(comp) * s, 2), "touch": touch, "ends": ends, "nodes": len(comp),
                                   "handles": sorted({g.edge_handle.get((min(a, b), max(a, b))) for a in comp for b in g.adj[a] if g.edge_handle.get((min(a, b), max(a, b)))})})
     model["components"] = comps_out
@@ -401,7 +402,8 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
     model["repairs"] = dict(sorted(repairs.items()))
     gaps = [x[3] for x in model["_repair_gaps"]]
     model["repair_max_gap_m"] = round(max(gaps), 4) if gaps else 0.0
-    model["unknown_symbols"] = [{"name": n, "pipe_ends": v["ends"], "sheets": sorted(v["sheets"]), "gases": sorted(v["gases"]), "at": v["at"]}
+    model["unknown_symbols"] = [{"name": n, "pipe_ends": v["ends"], "sheets": sorted(v["sheets"]), "gases": sorted(v["gases"]), "at": v["at"],
+                                 "handles": sorted(v["handles"])}
                                 for n, v in sorted(unknown_at.items(), key=lambda kv: (-kv[1]["ends"], kv[0]))]
     for u in model["unknown_symbols"]:
         model["issues"].append("block %r stands at %d open pipe end(s) of %s and no vocabulary names it: the engineer says what it is (terminal, plant, box, ...)"

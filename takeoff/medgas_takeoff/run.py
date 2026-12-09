@@ -23,6 +23,9 @@ from . import answers as A
 from . import config as C
 
 
+MAX_PASSES = 6          # reading passes that apply answers; each pass applies answers to questions the previous pass asked
+
+
 def _canon(x):
     if isinstance(x, float):
         return round(x, 6)
@@ -45,7 +48,7 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
     drawing, out = Path(drawing), Path(out_dir)
     if not drawing.is_file():
         return {"status": "stopped", "reason": "drawing not found: %s" % drawing}
-    if out.resolve() == drawing.parent.resolve() or drawing.resolve() in (out.resolve(), *out.resolve().parents):
+    if out.resolve() == drawing.parent.resolve():
         return {"status": "stopped", "reason": "the output folder may not be the drawing's folder (nothing is written beside the input)"}
     sha = hashlib.sha256(drawing.read_bytes()).hexdigest()
     out.mkdir(parents=True, exist_ok=True)
@@ -57,26 +60,46 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
             "rule_book": "%s (sha256 %s)" % (rules_path.name, hashlib.sha256(rules_path.read_bytes()).hexdigest()[:12]) if rules_path.exists() else "none",
             "answers_file": Path(answers_file).name if answers_file else None, "learned": Path(learned).name if learned else None}
     doc = A.load(answers_file)
-    given = A.apply(doc)
+    given_all = doc.get("answers", {})
     from . import calc as CALC, excel_out, pictures, questions as Q, reader
     from .reader import dump as D
     log("reading %s" % drawing.name)
     dumped = D.dump(str(drawing))
-    try:
-        model = reader.read(str(drawing), unit, answers=given, learned=learned, dumped=dumped)
-    except (reader.UnitSanityError, reader.NoPipesError, ValueError) as ex:
-        res = {"status": "stopped", "reason": "%s: %s" % (type(ex).__name__, ex)}
-        _dump(out / "takeoff.json", dict(meta, format="medgas-takeoff-result/1", status="stopped", reason=res["reason"]))
-        return res
-    nets = reader.pipes.networks(model, given)
-    calc = CALC.calculate(model, nets, given)
-    top, rest = Q.build(model, nets, calc)
+    # an answer is applied only when this run asks its question and offers its value; answering some questions makes
+    # others appear (the layer table first), so the run is repeated until no further answer applies (at most MAX_PASSES)
+    accepted, refused = {}, {}
+    for _ in range(MAX_PASSES):
+        given = A.apply({"answers": accepted})
+        try:
+            model = reader.read(str(drawing), unit, answers=given, learned=learned, dumped=dumped)
+        except (reader.UnitSanityError, reader.NoPipesError, ValueError) as ex:
+            res = {"status": "stopped", "reason": "%s: %s" % (type(ex).__name__, ex)}
+            _dump(out / "takeoff.json", dict(meta, format="medgas-takeoff-result/1", status="stopped", reason=res["reason"]))
+            return res
+        nets = reader.pipes.networks(model, given)
+        calc = CALC.calculate(model, nets, given)
+        top, rest = Q.build(model, nets, calc)
+        asked = {q["id"]: q for q in top + rest}
+        new = {}
+        for qid, ans in sorted(given_all.items()):
+            if qid in accepted or qid not in asked:
+                continue
+            why = A.check_value(asked[qid], ans.get("value"))
+            if why:
+                refused[qid] = why
+            else:
+                new[qid] = dict(ans, targets=asked[qid]["targets"])      # applied to what this run asks about
+                refused.pop(qid, None)
+        if not new:
+            break
+        accepted.update(new)
     log("questions: %d (+%d beyond the cap)" % (len(top), len(rest)))
     pictures.render(dumped, model, top, str(out))
-    unapplied = A.not_applied(doc, model, nets, calc)
+    unapplied = [{"id": qid, "value": ans.get("value"), "reason": refused.get(qid) or "this run does not ask the question (it no longer exists, or it was never asked of this drawing)"}
+                 for qid, ans in sorted(given_all.items()) if qid not in accepted]
     blocking = Q.blocking(top + rest)
     status = "questions" if blocking else "done"
-    meta.update(status=status, answers_applied=len(doc.get("answers", {})) - len(unapplied), answers_not_applied=len(unapplied))
+    meta.update(status=status, answers_applied=len(accepted), answers_not_applied=len(unapplied), answers_not_applied_list=unapplied)
     _dump(out / "questions.json", {"format": "medgas-takeoff-questions/1", "drawing": drawing.name, "sha256": sha,
                                    "questions": top, "items_to_check_questions": rest})
     pub = reader.public(model)

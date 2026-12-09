@@ -179,14 +179,22 @@ def _build(model, gas, review):
                 for j in range(i + 1, len(ports)):
                     link((sid, ports[i]), (sid, ports[j]), 0.0, kind="box")
 
+    plant_of = {}
+
     def plant_ends(sid):
         g = per_sheet[sid][0]
         # a plant that names gases is a source only of those gases (a vacuum pump never feeds oxygen)
         plants = [r for r in model["symbols"] if r["sheet"] == sid and r["kind"] == "plant" and r["strong"] and (not r.get("gases") or gas in r["gases"])]
         if not plants:
             return []
-        return sorted((min(gread.bdist(g.nodes[n], r["bb"]) for r in plants) * s, n,
-                       min(plants, key=lambda r: (gread.bdist(g.nodes[n], r["bb"]), r["h"]))["n"]) for n in g.adj if len(g.adj[n]) == 1)
+        out = []
+        for n in g.adj:
+            if len(g.adj[n]) != 1:
+                continue
+            r = min(plants, key=lambda r: (gread.bdist(g.nodes[n], r["bb"]), r["h"]))
+            out.append((gread.bdist(g.nodes[n], r["bb"]) * s, n, r["n"]))
+            plant_of[(sid, n)] = r
+        return sorted(out)
 
     name = lambda sid: sheets[sid]["name"]
     proven = lambda sid: [x for x in plant_ends(sid) if x[0] <= C.TOUCH_M]
@@ -235,8 +243,13 @@ def _build(model, gas, review):
             break
     every = [(sid, d, n, plant) for sid in ordered + sorted(x for x in per_sheet if level[x] is None) for d, n, plant in proven(sid)]
     if len(every) > 1:                               # more than one pipe end touches a plant symbol: the engineer chooses
-        choice = [{"id": "cand:%s" % nid((sid, n)), "node": nid((sid, n)), "sheet": sid, "plant": plant, "gap_m": round(d, 3),
-                   "why": "pipe end %.2f m from plant symbol %r on %r" % (d, plant, name(sid))} for sid, d, n, plant in every]
+        choice = []
+        for sid, d, n, plant in every:
+            r = plant_of[(sid, n)]
+            choice.append({"id": "cand:%s" % nid((sid, n)), "node": nid((sid, n)), "sheet": sid, "plant": plant, "gap_m": round(d, 3),
+                           "plant_handle": r["h"], "plant_gases": r.get("gases", []),
+                           "plant_area_m2": round((r["bb"][2] - r["bb"][0]) * (r["bb"][3] - r["bb"][1]) * s * s, 3),
+                           "why": "pipe end %.2f m from plant symbol %r on %r" % (d, plant, name(sid))})
         review.append("%s: %d pipe ends touch plant symbols (%s); the source is a question, paths are not judged until it is answered."
                       % (gas, len(every), "; ".join(c["why"] for c in choice)))
     if source is None:
@@ -424,6 +437,7 @@ def networks(model, answers=None):
                 xy0 = per_sheet[ch[0][0][0]][0].nodes[ch[0][0][1]]
                 first = next((r for r in records if r["chains"] == [key] and r["state"] == "read"), None)
                 rec_c = {"gas": gas, "layer_mm": lay[0], "text_mm": text[0] if len(text) == 1 else None, "texts": sorted({h for mm, h, u in reads_h[key]}),
+                         "segments": [list(per_sheet[a[0]][0].nodes[a[1]]) + list(per_sheet[b[0]][0].nodes[b[1]]) for a, b in ch],
                          "sheet": ch[0][0][0], "at": first["point"] if first else [xy0[0], xy0[1]], "answer": "text" if len(over) == 1 else None}
                 dia_conflicts.append(rec_c)
                 if len(over) == 1:
@@ -574,7 +588,9 @@ def networks(model, answers=None):
             "parent": {nid(k): nid(v) for k, v in sorted(parent.items())},
             "risers": [dict(r, a=nid(r["a"]), b=nid(r["b"])) for r in B["riser_links"]],
             "labels": [dict({k: v for k, v in r.items() if k != "chains"},
-                            edges=sorted(edge_id[(nid(a), nid(b))] for ck in r["chains"] if ck[0] == gas for a, b in chains[ck])) for r in mine_records],
+                            edges=sorted(edge_id[(nid(a), nid(b))] for ck in r["chains"] if ck[0] == gas for a, b in chains[ck]),
+                            chain_segments=[[list(per_sheet[a[0]][0].nodes[a[1]]) + list(per_sheet[b[0]][0].nodes[b[1]]) for a, b in chains[ck]]
+                                            for ck in r["chains"] if ck[0] == gas]) for r in mine_records],
             "conflicts": mine, "blocked": blocked, "diameter_conflicts": dia_conflicts,
             "terminals": terminals, "unconnected": unconnected, "isolated": isolated,
             "sheet_levels": {str(sid): B["level"][sid] for sid in sorted(per_sheet)},

@@ -40,7 +40,7 @@ TUBE_MM = (12, 15, 22, 28, 35, 42, 54, 76, 108)
 CANDIDATE_MIN_ENDS = 4             # at least this many line ends at gas symbols ...
 CANDIDATE_MIN_END_SHARE = 0.20     # ... and at least this share of all its line ends
 CANDIDATE_MIN_M = 3.0              # ... and at least this much line
-CANDIDATE_MIN_JOINS = 2            # ... OR at least this many of its line ends meet confirmed pipes of a gas (within HEAL_MAX_M)
+CANDIDATE_MIN_JOINS = 2            # ... OR at least this many of its line ends meet confirmed pipes (within HEAL_MAX_M) or gas symbols, one at least a pipe
 # Line colours: ACI 0 = BYBLOCK, 256 = BYLAYER. A line on a gas layer whose own colour is the colour of another gas
 # layer (and not its own layer's) is a colour conflict: asked, those lines excluded, the gas blocked until answered.
 COLOUR_BYBLOCK, COLOUR_BYLAYER = 0, 256
@@ -74,8 +74,8 @@ JUMP_FACING_COS = -0.98     # ... and their directions are opposite within about
 TOUCH_M = 0.30              # a pipe end this close to a strong gas symbol is attached to it (also: proven source at a plant symbol)
 FREE_M = 0.12               # same for a weak symbol (an architect's exported family)
 # Coordinator decision 2026-12-10, provisional: a terminal symbol that no pipe of any gas reaches is listed once with its
-# place and makes the result INCOMPLETE (counted in the summary), but marks no gas's source flow partial (its gases are unknown).
-PIPELESS_SYMBOL_MARKS_GAS_PARTIAL = False
+# place and makes the result INCOMPLETE (counted in the summary), but marks no gas's source flow partial (its gases are
+# unknown). (calc._excluded_flow prices no item of gas None.)
 ATTACH_NOTE_MAX_M = 0.30    # units attached between HEAL_MAX_M and this: ONE aggregated note per gas and floor (= TOUCH_M)
 NEAR_UNIT_M = 1.00          # a pipe end beyond TOUCH_M but this close to a terminal unit it does not reach: question "attach?"
 BED_TOUCH_M = 1.50          # a pipe end this close to a bed with no unit symbol counts as serving that bed

@@ -141,7 +141,8 @@ def add_touch_evidence(props, touch, unit_m, joins=None):
             p["evidence"].append("%d of %d line ends at gas symbols (units %d, plant %d, riser marks %d, valve boxes %d)"
                                  % (at, t["ends"], t["units"], t["plant"], t["risers"], t["boxes"]))
         touches = at >= C.CANDIDATE_MIN_ENDS and share >= C.CANDIDATE_MIN_END_SHARE and p["length_m"] >= C.CANDIDATE_MIN_M
-        joined = sum(p["joins"].values()) >= C.CANDIDATE_MIN_JOINS
+        # a line that continues a confirmed pipe at one end and stands at a gas pipe or symbol at the other is pipe-like
+        joined = sum(p["joins"].values()) >= 1 and sum(p["joins"].values()) + at >= C.CANDIDATE_MIN_JOINS
         if p["joins"]:
             p["evidence"].append("line ends meet confirmed pipes: %s" % ", ".join("%s %d" % kv for kv in p["joins"].items()))
         p["candidate"] = p["from_name"] or touches or joined

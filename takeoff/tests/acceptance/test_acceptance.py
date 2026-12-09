@@ -108,16 +108,18 @@ def test_f1_attachment_beyond_drafting_tolerance_gets_a_note(tmp_path):
     model, nets, res = run(tmp_path, "outlet_030")
     assert mismatches("outlet_030", nets, res) == []
     # coordinator decision 2026-12-10: ONE aggregated item per gas and floor for attachments between drafting tolerance
-    # and TOUCH_M. Ground floor: all six units of each gas (the reviewer draws units 0.10 m off; one at 0.30 m), and the
-    # plant 0.20 m off the source run; first floor: six units at 0.10 m
+    # and TOUCH_M. Ground floor: the six units of each gas (the reviewer draws units 0.10 m off; one at 0.30 m); the
+    # plant 0.20 m off the source run is not a unit and is not counted (review 3, item 3); first floor: six at 0.10 m.
     notes = [n for n in res["notes"] if n["kind"] == "attached_beyond_drafting"]
     assert len(notes) == len(F.GASES) * 2
     ground = {n["gas"]: n for n in notes if n["floor"] == "GROUND FLOOR PLAN"}
     assert sorted(ground) == sorted(F.GASES)
-    assert all(n["count"] == 7 and n["largest_m"] == pytest.approx(0.30, abs=0.005) for n in ground.values())
+    assert all(n["count"] == 6 and n["largest_m"] == pytest.approx(0.30, abs=0.005) for n in ground.values())
     first = [n for n in notes if n["floor"] == "FIRST FLOOR PLAN"]
     assert all(n["count"] == 6 and n["largest_m"] == pytest.approx(0.10, abs=0.005) for n in first)
-    assert "7 units attached" in ground["O2"]["text"] or "7 symbols attached" in ground["O2"]["text"]
+    # the text gives the measured range, not the band
+    assert ground["O2"]["text"] == "6 units attached 0.10-0.30 m from their O2 pipe end"
+    assert first[0]["text"].startswith("6 units attached 0.10-0.10 m")
     assert res["status"] == "COMPLETE"
 
 

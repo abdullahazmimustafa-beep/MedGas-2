@@ -42,7 +42,7 @@ def export(path, model, networks, calc, questions, items, meta):
     for gas, g in calc["gases"].items():
         if g["pressure"]:
             _pressure(wb.create_sheet("Pressure %s" % gas), gas, g, calc)
-    _items(wb.create_sheet("Items to check"), model, calc, questions, items)
+    _items(wb.create_sheet("Items to check"), model, calc, questions, items, meta)
     _audit(wb.create_sheet("Audit"), calc, meta)
     wb.save(path)
     return path
@@ -125,7 +125,7 @@ def _pressure(ws, gas, g, calc):
     idx = g.get("index_path")
     ws["A2"] = ("Index path: %s m, total %s %s, verdict: %s" % (v(idx["length_m"]), v(idx["total"]), v(g["unit"]), idx["verdict"])) if idx else "Index path: unknown"
     r = _header(ws, 4, ["Section", "From", "To", "Floor", "Drawn m", "Floors crossed", "Design m", "Flow L/min", "Written mm", "Computed mm",
-                        "Used mm", "Size source", "Written differs", "Drop", "Cumulative drop", "Notes"])
+                        "Used mm", "Size source", "Written differs", "Drop (%s)" % v(g["unit"]), "Cumulative drop (%s)" % v(g["unit"]), "Notes"])
     rows = {x["id"]: x for x in g["rows"]}
     order = list(reversed(idx["rows"])) if idx else []
     rest = [x["id"] for x in g["rows"] if x["id"] not in set(order)]
@@ -151,19 +151,34 @@ def _pressure(ws, gas, g, calc):
     _widths(ws, [10, 26, 26, 20, 9, 8, 9, 10, 10, 11, 9, 11, 14, 10, 14, 70])
 
 
-def _items(ws, model, calc, questions, items):
+def _items(ws, model, calc, questions, items, meta=None):
     ws["A1"] = "Items to check: everything left out of the calculation, questions beyond the first %d, listed items" % len(questions)
     ws["A1"].font = BOLD
     r = _header(ws, 3, ["Kind", "Floor", "Place x (m)", "Place y (m)", "Gas", "Units", "Metres", "Reason", "Action for the engineer"])
     s = model["scale"]
     floor = {sh["id"]: sh["name"] for sh in model["sheets"]}
-    for x in calc["excluded"]:
-        sheet, at = _first_place(x)
-        vals = [x["kind"], floor.get(sheet, UNKNOWN), round(at[0] * s, 2) if at else UNKNOWN, round(at[1] * s, 2) if at else UNKNOWN,
-                x.get("gas") or "any", x["units"], x["metres"], x["reason"], _action(x["kind"])]
+    def put(vals):
+        nonlocal r
         for c, val in enumerate(vals, 1):
             ws.cell(r, c, val)
         r += 1
+    for x in calc["excluded"]:
+        if x["kind"] == "terminal_symbol_without_pipe" and x.get("places"):      # one row per symbol, at its place
+            for p in x["places"]:
+                at = p.get("at")
+                put([x["kind"], floor.get(p.get("sheet"), UNKNOWN), round(at[0] * s, 2) if at else UNKNOWN, round(at[1] * s, 2) if at else UNKNOWN,
+                     "any", 1, 0.0, "%s (%s): %s" % (p.get("name"), p.get("symbol"), x["reason"]), _action(x["kind"])])
+            continue
+        sheet, at = _first_place(x)
+        if sheet is None and at:
+            sheet = _sheet_at(model, at)
+        put([x["kind"], floor.get(sheet, UNKNOWN), round(at[0] * s, 2) if at else UNKNOWN, round(at[1] * s, 2) if at else UNKNOWN,
+             x.get("gas") or "any", x["units"], x["metres"], x["reason"], _action(x["kind"])])
+    for nj in calc.get("not_judged", []):                 # every gas whose paths are not judged, with the reasons
+        put(["paths not judged", "all", UNKNOWN, UNKNOWN, nj["gas"], 0, 0.0, "; ".join(nj["reasons"]) or "see the questions",
+             "settle the reasons listed; the verdict follows"])
+    for a in (meta or {}).get("answers_not_applied_list", []):
+        put(["answer not applied", "-", "-", "-", "any", 0, 0.0, "%s: %s" % (a["id"], a["reason"]), "check the answer; it changed nothing"])
     for q in items:
         p = q["places"][0] if q["places"] else {}
         vals = ["question: " + q["kind"], p.get("floor") or UNKNOWN, p.get("xy_m", [UNKNOWN])[0], p.get("xy_m", [UNKNOWN, UNKNOWN])[1], q.get("gas") or "any",
@@ -186,6 +201,14 @@ ACTIONS = {"layer_unconfirmed": "confirm the layer's gas and diameter (layer tab
            "unknown_flow": "give the group's department", "terminal_symbol_without_pipe": "draw its pipes, or confirm it is not a unit",
            "unit_without_group": "draw its valve box, or say which group it belongs to", "unit_near_pipe_end": "answer: attach the unit to the pipe end?",
            "unit_not_attached": "none (the engineer said it is not fed)"}
+
+
+def _sheet_at(model, xy):
+    for sh in model.get("sheets", []):
+        b = sh["bbox"]
+        if b[0] <= xy[0] <= b[2] and b[1] <= xy[1] <= b[3]:
+            return sh["id"]
+    return None
 
 
 def _first_place(x):
