@@ -54,3 +54,40 @@ Module boundaries inside the bundle; the tolerance values (kept in one config fi
 ## Verification limits
 Reference workbooks exist for Royal, Karbala and Al-Warith. Agreement with them is evidence, not proof: the
 engineer's workbooks contain known slips. Hospital 7 stays held out and is run once, frozen.
+
+## Amendment 1 — owner's direction and decisions, 2026-12-09 (evening)
+The button is built for the future input: an **organised drawing**, every pipe on its own layer that carries the
+gas name, its colour and the diameter. Today's hospitals are not organised this way; they test the calculation,
+they are not the acceptance standard for reading. Consequences:
+- No rule exists to rescue a disorganised drawing. What does not meet the convention is a listed deviation with
+  its place. Gap healing is limited to drafting tolerance (ends that miss by centimetres), never metres.
+- **Diameter:** from the layer name first; a size text beside the pipe is used when the layer gives none; when
+  both exist and differ, a question, neither is used until answered.
+- **Layer names are the engineer's own.** The application proposes gas and diameter for each candidate layer
+  (from its name, colour and what its lines touch) and asks once in a confirmation table; answers are kept for
+  later projects. A layer not confirmed is excluded and listed, never calculated.
+- **A drawing that deviates:** calculate what is sound, exclude what deviates, and say so. The summary sheet
+  states first whether the result is COMPLETE or INCOMPLETE, with the number of units and metres of pipe left
+  out. A path verdict (within limit) is given only for a path whose every part was read; otherwise it is
+  "not judged".
+- Flow still needs the terminal units, valve boxes and source in the drawing; their meaning comes from the block
+  table the engineer supplies (separate design), until then from the confirmation of symbols.
+
+## Amendment 2 — independent review of bdeccae (2026-12-09)
+Evidence in the development log outside the repository. Findings to correct before any export work:
+1. Gas identity by layer name alone is not enough: lines of one gas drawn on another gas's layer in the first
+   gas's colour were calculated under the wrong gas. General rule: where a line's own colour equals another gas
+   layer's colour, or the size texts of gas A sit on pipes of layer B, the gas of those lines is a conflict:
+   asked, and blocked until answered.
+2. No "within limit" verdict when units entered virtually, are unconnected, or pipe is isolated on that gas.
+3. Every terminal symbol ends as exactly one of: unit on the network, unit unconnected (listed), or listed as
+   not a unit with its reason. None disappears.
+4. Candidate gas layers are found without requiring valve boxes: line ends at units, riser marks and plant count.
+5. A size text is ambiguous relative to its own distance from the nearest pipe, not by a fixed tie margin; a
+   written size narrower than both neighbours along a path is listed.
+6. An estimated diameter is never smaller than the largest written diameter downstream of it.
+7. No source proven: candidates are trunk ends that feed nothing; asked by picture or click; flows of groups and
+   floors, which do not depend on the source, are still exported.
+Thresholds in config carry their evidence (drawings, n, spread) or are marked "provisional, unproven".
+Vocabulary that names blocks of particular drawings moves to a learned-symbols file filled by confirmation, not
+shipped defaults; the reader must work without it by asking.
