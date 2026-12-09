@@ -263,7 +263,7 @@ def plan_from_equipment(state, eq, project, drop_m=0.6, pendant_rule=None):
     for i in eq.issues:
         unresolved.append({"id": f"E-{i['kind'].upper()}-{i['id']}", "decision": i["kind"], "proposal": i["detail"]})
     from ..understand.rooms import shaft_label_items
-    unresolved += shaft_label_items(spaces)                    # engine 4.0: shaft labels overruled by size and evidence
+    unresolved += shaft_label_items(spaces, state["f"])                    # engine 4.0: shaft labels overruled by size and evidence
     plan = {"version": "architect-3.3", "mode": "equipment", "pendant_table": dict(pend, rule=pendant_rule[0] if pendant_rule else None),
             "hospital_beds": project.get("hospital_beds"), "alignment": {k: "marked riser" for k in eq.risers},
             "source": source, "floor_alignment": align, "risers": risers, "zones": zones, "circuits": circuits,

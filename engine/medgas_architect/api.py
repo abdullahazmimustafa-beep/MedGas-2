@@ -121,7 +121,8 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
                rules=dict({k: count.get(k, 0) for k in ("PASS", "FAIL", "REVIEW", "UNVERIFIED", "NOT CHECKED", "NOT CHECKABLE")},
                           attention=[{"id": x["id"], "status": x["status"], "statement": x["statement"], "measured": str(x.get("measured"))}
                                      for x in rules if x["status"] in ("FAIL", "REVIEW", "UNVERIFIED")]),
-               for_engineer=[{"id": u["id"], "question": u.get("decision"), "note": u.get("proposal")} for u in P.get("unresolved", [])]
+               for_engineer=[dict({"id": u["id"], "question": u.get("decision"), "note": u.get("proposal")},
+                                  **{k: u[k] for k in ("floor", "where_m") if u.get(k) is not None}) for u in P.get("unresolved", [])]
                             + list(chk.get("items") or []),
                pressure_within_limit=V["summary"].get("pressure_within_limit"))
     n_fail = count.get("FAIL", 0)

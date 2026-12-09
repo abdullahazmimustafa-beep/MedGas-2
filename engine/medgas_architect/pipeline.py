@@ -192,7 +192,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     CHK = check_run(V, P, N, C, reg, floors, state["f"])       # task M: every breach of the run's invariants is an item
     meta["check"] = CHK
     export_excel(xlsx_out, state, P, N, C, dict(V, independent=IV), meta)
-    add_check_markers(dxf_out, CHK, state["f"])
+    add_check_markers(dxf_out, CHK, state["f"], plan_items=P.get("unresolved"))
     cp.append({"stage": "export+validate", "s": round(t_iv - t, 1), "validation": V["summary"]})
     cp.append({"stage": "independent-verification", "s": round(time.time() - t_iv, 1), "verdict": IV["verdict"], "summary": IV["summary"]})
     _json(out / "calculation.json", C)
@@ -263,7 +263,7 @@ def resume_after_export(arch, out, *, project=None, maps=True):
     CHK = check_run(V, P, N, C, reg, floors, state["f"])
     meta["check"] = CHK
     export_excel(xlsx_out, state, P, N, C, dict(V, independent=IV), meta)
-    add_check_markers(dxf_out, CHK, state["f"])
+    add_check_markers(dxf_out, CHK, state["f"], plan_items=P.get("unresolved"), clear=True)
     _json(out / "calculation.json", C); _json(out / "validation.json", V); _json(out / "independent-verification.json", IV)
     _json(out / "check-items.json", CHK)
     if P.get("mode") == "equipment":

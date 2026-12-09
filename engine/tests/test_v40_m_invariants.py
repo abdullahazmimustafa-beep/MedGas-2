@@ -304,9 +304,38 @@ def test_a_small_room_kept_as_a_shaft_against_other_evidence_is_listed(other):
     sp = next(iter(S["spaces"].values()))
     reg = sp.region_at(*[v / 1.0 for v in (2.0, 1.5)])
     assert reg.kind == "shaft"
-    items = RM.shaft_label_items(S["spaces"])
+    items = RM.shaft_label_items(S["spaces"], S["f"])
     assert len(items) == 1 and reg.id in items[0]["id"] and other.split()[0] in items[0]["proposal"]
     assert "kept as a shaft" in items[0]["decision"]
+    # review I3: a local item carries its place (region centroid in metres) and floor
+    assert items[0]["floor"] == reg.floor and items[0]["where_m"] == [round(reg.centroid[0] * S["f"], 2), round(reg.centroid[1] * S["f"], 2)]
+
+
+def test_a_shaft_label_item_is_marked_on_the_output_drawing(tmp_path):
+    """review I3: P-SHAFTLABEL items reach job-result with where_m and get one MG-CHECK marker each (drawing in cm)."""
+    r = _job(tmp_path, {"rooms_per_side": 4, "room_w": 4.0, "room_d": 4.0, "unit": "cm", "room_labels": {"0,0": "LOBBY"},
+                        "extra_texts": [("SHAFT", 2.0, 1.0)]})
+    sh = [x for x in r["for_engineer"] if x["id"].startswith("P-SHAFTLABEL")]
+    assert len(sh) == 1 and sh[0]["where_m"] and sh[0]["floor"]
+    circles, texts, layer = _markers(r["files"]["dxf"])
+    assert layer and texts.count("P-SHAFTLABEL") == 1
+    x, y = sh[0]["where_m"]
+    assert any(abs(c[0] / 100 - x) < 1e-6 and abs(c[1] / 100 - y) < 1e-6 and abs(c[2] - 50) < 1e-6 for c in circles)
+    located = [x for x in r["for_engineer"] if x.get("where_m")] + [x for x in r["outlets"]["not_routed"] if x.get("where_m")]
+    assert len(circles) == len(texts) == len(located)
+
+
+def test_markers_written_again_replace_the_earlier_ones(tmp_path):
+    """review M4: a resumed run rewrites the MG-CHECK markers instead of adding a second set."""
+    from medgas_architect.export.dxf_out import add_check_markers
+    p = tmp_path / "out.dxf"
+    ezdxf.new().saveas(str(p))
+    chk = {"items": [{"code": "I-PRESSURE", "where_m": [1.0, 2.0]}], "not_routed": [{"id": "D1", "where_m": [3.0, 4.0]}]}
+    add_check_markers(p, chk, 1.0, clear=True)
+    add_check_markers(p, chk, 1.0, clear=True)
+    assert len(_markers(p)[0]) == 2
+    add_check_markers(p, {"items": [], "not_routed": []}, 1.0, clear=True)
+    assert _markers(p)[0] == []
 
 
 def test_a_small_room_with_only_a_shaft_label_is_not_listed():
@@ -314,4 +343,4 @@ def test_a_small_room_with_only_a_shaft_label_is_not_listed():
     from medgas_architect.understand import rooms as RM
     spec = {"rooms_per_side": 4, "room_w": 4.0, "room_d": 4.0, "room_labels": {"0,0": None}, "extra_texts": [("SHAFT", 2.0, 1.0)]}
     _, S, _ = understand_spec(spec)
-    assert RM.shaft_label_items(S["spaces"]) == []
+    assert RM.shaft_label_items(S["spaces"], S["f"]) == []

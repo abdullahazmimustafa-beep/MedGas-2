@@ -611,26 +611,29 @@ def note_bedded_shape_circulation(spaces, demands):
     return len(held)
 
 
-def shaft_label_items(spaces):
+def shaft_label_items(spaces, f=None):
     """engine 4.0: one plan item per region whose shaft label was overruled (see classify): floor, region, label and
     area, for the engineer to confirm that the region is not a shaft. task M: also one per small region kept as a
     shaft although it carries other evidence (a circulation or department text, the corridor shape), so that the
-    rule's decision is visible. Sorted by floor and region id."""
+    rule's decision is visible. task M review I3: with the drawing scale ``f`` each item carries its floor and place
+    (``where_m``, the region centroid in metres) so it is marked on the output drawing. Sorted by floor and region id."""
     items = []
     for fid in sorted(spaces):
         regs = spaces[fid].regions
         for rid in sorted(regs, key=lambda k: (len(k), k)):
             r = regs[rid]
+            c = getattr(r, "centroid", None)
+            place = {"floor": fid, "where_m": [round(c[0] * f, 2), round(c[1] * f, 2)]} if f and c is not None else {}
             note = next((n for n in getattr(r, "notes", None) or [] if n.startswith(SHAFT_OVERRULED)), None)
             kept = next((n for n in getattr(r, "notes", None) or [] if n.startswith(SHAFT_KEPT)), None)
             if note:
                 items.append({"id": f"P-SHAFTLABEL-{fid}-{rid}", "decision": "region labelled as a shaft but larger than a shaft",
                               "proposal": f"floor {fid}, region {rid}: " + note[len(SHAFT_OVERRULED):].strip()
-                                          + ". Pipes may pass through it; if it is a shaft, answer the region as prohibited (no pipes) and run again."})
+                                          + ". Pipes may pass through it; if it is a shaft, answer the region as prohibited (no pipes) and run again.", **place})
             elif kept:
                 items.append({"id": f"P-SHAFTLABEL-{fid}-{rid}", "decision": "region labelled as a shaft and as another kind: kept as a shaft",
                               "proposal": f"floor {fid}, region {rid}: " + kept[len(SHAFT_KEPT):].strip()
-                                          + ". No pipe passes through it; if it is not a shaft, answer the region with its kind and run again."})
+                                          + ". No pipe passes through it; if it is not a shaft, answer the region with its kind and run again.", **place})
     return items
 
 

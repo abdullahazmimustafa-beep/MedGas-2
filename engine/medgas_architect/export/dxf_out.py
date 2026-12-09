@@ -130,24 +130,39 @@ CHECK_LAYER = "MG-CHECK"
 CHECK_RADIUS_M = 0.5
 
 
-def check_marks(check):
+def check_marks(check, plan_items=None):
     """(text, where_m) of every located item of a run's check (validate/invariants.py): the invariant items and the
-    outlets not routed, in the check's own order."""
+    outlets not routed, in the check's own order, then the plan items that carry a place (P-SHAFTLABEL; review I3),
+    marked with their id up to the floor part."""
     marks = [(i["code"], i["where_m"]) for i in check.get("items") or [] if i.get("where_m")]
     marks += [(f"NOT ROUTED {x['id']}", x["where_m"]) for x in check.get("not_routed") or [] if x.get("where_m")]
+    marks += [(_plan_code(u["id"], u.get("floor")), u["where_m"]) for u in plan_items or [] if u.get("where_m")]
     return marks
 
 
-def add_check_markers(dxf_path, check, f):
+def _plan_code(uid, floor):
+    uid = str(uid)
+    return uid.split(f"-{floor}-")[0] if floor and f"-{floor}-" in uid else uid
+
+
+def add_check_markers(dxf_path, check, f, plan_items=None, clear=False):
     """Task M: draw each located item on the OUTPUT drawing, layer MG-CHECK: a circle of 0.5 m and its short code,
     where the engineer fixes it (MG-ROUTE line, then recalculate). Nothing is written when no item has a place, so a
-    clean run's DXF is unchanged. The input drawing is never opened for writing."""
-    marks = check_marks(check)
-    if not marks:
+    clean run's DXF is unchanged. The input drawing is never opened for writing. ``clear`` (a resumed run writing into
+    a DXF that may already carry markers) removes the earlier MG-CHECK entities first (review M4)."""
+    marks = check_marks(check, plan_items)
+    if not marks and not clear:
         return 0
     import ezdxf
     doc = ezdxf.readfile(str(dxf_path))
     msp = doc.modelspace()
+    old = list(msp.query(f"*[layer=='{CHECK_LAYER}']")) if clear else []
+    for e in old:
+        msp.delete_entity(e)
+    if not marks:
+        if old:
+            doc.saveas(str(dxf_path))
+        return 0
     if CHECK_LAYER not in doc.layers:
         doc.layers.add(CHECK_LAYER, color=1)
     r, th = CHECK_RADIUS_M / f, 0.25 / f

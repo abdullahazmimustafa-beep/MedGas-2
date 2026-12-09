@@ -130,10 +130,13 @@ def export_excel(path, state, plan, net, calc, validation, meta):
                       "(Pressure sheets, column 'Unit drop'): the pipe level and the outlet level of this project are not set. "
                       "The pressure margin shown is therefore larger than the real one; the engineer adds the drop or sets the levels."])
     _sheet(wb, "Audit", ["Item", "Detail"], arows, [32, 120])
+    from .dxf_out import _plan_code
     chk = meta.get("check")
     if chk is not None:                     # task M: what the run could not settle, one row per item (validate/invariants.py)
         rows = [[i["code"], i["level"], i.get("gas") or "", i.get("floor") or "",
                  ", ".join(f"{v:g}" for v in i["where_m"]) if i.get("where_m") else "", i["message"]] for i in chk.get("items") or []]
+        rows += [[_plan_code(u["id"], u.get("floor")), "confirm", "", u.get("floor") or "", ", ".join(f"{v:g}" for v in u["where_m"]),
+                  f"{u.get('decision')}: {u.get('proposal')}"] for u in plan.get("unresolved") or [] if u.get("where_m")]
         rows += [["NOT ROUTED", "fix", "", x.get("floor") or "", ", ".join(f"{v:g}" for v in x["where_m"]) if x.get("where_m") else "",
                   f"outlet {x['id']}: {x.get('reason')}"] for x in chk.get("not_routed") or []]
         sc = chk.get("state_counts") or {}
