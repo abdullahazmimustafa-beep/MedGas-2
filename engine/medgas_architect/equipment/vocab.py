@@ -18,7 +18,14 @@ ROLES = [("avsu", r"A[VB]SU|ZONE\s*VALVE|VALVE\s*BOX|\bZVB\b"),
          ("plant", r"MANI[A-Z]*D|MANIFOLD|TANK|PUMP|CYLINDER|COMPRESS|DRYER|FILTER|PLANT|REFRIG|\bVIE\b|\bPSA\b|GENERATOR"),
          ("annotation", r"LOGO|ARROW|NORTH|TITLE|LEGEND|FLOWMETER"),
          ("terminal", r"OUTLET|BHU|BED\s*HEAD|PENDANT|BRIDGE|COLUMN|MODULE|GASES|\bGAS\b|\d\s*GAS|TERMINAL|HEADWALL|TRUNKING")]
-GAS_TOKEN = re.compile(r"(?<![A-Z0-9])(O2|N2O|MA4|MA7|SA7|VAC|AGSS|AGS|CO2|OXYGEN|VACUUM|SUCTION)(?![A-Z0-9])", re.I)
+BASE_GAS_TOKENS = ["O2", "N2O", "MA4", "MA7", "SA7", "VAC", "AGSS", "AGS", "CO2", "OXYGEN", "VACUUM", "SUCTION"]
+
+
+def _token_rx(alternatives):
+    return re.compile(r"(?<![A-Z0-9])(" + "|".join(alternatives) + r")(?![A-Z0-9])", re.I)
+
+
+GAS_TOKEN = _token_rx(BASE_GAS_TOKENS)
 COUNT = re.compile(r"(?<![A-Z0-9])(\d+)\s*-?\s*G(?:AS\w*)?\b", re.I)      # v3.3: GASESS, GASES2 are still a count
 THEATRE = ["O2", "N2O", "MA4", "SA7", "VAC", "AGSS"]
 RESUS = ["O2", "N2O", "MA4", "VAC", "AGSS"]
@@ -43,17 +50,19 @@ def _fold(s):
 def _layer_words():
     """task M: further gas words for layer names, from config/conventions.json "gas_layer_words" (configuration only)."""
     try:
-        words = json.loads((CONFIG / "conventions.json").read_text(encoding="utf-8")).get("gas_layer_words", {}).get("words", [])
+        cfg = json.loads((CONFIG / "conventions.json").read_text(encoding="utf-8")).get("gas_layer_words", {})
     except (OSError, ValueError):
-        words = []
-    return {norm(_fold(w["word"])): (w["gas"], bool(w.get("alone")), bool(w.get("generic")), _fold(w["word"]).upper()) for w in words}
+        cfg = {}
+    words = {norm(_fold(w["word"])): (w["gas"], bool(w.get("alone")), bool(w.get("generic")), _fold(w["word"]).upper())
+             for w in cfg.get("words", [])}
+    ctx = cfg.get("medical_context") or []
+    return words, (re.compile("|".join(f"(?:{_fold(x)})" for x in ctx), re.I) if ctx else re.compile(r"(?!x)x"))
 
 
-LAYER_WORDS = _layer_words()
+LAYER_WORDS, MEDICAL_CONTEXT = _layer_words()
 # phrases first, then longer words, so that SURGICAL AIR is read before AIR; the package's own tokens keep their order
 _EXTRA = sorted({v[3] for v in LAYER_WORDS.values()}, key=lambda w: (-len(w.split()), -len(w), w))
-LAYER_GAS_TOKEN = re.compile(r"(?<![A-Z0-9])(" + "|".join([r"\s*".join(map(re.escape, w.split())) for w in _EXTRA] + [GAS_TOKEN.pattern[len("(?<![A-Z0-9])("):-len(")(?![A-Z0-9])")]])
-                             + r")(?![A-Z0-9])", re.I)
+LAYER_GAS_TOKEN = _token_rx([r"\s*".join(map(re.escape, w.split())) for w in _EXTRA] + BASE_GAS_TOKENS)
 
 
 def _layer_canon(tok):
@@ -66,8 +75,9 @@ def gas_of_layer(name: str):
     ("+MEDİKAL GAZ O2 HATTI", "MEDICAL GAS VACUUM LINE"). Words other services also use (O2, CO2, VAC, VACUUM,
     SUCTION, AGS: fire CO2, pump suction, vacuum cleaning, O2 sensors) count only in a name that also says medical
     gas. Two different gases in one name: None (ambiguous). task M: the further words of config/conventions.json
-    "gas_layer_words" (other languages; case and diacritics ignored) follow the same rule; a generic word (AIR) yields
-    to a specific gas id in the same name."""
+    "gas_layer_words" (other languages; case and diacritics ignored) follow the same rule, except that a word other
+    services use (alone=false) needs a medical-gas name ("medical_context"), not a plain GAS or GAZ; a generic word
+    (AIR) yields to a specific gas id in the same name."""
     n = norm(name)
     for g, al in ALIASES.items():
         if n in al:
@@ -77,6 +87,8 @@ def gas_of_layer(name: str):
     if nf in LAYER_WORDS and LAYER_WORDS[nf][1]:
         return LAYER_WORDS[nf][0]
     toks = [m.group(1) for m in LAYER_GAS_TOKEN.finditer(up)]
+    # a configured word other services use (AIR, VIDE...) needs a medical-gas name, not just GAS / GAZ (fuel gas)
+    toks = [t for t in toks if not (norm(t) in LAYER_WORDS and not LAYER_WORDS[norm(t)][1]) or MEDICAL_CONTEXT.search(up)]
     alone = lambda t: t in UNAMBIGUOUS_GAS_TOKENS or (norm(t) in LAYER_WORDS and LAYER_WORDS[norm(t)][1])
     if not toks or not (MEDICAL_SIGNAL.search(up) or all(alone(t) for t in toks)):
         return None

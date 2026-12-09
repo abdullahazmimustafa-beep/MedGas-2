@@ -426,11 +426,11 @@
   "RISER",
   "DUCT",
   "شفت",
-  "SCHACHT",
+  "SCHACHT\\b",
   "INSTALLATIONSSCHACHT",
-  "GAINE",
+  "\\bGAINES?\\b",
   "\\bŞAFT\\b",
-  "CAVEDIO",
+  "\\bCAVEDIO",
   "\\bDUCTO\\b",
   "ШАХТА",
   "مجرى",
@@ -549,9 +549,9 @@
    "MG[-_ ]?ZONES?[-_ ](ID|NAME|LABEL|TEXT|TAG)"
   ]
  },
- "note_on_vocabulary_matching": "task M: every vocabulary of this file is matched ignoring case and diacritics (text and pattern are both folded: ŞAFT = SAFT, KORİDOR = KORIDOR, oxygène = OXYGENE). Words added in task M are whole words or explicit compounds (SCHACHT also reads German compounds such as INSTALLATIONSSCHACHT).",
+ "note_on_vocabulary_matching": "task M: every vocabulary of this file is matched ignoring case and diacritics (text and pattern are both folded: ŞAFT = SAFT, KORİDOR = KORIDOR, oxygène = OXYGENE). The patterns themselves are substrings unless they carry word bounds; the Latin-script shaft words added in task M are bounded (GAINE as a word, SCHACHT at a word end so German compounds such as INSTALLATIONSSCHACHT read, CAVEDIO at a word start); the Arabic and Cyrillic ones are not, so an article prefix still reads.",
  "gas_layer_words": {
-  "note": "task M: further words that name a gas in a layer name (equipment/vocab.gas_of_layer), matched as whole words, ignoring case and diacritics. alone=true: the word names the gas by itself (no other building service uses it), so a layer named only by it is a gas layer. alone=false: other services use it too (air conditioning, French 'vide' = void, industrial compressed air, vacuum cleaning), so it counts only in a name that also says medical gas, like O2 and VAC already do. generic=true: the word yields to a specific gas id in the same name (MA7 AIR is MA7). Phrases are matched before their last word (SURGICAL AIR before AIR). Block names (terminal gases) do not use this list.",
+  "note": "task M: further words that name a gas in a layer name (equipment/vocab.gas_of_layer), matched as whole words, ignoring case and diacritics. alone=true: the word names the gas by itself (no other building service uses it), so a layer named only by it is a gas layer. alone=false: other services use it too (air conditioning, fuel gas with air, French 'vide' = void, industrial compressed air, vacuum cleaning), so it counts only in a name that matches medical_context (a medical-gas name: MEDICAL GAS, MED GAS, GAZ MEDICAUX, MEDIKAL GAZ, MEDIZINISCHE GASE, MGPS, MG- prefix); a plain GAS or GAZ is not enough (review I1: NATURAL GAS AIR, LPG GAS - AIR, GAZ VIDE are fuel gas or other services). generic=true: the word yields to a specific gas id in the same name (MA7 AIR is MA7). Phrases are matched before their last word (SURGICAL AIR before AIR). Block names (terminal gases) do not use this list.",
   "words": [
    {
     "word": "SAUERSTOFF",
@@ -595,6 +595,12 @@
     "alone": false,
     "generic": true
    }
+  ],
+  "medical_context": [
+   "MED(ICAL|IKAL|ICAUX|ICALE|ICINAL|IZINISCHE[NRS]?)?\\W*GA[SZ]",
+   "\\bGA[SZ](ES|E)?\\W*MED",
+   "MGPS",
+   "^MG[-_]"
   ]
  }
 }
