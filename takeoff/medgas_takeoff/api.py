@@ -10,9 +10,13 @@ from . import VERSION  # noqa: F401
 
 def use_engine(path=None):
     """Put the engine bundle on the import path: ``path``, else MEDGAS_BUNDLE, else the engine/ folder beside this
-    package in the repository. Returns the folder used. The engine is imported, never copied or edited."""
+    package in the repository; when none of these holds it but the engine is importable already (the application's
+    job runner puts the installed bundle on the path), that one is used. Returns the folder used, or None."""
     folder = path or os.environ.get("MEDGAS_BUNDLE") or str(Path(__file__).resolve().parents[2] / "engine")
     if not (Path(folder) / "medgas_architect").is_dir():
+        import importlib.util
+        if path is None and importlib.util.find_spec("medgas_architect") is not None:
+            return None                       # the application put the installed engine bundle on the path already
         raise FileNotFoundError("engine bundle not found at %s (set MEDGAS_BUNDLE)" % folder)
     if folder not in sys.path:
         sys.path.insert(0, folder)
