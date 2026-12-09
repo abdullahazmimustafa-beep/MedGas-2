@@ -1,8 +1,8 @@
 {
   "format": "medgas-updates/1",
   "app": {
-    "latest": "2.0.0-alpha.3",
-    "notes": "MedGas 2, third alpha: engine 4.1. A marked drawing whose units sit just outside their zone or on a non-gas layer (with their gases written in the block) is read and drawn whole; these units are one item per floor to confirm, marked on the grey layer MG-CHECK-ASSUMED, instead of a fix per unit. The new-project screen no longer asks to prepare the drawing: upload it as received; the app reads it and asks you."
+    "latest": "2.0.0-alpha.4",
+    "notes": "MedGas 2, fourth alpha (engine 4.1 unchanged): the app now describes the workflow it runs. One list of five steps on the new-project screen and the project page: drawing check, questions, draw and calculate, complete connections (marked drawings only) and edit and recalculate; a step that does not apply is shown as not needed. A check of an unmarked drawing shows the positions read instead of zones and risers. The rules page is for drawings you mark yourself (optional). No change to colours, layout or calculations."
   },
   "bundles": [
     {

@@ -110,7 +110,7 @@ test('a suggested copy name keeps only safe characters', () => {
   const { copyName } = require('../lib/results');
   assert.strictEqual(copyName('مستشفى 7: "Royal" & co', 'recalc', '2026-12-07T10:35:12Z', 'R20261207103512', '.xlsx'),
     'مستشفى 7 Royal co - recalc - 2026-12-07 - R20261207103512.xlsx');
-  assert.strictEqual(copyName('', 'draw', null, 'R1', '.dxf'), 'MedGas - draw - R1.dxf');
+  assert.strictEqual(copyName('', 'draw', null, 'R1', '.dxf'), 'MedGas 2 - draw - R1.dxf');
 });
 
 test('previews go through the bridge and the run folder only', () => {

@@ -691,7 +691,7 @@
  "راجع أقطار المسار في «الحسابات»، ثم أعد الحساب.": "Review the diameters of the path in “Calculations”, then recalculate.",
  "راجع أقطار المقاطع على هذا المسار في «الحسابات»، أو قصّر المسار، ثم أعد الحساب.": "Review the section diameters on this path in “Calculations”, or shorten the path, then recalculate.",
  "راجع البند، وصحّح الرسم إن لم يكن الافتراض صحيحًا.": "Review the item, and correct the drawing if the assumption is wrong.",
- "راجع المشاكل أولًا، ثم عدّل ملف التعديل: خطوطك الجديدة بالبنفسجي، والمسارات الحالية بلون آخر.": "Review the problems first, then edit the edit file: your new lines are magenta, the current routes another colour.",
+ "راجع البنود أولًا (علامات MG-CHECK الحمراء تحتاج إجراء، والرمادية للمراجعة)، ثم صحّح في ملف التعديل: خطوطك الجديدة بالبنفسجي، والمسارات الحالية بلون آخر.": "Review the items first (red MG-CHECK markers need action, grey ones are to review), then correct in the edit file: your new lines are magenta, the current routes another colour.",
  "رجوع": "Back",
  "صفحة": "Page",
  "فقد الضغط فوق الحد في {0}: {1} {2} والحد {3}": "Pressure loss over the limit in {0}: {1} {2}, limit {3}",

@@ -97,7 +97,7 @@ function runDetails(outDir) {
 function copyName(project, kind, started, runId, ext) {
   const clean = (s) => String(s || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim();
   const day = started && !Number.isNaN(Date.parse(started)) ? new Date(started).toISOString().slice(0, 10) : '';
-  return [clean(project) || 'MedGas', clean(kind), day, clean(runId)].filter(Boolean).join(' - ') + ext;
+  return [clean(project) || 'MedGas 2', clean(kind), day, clean(runId)].filter(Boolean).join(' - ') + ext;
 }
 
 module.exports = { runDetails, coverage, calc, point, copyName };

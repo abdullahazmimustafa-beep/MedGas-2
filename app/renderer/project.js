@@ -370,7 +370,7 @@
     const busy = C.state.info.busy;
     return h('div', { class: 'handover' },
       h('div', { class: 'ho-head' }, h('span', { class: 'ho-step' }, String(step)), h('div', {}, h('b', {}, (run.meta || {}).chain ? tr('اكتملت الخطوات الآلية. دورك الآن: التعديل اليدوي.') : tr('الخطوة {0}: التعديل اليدوي.', [step])),
-        h('span', { class: 'muted' }, tr('راجع المشاكل أولًا، ثم عدّل ملف التعديل: خطوطك الجديدة بالبنفسجي، والمسارات الحالية بلون آخر.')))),
+        h('span', { class: 'muted' }, tr('راجع البنود أولًا (علامات MG-CHECK الحمراء تحتاج إجراء، والرمادية للمراجعة)، ثم صحّح في ملف التعديل: خطوطك الجديدة بالبنفسجي، والمسارات الحالية بلون آخر.')))),
       src ? h('div', { class: 'ho-row' }, withWho(h('button', { class: 'primary', onclick: () => window.MGProblems.open(p, src, phase, srcLabel) }, h('span', { class: 'pin', 'aria-hidden': 'true' }), tr('اعرض مشاكل التعديل اليدوي بالصور')), 'preview'), withWho(pdfBtn, 'preview'),
         h('span', { class: 'muted small' }, tr('من نتيجة: {0}', [srcLabel]))) : null,
       h('div', { class: 'ho-drop' }, h('div', {}, h('b', {}, tr('أدخل الملف المعدّل')), h('span', { class: 'muted small' }, tr('بعد أن تحفظ تعديلاتك: اختر الملف هنا ليُعاد الحساب على خطوطك.'))),
