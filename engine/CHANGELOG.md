@@ -78,6 +78,25 @@
     "room name not recognised"; its positions of a confirmed patient role are `ambiguous` with that reason instead of
     `excluded`, so a `room_kind_label` card is built (unconfirmed roles keep their earlier outcome). A label answer settles them. Recognised non-clinical names and
     rooms named only by codes or numbers are unchanged.
+- **Never silently wrong** (task M, `validate/invariants.py`; owner decision 2026-12-09: what the run cannot settle reaches
+  the engineer as a visible item instead of being fixed case by case). At the end of every draw run (and of a resumed
+  run) the engine checks its own outputs: `I-OUTLETS` (routed + listed not routed = planned; every outlet not routed has
+  id, floor, position and reason), `I-ENVELOPE` (no pipe segment outside the building by the validator's own test; one
+  item per connected run of one gas), `I-PRESSURE` (each gas within its limit, or the worst terminal, drop and limit are
+  named together with the sections of that path still below the largest diameter the gas uses; a section without a table
+  value is a "not calculated" item). On the questions stage `I-ANSWERS` reports a card about a subject the answers file
+  already answers. Each breach is a `for_engineer` item `{id, question, note, code, level, gas, floor, where_m, message}`,
+  a row of the workbook sheet "Items to check", and, when it has a place, a circle (0.5 m) with its code on layer
+  `MG-CHECK` of the output DXF (outlets not routed too). `check-items.json` holds the items, `not_routed` (with
+  `where_m`) and the state of every position (`settled | assumed | unknown | failed`); `job-result.json` adds
+  `outlets.states` and `outlets.not_routed[].where_m`, and the message starts "Done with N items to check" (N = outlets
+  not routed + for_engineer items). Nothing is re-routed or re-sized: network.json and calculation.json are unchanged.
+- **Vocabulary** (configuration only, `config/conventions.json`): shaft words SCHACHT (and German compounds),
+  INSTALLATIONSSCHACHT, GAINE, ŞAFT, CAVEDIO, DUCTO, ШАХТА, مجرى, شافت; gas-layer words `gas_layer_words` (SAUERSTOFF,
+  OXYGÈNE, SURGICAL AIR, MEDICAL AIR alone; VAKUUM, VIDE, DRUCKLUFT, AIR only in a name that also says medical gas, AIR
+  and DRUCKLUFT yielding to a specific gas id). Every vocabulary of the file is matched ignoring case and diacritics.
+- **Shaft label kept against other evidence** is listed (`P-SHAFTLABEL`): a small room the rule keeps as a shaft although it
+  also carries a circulation or department text is no longer decided silently (its kind and the routing are unchanged).
 
 ## 3.3 (2026-12-07)
 One defect with one root: the gases of a unit were read from the block NAME only. Checked against the engineer's own

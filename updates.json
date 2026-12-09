@@ -33,8 +33,8 @@
       "name": "medgas-architect",
       "version": "4.0",
       "file": "bundles/medgas-architect-v4.0.zip",
-      "sha256": "680be6241fb9e3018282ab51098bac6d8b0eb60d16ca241102ab290a72ddb9e7",
-      "bytes": 291528,
+      "sha256": "539ae968af89641e39859c5e62478ea8e0457adec7de470d7e5c6e43e7af326d",
+      "bytes": 300519,
       "notes": "4.0: a drawing with no marks is read and planned automatically (a drawing with marks is routed as before); the engine asks the engineer picture questions about what it could not settle (symbol roles, room kinds, rooms a pipe crosses) and takes the answers from an answers file; an agent can look at pictures of unnamed rooms. Earlier versions stay installed beside it."
     }
   ],
