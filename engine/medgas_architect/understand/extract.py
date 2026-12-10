@@ -78,17 +78,19 @@ class Drawing:
     hatches: list           # [(layer, pattern, [(x, y), ...] outer ring, owner_or_None)]
     layers: dict            # name -> entity count
     extents: tuple
+    arcs: list = field(default_factory=list)   # 5.0: [(cx, cy, r, x0, y0, x1, y1, sweep_deg, layer, owner_or_None)]
 
     def to_json(self):
         return {"source": self.source, "insunits": self.insunits, "extents": self.extents, "layers": self.layers,
                 "blocks": [asdict(b) for b in self.blocks], "texts": [asdict(t) for t in self.texts],
-                "segments": self.segments, "hatches": self.hatches}
+                "segments": self.segments, "hatches": self.hatches, "arcs": self.arcs}
 
     @staticmethod
     def from_json(d):
         return Drawing(d["source"], d["insunits"], [BlockInstance(**b) for b in d["blocks"]],
                        [Text(**t) for t in d["texts"]], [tuple(s) for s in d["segments"]],
-                       [tuple(h) for h in d["hatches"]], d["layers"], tuple(d["extents"]))
+                       [tuple(h) for h in d["hatches"]], d["layers"], tuple(d["extents"]),
+                       [tuple(a) for a in d.get("arcs", [])])
 
 
 _NORMALISERS = None
@@ -259,7 +261,7 @@ def extract(path, *, max_depth=6) -> Drawing:
     _SIG_CACHE.clear()
     doc = ezdxf.readfile(str(path))
     msp = doc.modelspace()
-    blocks, texts, segs, hatches = [], [], [], []
+    blocks, texts, segs, hatches, arcs = [], [], [], [], []
     layers = {}
     counter = {"b": 0, "t": 0}
 
@@ -323,6 +325,14 @@ def extract(path, *, max_depth=6) -> Drawing:
         for a in s:
             if a[0] != a[2] or a[1] != a[3]:
                 segs.append((a[0], a[1], a[2], a[3], layer, parent))
+        if t == "ARC" and s:                 # 5.0: arcs are also kept as arcs (door swings); ends from the drawn polyline
+            try:
+                c = e.dxf.center
+                cx = -c.x if e.dxf.extrusion.z < 0 else c.x
+                sweep = (e.dxf.end_angle - e.dxf.start_angle) % 360.0
+                arcs.append((float(cx), float(c.y), float(e.dxf.radius), s[0][0], s[0][1], s[-1][2], s[-1][3], float(sweep), layer, parent))
+            except Exception:
+                pass
 
     for e in msp:
         visit(e, 0, None, None)
@@ -330,7 +340,7 @@ def extract(path, *, max_depth=6) -> Drawing:
     allx = [s[0] for s in segs] + [s[2] for s in segs] + [b.bbox[0] for b in blocks] + [b.bbox[2] for b in blocks]
     ally = [s[1] for s in segs] + [s[3] for s in segs] + [b.bbox[1] for b in blocks] + [b.bbox[3] for b in blocks]
     ext = (min(allx), min(ally), max(allx), max(ally)) if allx else (0, 0, 0, 0)
-    d = Drawing(str(path), int(doc.header.get("$INSUNITS", 0)), blocks, texts, segs, hatches, layers, ext)
+    d = Drawing(str(path), int(doc.header.get("$INSUNITS", 0)), blocks, texts, segs, hatches, layers, ext, arcs)
     return canonical(d)
 
 
@@ -359,4 +369,6 @@ def canonical(d: Drawing) -> Drawing:
     d.hatches = sorted(((h[0], h[1], h[2], remap.get(h[3]) if h[3] else None) for h in d.hatches),
                        key=lambda h: (r(min(p[0] for p in h[2])), r(min(p[1] for p in h[2])), h[0], len(h[2])))
     d.layers = dict(sorted(d.layers.items()))
+    d.arcs = sorted((tuple(a[:9]) + (remap.get(a[9]) if a[9] else None,) for a in getattr(d, "arcs", [])),
+                    key=lambda a: tuple(r(v) for v in a[:8]) + (a[8],))
     return d

@@ -72,6 +72,8 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
     project = project or {}
     d = _cached_extract(dxf, cache_dir)
     f, unit_ev = FL.determine_unit(d, unit or project.get("unit"))
+    from . import frames as FR                             # 5.0: sheet frames and far-off entities leave the reading
+    d, frame_report = FR.clean(d, f, project.get("frame_answers"))
     floors = [x for x in FL.find_floors(d, f)]
     plan_floors = [x for x in floors if not x.auxiliary]
     # Room labels no vocabulary reads go to the agent once per distinct text (never per room).
@@ -156,6 +158,9 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
         "agent": {"log": ex.log, "live_calls": ex.calls, "accepted_family_decisions": agent_used,
                   "accepted_room_label_decisions": room_agent, "unknown_room_labels": len(unknown)},
         "answers": answers_info,
+        "frames": {"rectangles": [dict(r, bbox=list(r["bbox"])) for r in frame_report["rectangles"] if r["verdict"] in ("frame", "uncertain")],
+                   "questions": frame_report["questions"], "far_off": frame_report["far_off"],
+                   "removed_segments": frame_report["removed_segments"]},
         "pictures": pictures["entries"],
         "registry_summary": summ,
         "programme": {"by_department": programme, "approved": approved,
