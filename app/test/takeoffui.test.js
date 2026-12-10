@@ -238,6 +238,21 @@ test('a question with numbered places offers its options as buttons, each with i
   assert.strictEqual(T.openBlocking(DEAD.questions, ans), 0);
 });
 
+test('at most 25 questions are on screen; the rest are announced as "n more after you answer these"', async () => {
+  const base = DEAD.questions.find((x) => x.kind === 'dead_end');
+  const mk = (i) => Object.assign(JSON.parse(JSON.stringify(base)), { id: 'dead_end|O2|F' + i });
+  const doc = { questions: Array.from({ length: 25 }, (_, i) => mk(i)), items_to_check_questions: Array.from({ length: 7 }, (_, i) => mk(100 + i)) };
+  assert.deepStrictEqual([T.onScreen(doc).shown.length, T.onScreen(doc).more], [25, 7]);
+  assert.strictEqual(T.onScreen({ questions: Array.from({ length: 40 }, (_, i) => mk(i)), items_to_check_questions: [] }).shown.length, 25);
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: doc, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(null, doc) }), takeoffImage: async () => ({ ok: false }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' });
+  assert.strictEqual(view.byClass('qs-li').length, 25);
+  assert.ok(allText(view).includes('7 أسئلة أخرى بعد أن تجيب عن هذه'), allText(view).slice(0, 300));
+});
+
 // ---------- the result ----------
 test('the result view takes every figure from takeoff.json', () => {
   const v = R.resultView(FX('takeoff-incomplete.json'), DEAD);

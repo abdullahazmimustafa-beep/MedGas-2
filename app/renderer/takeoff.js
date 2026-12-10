@@ -76,6 +76,12 @@
       return { value: o, label, recommended: q.recommended !== null && q.recommended !== undefined && same(q.recommended, o) };
     });
   }
+  // what the questions page shows: at most CAP questions; the others are counted ("n more after you answer these")
+  const CAP = 25;
+  function onScreen(doc) {
+    const top = (doc && doc.questions) || [], rest = (doc && doc.items_to_check_questions) || [];
+    return { shown: top.slice(0, CAP), more: rest.length + Math.max(0, top.length - CAP) };
+  }
   // the questions that still block (a gas, units or a verdict) and have no saved answer in this run's answers file
   const openBlocking = (qs, doc) => (qs || []).filter((q) => q.blocks && q.blocks.level !== 'none' && !((doc && doc.answers) || {})[q.id]).length;
   const unitText = (u) => (typeof u === 'number' ? u + ' m' : String(u === undefined || u === null ? '' : u));
@@ -147,16 +153,17 @@
     const runId = arg && arg.runId;
     const r = await load(runId);
     if (!r) return;
-    const qs = (r.questions && r.questions.questions) || [];
-    const more = (r.questions && r.questions.items_to_check_questions) || [];
-    const all = qs.concat(more);
+    // at most CAP questions at a time (the takeoff's own order: what blocks most first); the rest wait in "Items to check"
+    const { shown: qs, more: moreN } = onScreen(r.questions);
+    const more = [];
+    const all = qs;
     let doc = r.answers;
     const edits = {};
     const top = h('div', { class: 'qs-sum' });
     const paintTop = () => top.replaceChildren(...[
       h('span', { class: 'chip' }, trn(all.length, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا'])),
       h('span', { class: 'chip' + (openBlocking(all, doc) ? ' warn' : ' ok') }, tr('تمنع الحكم بلا جواب: {0}', [openBlocking(all, doc)])),
-      more.length ? h('span', { class: 'chip' }, tr('في «بنود للتحقق»: {0}', [more.length])) : null].filter(Boolean));
+      moreN ? h('span', { class: 'chip' }, trn(moreN, ['سؤال آخر بعد أن تجيب عن هذه', 'سؤالان آخران بعد أن تجيب عن هذه', '{0} أسئلة أخرى بعد أن تجيب عن هذه', '{0} سؤالًا آخر بعد أن تجيب عن هذه']), ' · ', tr('في «بنود للتحقق»')) : null].filter(Boolean));
 
     async function save(items) {
       const res = await C.api.takeoffAnswer(runId, items);
@@ -316,7 +323,7 @@
           h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى')))));
   }
 
-  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, optionButtons, openBlocking, layerQuestions, otherQuestions };
+  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, onScreen, CAP, optionButtons, openBlocking, layerQuestions, otherQuestions };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGTakeoff = Object.assign(api, { init(ctx) { C = ctx; }, viewStart, viewRun, viewQuestions, viewResult, onProgress });
 })(typeof window !== 'undefined' ? window : globalThis);
