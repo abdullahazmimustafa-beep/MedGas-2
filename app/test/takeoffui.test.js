@@ -272,7 +272,7 @@ test('the result view takes every figure from takeoff.json', () => {
   // unknown stays unknown, never zero
   const tk = FX('takeoff-complete.json'); tk.calc.gases.O2.source_flow_lpm = null; delete tk.calc.gases.O2.index_path;
   const u = R.resultView(tk, { questions: [] }).gases.find((g) => g.gas === 'O2');
-  assert.deepStrictEqual([u.sourceFlow, u.drop, u.verdict], ['unknown', 'unknown', 'not judged']);
+  assert.deepStrictEqual([u.sourceFlow, u.drop, u.estimate, u.verdict], ['unknown', 'not judged', null, 'not judged']);
 });
 
 test('the result screen shows the status line and the per-gas figures of the fixture, and opens the workbook and the folder', async () => {

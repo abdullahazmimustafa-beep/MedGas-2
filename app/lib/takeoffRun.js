@@ -92,7 +92,7 @@ function resultView(tk, questions) {
     const pressure = !!g.pressure;
     return { gas, status: g.status || UNKNOWN, sourceFlow: num(g.source_flow_lpm), sourceFlowPartial: g.source_flow_partial === true ? true : g.source_flow_partial === false ? false : UNKNOWN,
       // a number only for a judged path; not judged: the words, and the estimate with computed sizes kept apart
-      drop: !pressure || !idx ? UNKNOWN : idx.verdict === 'not judged' ? 'not judged' : num(idx.total),
+      drop: !pressure ? UNKNOWN : !idx || idx.verdict === 'not judged' ? 'not judged' : num(idx.total),
       estimate: pressure && idx && idx.verdict === 'not judged' && typeof idx.total_computed === 'number' ? idx.total_computed : null, limit: pressure ? num(g.limit) : null, unit: pressure ? (g.unit || UNKNOWN) : null,
       verdict: pressure ? (idx ? idx.verdict : 'not judged') : 'flow only', notJudgedBecause: (g.not_judged_because || []).slice() };
   });
