@@ -266,9 +266,12 @@ def test_a_source_question_with_no_candidate_offers_every_open_end_on_whole_floo
     assert [c["tag"] for c in ends] == list(range(1, len(ends) + 1))
     assert [c["option"] for c in ends] == q["options"][:-1]
     assert all(p.get("whole_floor") is True for p in q["places"])
-    assert sorted({p["floor"] for p in q["places"]}) == ["GROUND FLOOR PLAN"]     # the one open end: the source run's far end
-    assert len(ends) == 1 and ends[0]["xy"] == [synthetic.SOURCE_X * 1000.0, 12000.0]
-    assert q["text"].endswith("(2 options: 1 numbered open pipe end(s), or the source is not in this drawing)")
+    # the open end first (the source run's far end), then the pipe ends at riser marks (a source may come up a riser
+    # from a floor that is not drawn): a drawing whose pipes all end at units, boxes and risers still has options
+    assert ends[0]["xy"] == [synthetic.SOURCE_X * 1000.0, 12000.0] and ends[0]["label"] == "open pipe end"
+    assert [c["label"] for c in ends[1:]] == ["pipe end at a riser mark"] * (len(ends) - 1) and len(ends) >= 2
+    assert sorted({p["floor"] for p in q["places"]}) == ["FIRST FLOOR PLAN", "GROUND FLOOR PLAN"]
+    assert q["text"].endswith("(%d options: %d numbered pipe end(s) (open ends, riser marks), or the source is not in this drawing)" % (len(ends) + 1, len(ends)))
     assert q["recommended"] is None
 
 

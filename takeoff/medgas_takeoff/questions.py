@@ -78,7 +78,8 @@ def _sheet_of(model, xy):
 
 
 def _open_ends(model, net, gas):
-    """Every open end of the gas's pipes (an end at no symbol and no riser mark), trunk ends first, as source options:
+    """Every open end of the gas's pipes (an end at no symbol), then every pipe end at a riser mark (the source may come
+    up a riser from a floor that is not drawn), trunk ends first, as source options:
     [{"id": "cand:<node>", "node", "sheet", "xy"}]. Used when no source candidate can be proven."""
     s = model["scale"]
     tol = max(C.NODE_TOL_M, C.HEAL_MAX_M) / s
@@ -96,14 +97,15 @@ def _open_ends(model, net, gas):
         if c["gas"] != gas:
             continue
         for e in c["ends"]:
-            if e["kind"] != "open":
+            if e["kind"] not in ("open", "riser"):
                 continue
             near = min(loose.get(c["sheet"], []), key=lambda n: (math.hypot(net["nodes"][n]["xy"][0] - e["p"][0], net["nodes"][n]["xy"][1] - e["p"][1]), n), default=None)
             if near is None or near in seen or math.hypot(net["nodes"][near]["xy"][0] - e["p"][0], net["nodes"][near]["xy"][1] - e["p"][1]) > tol:
                 continue
             seen.add(near)
             out.append({"id": "cand:%s" % near, "node": near, "sheet": c["sheet"], "xy": list(net["nodes"][near]["xy"]),
-                        "rank": (c.get("role") == "zone", c["sheet"], -c.get("len_m", 0.0), near)})
+                        "label": "open pipe end" if e["kind"] == "open" else "pipe end at a riser mark",
+                        "rank": (e["kind"] != "open", c.get("role") == "zone", c["sheet"], -c.get("len_m", 0.0), near)})
     out.sort(key=lambda c: c["rank"])
     for c in out:
         c.pop("rank")
@@ -238,15 +240,15 @@ def build(model, networks, calc):
                 ch = _open_ends(model, net, gas)[:C.SOURCE_OPEN_ENDS_MAX]
                 places, by_sheet = [], defaultdict(list)
                 for i, c in enumerate(ch):
-                    by_sheet[c["sheet"]].append({"tag": i + 1, "option": c["id"], "label": "open pipe end", "xy": c["xy"]})
+                    by_sheet[c["sheet"]].append({"tag": i + 1, "option": c["id"], "label": c["label"], "xy": c["xy"]})
                 for sid, cands in sorted(by_sheet.items(), key=lambda kv: kv[1][0]["tag"]):
                     b = next(sh["bbox"] for sh in model["sheets"] if sh["id"] == sid)
                     pl = _place(model, sid, [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], {"candidates": cands},
-                                "%s pipes in red, the whole floor: which numbered open end is the source (%s), or is the source not in this drawing?"
+                                "%s pipes in red, the whole floor: which numbered pipe end is the source (%s), or is the source not in this drawing?"
                                 % (gas, ", ".join(str(c["tag"]) for c in cands)))
                     pl["whole_floor"] = True
                     places.append(pl)
-                said = "%d numbered open pipe end(s)" % len(ch)
+                said = "%d numbered pipe end(s) (open ends, riser marks)" % len(ch)
             options = [c["id"] for c in ch] + ["not_in_drawing"]
             add({"id": "source|%s" % gas, "kind": "source", "gas": gas,
                  "places": places or [_place(model, model["sheets"][0]["id"], model["sheets"][0]["bbox"][:2])],

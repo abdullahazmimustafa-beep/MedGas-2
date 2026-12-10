@@ -133,6 +133,7 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
         order = np.argsort([w for w in width], kind="stable")       # focus drawn last, on top
         ax.add_collection(LineCollection(sel[order].reshape(-1, 2, 2), colors=[colour[k] for k in order], linewidths=[width[k] for k in order]))
     pts_per_unit = 5.2 * 72 / (2 * half)
+    wide = bool(p.get("whole_floor"))
     for c in idx.circles:
         if x0 <= c["p"][0] <= x1 and y0 <= c["p"][1] <= y1:
             ax.add_patch(Circle((c["p"][0], c["p"][1]), c.get("r", 0.0), fill=False, edgecolor=OTHER_GAS if gas_of.get(c["l"]) else PLAIN, linewidth=0.8))
@@ -155,6 +156,8 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
         if not (x0 <= e["p"][0] <= x1 and y0 <= e["p"][1] <= y1):
             continue
         on = str(e["h"]) in focus_t
+        if wide and not on and (e.get("ht") or 0.0) * pts_per_unit * 1.4 < 4.0:
+            continue                                   # a whole floor: texts too small to read at this scale are left out
         size = max(4.0, min(10.0, (e.get("ht") or 0.0) * pts_per_unit * 1.4))
         ax.text(e["p"][0], e["p"][1], gread.plain(e["s"])[:40], fontsize=size + (1.5 if on else 0), color=FOCUS if on else "#333333",
                 rotation=e.get("rot") or 0.0, rotation_mode="anchor", clip_on=True, fontweight="bold" if on else "normal",
@@ -162,6 +165,8 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
     for m_ in idx.leaders:                               # leader labels: the text and its leader line to the tip
         tip = m_["lines"][0][0] if m_.get("lines") and m_["lines"][0] else None
         tp = m_.get("tp") or tip
+        if wide:
+            continue                                   # size labels are unreadable on a whole floor
         if not ((x0 <= tp[0] <= x1 and y0 <= tp[1] <= y1) or (tip and x0 <= tip[0] <= x1 and y0 <= tip[1] <= y1)):
             continue
         on = str(m_["h"]) in focus_t
