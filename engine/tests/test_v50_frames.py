@@ -96,7 +96,7 @@ def test_understand_leaves_the_frame_out_of_the_floor_and_reports_it():
     from helpers import understand_spec
     truth, S, _ = understand_spec({"rooms_per_side": 3, "sheet_frame": True})
     fl = [x for x in S["floors"] if not x.auxiliary][0]
-    assert fl.bbox[0] > -6 and fl.bbox[2] < 18 + 14           # building 18 m wide (+ legend box), not the 49 m sheet
+    assert fl.bbox[0] > -6 and fl.bbox[2] < 33 and fl.bbox[1] > -6      # the frame stands at -15 and 33
     import json
     model = json.loads(open(os.path.join(_, "u", "understanding.json")).read())
     assert sum(1 for r in model["frames"]["rectangles"] if r["verdict"] == "frame") == 2
