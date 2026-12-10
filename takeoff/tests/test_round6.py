@@ -351,3 +351,45 @@ def test_units_on_the_network_are_counted_as_the_flow_counts_them(tmp_path):
     assert names.index("Units counted") + 1 == names.index("Units on the network")
     row = next(r for r in range(head + 1, sm.max_row + 1) if sm.cell(r, 1).value == "O2")
     assert (sm.cell(row, names.index("Units counted") + 1).value, sm.cell(row, names.index("Units on the network") + 1).value) == (4, 4)
+
+
+# ---------------------------------------------------------------- round 8 item 5: layers that are only the colour of a gas; generic layers in round one
+def test_a_layer_that_has_only_the_colour_of_a_gas_is_listed_as_not_used_and_blocks_nothing(tmp_path):
+    dxf = tmp_path / "cl.dxf"
+    synthetic.build_organised(str(dxf), variant="centre_lines")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    qd = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))
+    top = {q["id"]: q for q in qd["questions"]}
+    rest = {q["id"]: q for q in qd["items_to_check_questions"]}
+    assert "layer_gas|CL-GRID" not in top                       # it takes none of the question slots
+    cl = rest["layer_gas|CL-GRID"]
+    assert cl["layer"]["other"] is True and cl["layer"]["confidence"] == "weak"
+    assert cl["blocks"]["level"] == "none" and cl["recommended"] is None
+    assert all(q["layer"].get("other") is False for q in top.values() if q["kind"] == "layer_gas")
+    # the named layers confirmed: nothing of the grid layer holds the result back, and it is said
+    (tmp_path / "a.json").write_text(json.dumps(A.from_questions([q for q in top.values() if q["kind"] == "layer_gas"])), encoding="utf-8")
+    res = api.run_takeoff(str(dxf), str(tmp_path / "o2"), 0.001, answers_file=str(tmp_path / "a.json"), log=lambda *a: None)
+    tk = json.loads((tmp_path / "o2" / "takeoff.json").read_text(encoding="utf-8"))
+    assert res["status"] == "done" and tk["calc"]["status"] == "COMPLETE"
+    assert [e for e in tk["calc"]["excluded"] if e["kind"] == "layer_unconfirmed"] == []
+    notes = [n for n in tk["calc"]["notes"] if n["kind"] == "layers_not_used"]
+    assert [(n["layers"], n["line_m"]) for n in notes] == [(["CL-GRID"], 12.0)]
+    # still answerable: said to be O2 15 mm, its lines are read as O2 pipes (connected to no source: listed)
+    doc = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
+    doc["answers"][cl["id"]] = {"value": {"gas": "O2", "diameter_mm": 15}, "targets": cl["targets"]}
+    (tmp_path / "a2.json").write_text(json.dumps(doc), encoding="utf-8")
+    api.run_takeoff(str(dxf), str(tmp_path / "o3"), 0.001, answers_file=str(tmp_path / "a2.json"), log=lambda *a: None)
+    tk3 = json.loads((tmp_path / "o3" / "takeoff.json").read_text(encoding="utf-8"))
+    assert tk3["meta"]["answers_not_applied"] == 0 and tk3["calc"]["status"] == "INCOMPLETE"
+
+
+def test_a_generic_layer_that_continues_strongly_proposed_pipes_is_asked_in_the_first_round(tmp_path):
+    dxf = tmp_path / "dev.dxf"
+    synthetic.build_organised(str(dxf), variant="deviation")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    qd = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))
+    q0 = {q["id"]: q for q in qd["questions"]}.get("layer_gas|0")
+    assert q0 is not None, "layer '0' (4 m continuing the O2 header) is asked only after the named layers are confirmed"
+    assert q0["layer"]["other"] is False and q0["blocks"]["level"] != "none"
+    assert "line ends meet pipes of layers proposed (not yet confirmed): O2 1" in q0["layer"]["evidence"]
+    assert q0["recommended"] is None                            # never recommended on proposals alone

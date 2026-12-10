@@ -157,7 +157,8 @@ def build_organised(path, unit_m=0.001, variant=None):
     outside the plan); 'unnamed_tails' (MA4 tails on layer 'PIPE-T', a name with no gas, in the MA4 colour);
     'gap_small' / 'gap_large' (first-floor O2 main between the tees broken by 0.05 m / 0.50 m); 'declared_gas' (the
     unit block names O2 VAC MA4 in a text; the middle unit of each floor has no MA4 tail); 'theatre' (the first-floor room
-    is an operating theatre: its units are counted per valve box)."""
+    is an operating theatre: its units are counted per valve box); 'centre_lines' (a grid layer in the O2 colour whose
+    lines end at its own small circles, far from every pipe)."""
     k = 1.0 / unit_m
     doc = ezdxf.new("R2010")
     msp = doc.modelspace()
@@ -258,6 +259,14 @@ def build_organised(path, unit_m=0.001, variant=None):
                 line(L_head, (rx, sy), (rx, y))
     if plant:
         msp.add_blockref(plant, (-3.0 * k, 11.6 * k), dxfattribs={"layer": "SYMBOLS"})
+    if variant == "centre_lines":
+        # a structural grid on its own layer in the O2 colour: grid bubbles (small circles) joined by lines, away from every pipe
+        doc.layers.add("CL-GRID", color=ORG_COLOUR["O2"])
+        pts = [(30.0 + 4.0 * i, 20.0) for i in range(4)]
+        for x, y in pts:
+            msp.add_circle((x * k, y * k), 0.05 * k, dxfattribs={"layer": "CL-GRID"})
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            msp.add_line((x0 * k, y0 * k), (x1 * k, y1 * k), dxfattribs={"layer": "CL-GRID"})
     if variant == "disagree":
         text("O2 15mm", 12.0, 4.9)                    # beside the ground O2 zone main (layer O2-22), 0.1 m below it
     if variant == "gas_conflict":

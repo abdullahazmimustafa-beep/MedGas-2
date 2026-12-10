@@ -537,6 +537,11 @@ def _model_exclusions(out, model):
                                 "reason": "layer not confirmed (%.1f m of lines): " % p["length_m"] + ("; ".join(p.get("evidence", [])) or "no evidence")})
         out["questions"].append({"kind": "layer_gas", "layer": p["layer"], "proposed_gas": p.get("gas"), "proposed_mm": p.get("diameter_mm"),
                                  "confidence": p.get("confidence")})
+    other = model.get("other_layers", [])
+    if other:                                       # said, not counted as excluded pipe: nothing but a colour makes them gas
+        out["notes"].append({"kind": "layers_not_used", "layers": [p["layer"] for p in other], "line_m": round(sum(p["length_m"] for p in other), 1),
+                             "text": "%d other layer(s) not used (only the colour of a gas, at no unit, continuing no gas pipe): %s"
+                                     % (len(other), ", ".join(p["layer"] for p in other))})
     for x in model.get("layers_excluded_by_answer", []):
         at = x.get("at")
         lose = "; %d units of gas %s lose their pipe" % (x["units"], x["gas"]) if x["units"] and x["gas"] else \

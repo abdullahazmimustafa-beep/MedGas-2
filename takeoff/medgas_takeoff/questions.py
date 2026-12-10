@@ -127,25 +127,31 @@ def build(model, networks, calc):
     gases_all = [g for g in C.GAS_ORDER]
 
     # ---- layer table
-    for p in model.get("layer_questions", []):
+    others = []                                     # layers with only the colour of a gas: answerable, outside the cap
+    for p in list(model.get("layer_questions", [])) + list(model.get("other_layers", [])):
         gas = p.get("gas")
+        other = bool(p.get("other"))
+        add = others.append if other else qs.append
         xy = p.get("at") or [0, 0]
         title = "the lines in blue are on layer %r: which gas and diameter? (proposed %s)" % (p["layer"], ("%s %s mm" % (gas, p.get("diameter_mm")) if p.get("diameter_mm") else gas) if gas else "nothing")
         add({"id": "layer_gas|%s" % p["layer"], "kind": "layer_gas", "gas": gas,
              # the app's layer table shows these as columns (it never parses the text)
              "layer": {"name": p["layer"], "length_m": round(float(p["length_m"]), 1),
                        "proposed": {"gas": gas, "diameter_mm": p.get("diameter_mm")} if gas else None,
-                       "confidence": p.get("strength", "none"),
+                       "confidence": p.get("strength", "none"), "other": other,
                        "tube_mm": list(C.TUBE_MM), "evidence": list(p.get("evidence", []))},
              "places": [_place(model, _sheet_of(model, xy), xy, {"layers": [p["layer"]]}, title)],
              "text": "Layer %r (%.1f m of lines): which gas and diameter? %s" % (p["layer"], p["length_m"], "; ".join(p.get("evidence", []))),
              "options": [{"gas": g, "diameter_mm": None} for g in gases_all] + ["not_gas"],
              # a weak proposal (colour alone, or pipes alone) is never recommended: the engineer chooses
              "recommended": ({"gas": gas, "diameter_mm": p.get("diameter_mm")} if p.get("strength") in ("strong", "medium") else None) if gas else "not_gas",
-             "targets": [p["layer"]], "tier": 1 if gas else 3,
-             "blocks": {"level": "gas" if gas else "none", "gases": [gas] if gas else [], "units": _gas_units(model, gas) if gas else 0,
-                        "flow_lpm": _gas_flow(calc, gas) if gas else 0.0,
-                        "text": "lines of this layer are not calculated" + (" (proposed %s)" % gas if gas else "")}})
+             "targets": [p["layer"]], "tier": 9 if other else 1 if gas else 3,
+             "blocks": {"level": "gas" if (gas and not other) else "none", "gases": [gas] if (gas and not other) else [],
+                        "units": _gas_units(model, gas) if (gas and not other) else 0,
+                        "flow_lpm": _gas_flow(calc, gas) if (gas and not other) else 0.0,
+                        "text": "other layer (not used): only its colour suggests %s; its lines are not pipes unless you say so" % gas if other
+                                else "lines of this layer are not calculated" + (" (proposed %s)" % gas if gas else "")}})
+    add = qs.append
     # ---- colour conflicts
     for c in model.get("conflicts", []):
         if c.get("answer") is not None:
@@ -330,7 +336,8 @@ def build(model, networks, calc):
                  "options": ["keep_written", "use_computed"], "recommended": "keep_written",
                  "targets": ["row:%s:%d" % (c["row"], cmp_) for c in cs], "tier": 9,
                  "blocks": {"level": "none", "gases": [gas], "units": 0, "flow_lpm": 0.0, "text": "information only"}})
-    return rank_and_cap(qs, CAP)
+    top, rest = rank_and_cap(qs, CAP)
+    return top, rest + sorted(others, key=lambda q: q["id"])
 
 
 def _flow_key(q):

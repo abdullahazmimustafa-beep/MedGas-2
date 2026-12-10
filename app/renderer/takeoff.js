@@ -27,7 +27,7 @@
   // the words of an option; the same value reads differently by the kind of question (a symbol is not a "layer")
   const OPTION_BY_KIND = { symbol: { not_gas: tr('ليس وحدة غاز طبي') } };
   const optionText = (q, value) => (typeof value === 'string' ? ((OPTION_BY_KIND[q.kind] || {})[value] || OPTION[value]) : undefined);
-  const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح'), undecided: tr('لم يُحدَّد') };
+  const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح'), undecided: tr('لم يُحدَّد'), earlier_not_gas: tr('جوابك السابق: ليست طبقة غاز') };
   const CONFIDENCE = { strong: tr('قوي: الاسم يذكر الغاز'), medium: tr('متوسط: اللون والأنابيب الموصولة'), weak: tr('ضعيف: اللون وحده'), none: tr('لا دليل على غاز') };
 
   // ---------- pure parts ----------
@@ -49,9 +49,12 @@
       let value = (confidence === 'strong' || confidence === 'medium') && q.recommended !== undefined ? q.recommended : null;
       let source = value === null ? 'undecided' : 'proposal';
       const before = earlierAnswer(mem[name], L, confidence);
+      let earlier;
       if (saved[q.id]) { value = saved[q.id].value; source = 'saved'; }
-      else if (before !== undefined) { value = before; source = 'earlier'; }
-      return { qid: q.id, layer: name, length_m: L.length_m === undefined ? null : L.length_m, evidence: (L.evidence || []).slice(),
+      // an earlier "not a gas layer" on a layer whose NAME says a gas: shown beside the proposal, never selected for him
+      else if (before === 'not_gas' && confidence === 'strong') { earlier = before; source = 'earlier_not_gas'; }
+      else if (before !== undefined) { value = before; earlier = before; source = 'earlier'; }
+      return { earlier, other: !!L.other, qid: q.id, layer: name, length_m: L.length_m === undefined ? null : L.length_m, evidence: (L.evidence || []).slice(),
         proposed: L.proposed === undefined ? null : L.proposed, confidence, value, source, gases: gasesOf(q), tubes: (L.tube_mm || []).slice() };
     });
   }
@@ -65,9 +68,9 @@
   // "confirm all": the strong rows as shown, and every row the engineer chose himself; the rest are counted, not confirmed
   function confirmAll(rows, edits) {
     const has = (r) => !!edits && Object.prototype.hasOwnProperty.call(edits, r.qid) && edits[r.qid] !== null;
-    const take = rows.filter((r) => has(r) || (r.confidence === 'strong' && r.value !== null && r.source !== 'saved'));
+    const take = rows.filter((r) => has(r) || (r.confidence === 'strong' && r.value !== null && r.source !== 'saved' && r.source !== 'earlier_not_gas' && !r.other));
     const taken = new Set(take.map((r) => r.qid));
-    return { items: layerItems(take, edits), remaining: rows.filter((r) => !taken.has(r.qid) && r.source !== 'saved').length };
+    return { items: layerItems(take, edits), remaining: rows.filter((r) => !taken.has(r.qid) && r.source !== 'saved' && !r.other).length };
   }
   // the answers the rows give, with the engineer's edits {qid: value} over what each row shows
   const layerItems = (rows, edits) => rows.map((r) => ({ qid: r.qid, value: edits && Object.prototype.hasOwnProperty.call(edits, r.qid) ? edits[r.qid] : r.value }));
@@ -84,8 +87,11 @@
   // what the questions page shows: at most CAP questions; the others are counted ("n more after you answer these")
   const CAP = 25;
   function onScreen(doc) {
-    const top = (doc && doc.questions) || [], rest = (doc && doc.items_to_check_questions) || [];
-    return { shown: top.slice(0, CAP), more: rest.length + Math.max(0, top.length - CAP) };
+    const isOther = (q) => q.kind === 'layer_gas' && !!(q.layer && q.layer.other);
+    const top = ((doc && doc.questions) || []).filter((q) => !isOther(q)), rest = ((doc && doc.items_to_check_questions) || []).filter((q) => !isOther(q));
+    // layers with only the colour of a gas: not questions, listed collapsed under the layer table
+    const others = ((doc && doc.questions) || []).concat((doc && doc.items_to_check_questions) || []).filter(isOther);
+    return { shown: top.slice(0, CAP), more: rest.length + Math.max(0, top.length - CAP), others };
   }
   // the questions that still block (a gas, units or a verdict) and have no saved answer in this run's answers file
   // answered: a saved answer; for dead ends answered place by place, every place now asked is a declared unit or the
@@ -200,7 +206,7 @@
     const r = await load(runId);
     if (!r) return;
     // at most CAP questions at a time (the takeoff's own order: what blocks most first); the rest wait in "Items to check"
-    const { shown: qs, more: moreN } = onScreen(r.questions);
+    const { shown: qs, more: moreN, others: otherLayers } = onScreen(r.questions);
     const more = [];
     const all = qs;
     let doc = r.answers;
@@ -223,9 +229,10 @@
     const layerBox = h('section', { class: 'panel' });
     function paintLayers() {
       const rows = layerRows(qs.concat(more), doc, r.memory);
-      if (!rows.length) { layerBox.hidden = true; return; }
+      const otherRows = layerRows(otherLayers, doc, r.memory);
+      if (!rows.length && !otherRows.length) { layerBox.hidden = true; return; }
       const cur = (row) => (Object.prototype.hasOwnProperty.call(edits, row.qid) ? edits[row.qid] : row.value);
-      const body = rows.map((row) => {
+      const rowEl = (row) => {
         const v = cur(row);
         const gas = h('select', { 'aria-label': tr('غاز الطبقة {0}', [row.layer]), onchange: (ev) => {
           const g = ev.currentTarget.value; const old = cur(row);
@@ -241,20 +248,27 @@
           h('td', {}, h('span', { class: 'badge' + (row.confidence === 'strong' ? ' ok' : ' warn') }, CONFIDENCE[row.confidence] || row.confidence),
             row.confidence !== 'strong' && row.proposed && row.proposed.gas ? h('small', { class: 'muted', dir: 'ltr' }, ' ' + row.proposed.gas + '?') : null),
           h('td', { class: 'muted', dir: 'ltr' }, row.evidence.join('; ')),
-          h('td', {}, h('span', { class: 'badge' + (row.source === 'saved' ? ' ok' : row.source === 'earlier' ? ' warn' : '') }, SOURCE[row.source])),
+          h('td', {}, h('span', { class: 'badge' + (row.source === 'saved' ? ' ok' : row.source === 'earlier' || row.source === 'earlier_not_gas' ? ' warn' : '') }, SOURCE[row.source])),
           h('td', {}, h('button', { disabled: v === null, onclick: () => save(layerItems([row], edits)) }, tr('اعتمد'))));
-      });
+      };
+      const body = rows.map(rowEl);
+      const heads = () => h('tr', {}, [tr('الطبقة'), tr('الطول (م)'), tr('الغاز'), tr('القطر'), tr('قوة الاقتراح'), tr('الدليل'), tr('المصدر'), ''].map((t) => h('th', {}, t)));
+      // layers that have only the colour of a gas: not used, not asked, kept closed; the engineer may still name one
+      const otherBox = otherRows.length ? h('details', { class: 'card' }, h('summary', {}, tr('طبقات أخرى (غير مستعملة): {0}', [otherRows.length])),
+        h('p', { class: 'muted small' }, tr('لها لون غاز فقط: لا تقف عند وحدة ولا تكمل أنبوب غاز، فلا تدخل الحساب ولا تمنع النتيجة. إن كانت إحداها أنابيب فاختر غازها واعتمدها.')),
+        h('div', { class: 'tablewrap' }, h('table', { class: 'calc-t' }, heads(), otherRows.map(rowEl)))) : null;
       layerBox.hidden = false;
       put(layerBox, h('header', {}, h('h2', {}, tr('جدول الطبقات')),
         h('p', { class: 'muted' }, tr('كل طبقة أنابيب: الغاز والقطر المقترحان ودليلهما وقوة الاقتراح. عدّل ما يلزم ثم اعتمد. الطبقة التي لا تُعتمد لا تدخل الحساب.'))),
       h('div', { class: 'tablewrap' }, h('table', { class: 'calc-t' },
-        h('tr', {}, [tr('الطبقة'), tr('الطول (م)'), tr('الغاز'), tr('القطر'), tr('قوة الاقتراح'), tr('الدليل'), tr('المصدر'), ''].map((t) => h('th', {}, t))), body)),
+        heads(), body)),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
-        const all = confirmAll(rows, edits);
+        const all = confirmAll(rows.concat(otherRows), edits);
         if (all.items.length && !(await save(all.items))) return;
         if (all.remaining) C.toast(trn(all.remaining, ['بقيت طبقة واحدة تحتاج اختيارك.', 'بقيت طبقتان تحتاجان اختيارك.', 'بقيت {0} طبقات تحتاج اختيارك.', 'بقيت {0} طبقة تحتاج اختيارك.']));
       } }, tr('اعتمد الكل (الاقتراحات القوية وما اخترته)')),
-      h('span', { class: 'muted' }, tr('الاقتراح الضعيف لا يُعتمد إلا باختيارك.'))));
+      h('span', { class: 'muted' }, tr('الاقتراح الضعيف لا يُعتمد إلا باختيارك.'))),
+      otherBox);
     }
 
     // the picture questions

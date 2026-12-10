@@ -143,7 +143,8 @@ test('the layer answers are kept per layer name and proposed on the next drawing
     'VAC 35mm': { value: 'not_gas', saved: '2026-12-10T00:00:00Z', name_gas: true, proposal: sig('VAC', 35) } } });
   const rows = T.layerRows(LAYERS.questions, R.emptyAnswers(), mem);
   assert.deepStrictEqual(rows.map((r) => [r.layer, r.value, r.source]), [
-    ['MA4_15', { gas: 'O2', diameter_mm: 15 }, 'earlier'], ['O2-22', { gas: 'O2', diameter_mm: 22 }, 'proposal'], ['VAC 35mm', 'not_gas', 'earlier']]);
+    ['MA4_15', { gas: 'O2', diameter_mm: 15 }, 'earlier'], ['O2-22', { gas: 'O2', diameter_mm: 22 }, 'proposal'],
+    ['VAC 35mm', { gas: 'VAC', diameter_mm: 35 }, 'earlier_not_gas']]);            // round 8: shown, not selected
   // an answer saved in this run wins over the earlier one
   const doc = R.applyAnswers(R.emptyAnswers(), LAYERS.questions, [{ qid: 'layer_gas|MA4_15', value: { gas: 'MA4', diameter_mm: 22 } }]).doc;
   assert.deepStrictEqual(T.layerRows(LAYERS.questions, doc, mem)[0].value, { gas: 'MA4', diameter_mm: 22 });
@@ -491,6 +492,44 @@ test('"other" unit in the header reads number then unit; a symbol is "not a medi
   P.win.MGTakeoff.init({ h: P.h, api, view: res, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
   await P.win.MGTakeoff.viewResult({ runId: 'T1' });
   assert.ok(ltr(res).includes('0.1 m'));
+});
+
+// ---------- round 8 item 5 ----------
+test('layers with only the colour of a gas sit collapsed under "other layers (not used)", outside the questions and the count', async () => {
+  const OTHER = FX('questions-other-layer.json');
+  const on = T.onScreen(OTHER);
+  assert.deepStrictEqual([on.shown.map((q) => q.id), on.more, on.others.map((q) => q.id)], [['layer_gas|MA4_15', 'layer_gas|O2-22'], 0, ['layer_gas|CL-GRID']]);
+  assert.strictEqual(T.openBlocking(on.shown.concat(on.others), R.emptyAnswers()), 2);        // the other layer blocks nothing
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const saved = [];
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: OTHER, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(null, OTHER) }),
+    takeoffAnswer: async (runId, items) => { saved.push(items); const r = R.applyAnswers(R.emptyAnswers(), OTHER.questions.concat(OTHER.items_to_check_questions), items); return { ok: r.ok, doc: r.doc }; }, takeoffImage: async () => ({ ok: false }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' });
+  const det = view.byTag('details');
+  assert.strictEqual(det.length, 1);
+  assert.strictEqual(det[0].getAttribute('open'), null);                                    // collapsed
+  assert.ok(det[0].byTag('summary')[0].textContent.includes('طبقات أخرى (غير مستعملة): 1'));
+  assert.deepStrictEqual(det[0].byTag('tr').filter((r) => r.byTag('td').length).map((r) => r.byTag('td')[0].textContent), ['CL-GRID']);
+  const main = view.byTag('tr').filter((r) => r.byTag('td').length).map((r) => r.byTag('td')[0].textContent);
+  assert.deepStrictEqual(main, ['MA4_15', 'O2-22', 'CL-GRID']);                              // the two asked layers, then the collapsed one
+  assert.ok(!allText(view).includes('بعد أن تجيب عن هذه'));                                 // it is not "one more question"
+  findButton(view, 'اعتمد الكل').dispatch('click'); await tick();
+  assert.deepStrictEqual(saved[0].map((x) => x.qid), ['layer_gas|MA4_15', 'layer_gas|O2-22']);   // never the other layer
+});
+
+test('a remembered "not a gas layer" on a layer whose name says a gas is shown, not selected, and "confirm all" leaves the row', () => {
+  const mem = R.remember(R.emptyMemory(), LAYERS.questions, [{ qid: 'layer_gas|VAC 35mm', value: 'not_gas' }, { qid: 'layer_gas|MA4_15', value: { gas: 'O2', diameter_mm: 15 } }], 'x');
+  const rows = T.layerRows(LAYERS.questions, R.emptyAnswers(), mem);
+  assert.deepStrictEqual(rows.map((r) => [r.layer, r.value, r.source, r.earlier === undefined ? null : r.earlier]), [
+    ['MA4_15', { gas: 'O2', diameter_mm: 15 }, 'earlier', { gas: 'O2', diameter_mm: 15 }],
+    ['O2-22', { gas: 'O2', diameter_mm: 22 }, 'proposal', null],
+    ['VAC 35mm', { gas: 'VAC', diameter_mm: 35 }, 'earlier_not_gas', 'not_gas']]);
+  const all = T.confirmAll(rows, {});
+  assert.deepStrictEqual([all.items.map((x) => x.qid), all.remaining], [['layer_gas|MA4_15', 'layer_gas|O2-22'], 1]);
+  // the engineer's own choice on that row is confirmed like any other
+  assert.deepStrictEqual(T.confirmAll(rows, { 'layer_gas|VAC 35mm': 'not_gas' }).items.map((x) => x.value)[2], 'not_gas');
 });
 
 // ---------- round 8 item 1: nothing that is not text or an element reaches the page ----------

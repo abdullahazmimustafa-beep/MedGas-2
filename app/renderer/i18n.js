@@ -4,6 +4,9 @@
 'use strict';
 (function (root) {
   const EN = {
+ "طبقات أخرى (غير مستعملة): {0}": "Other layers (not used): {0}",
+ "لها لون غاز فقط: لا تقف عند وحدة ولا تكمل أنبوب غاز، فلا تدخل الحساب ولا تمنع النتيجة. إن كانت إحداها أنابيب فاختر غازها واعتمدها.": "They have only the colour of a gas: they stand at no unit and continue no gas pipe, so they are not calculated and do not hold the result back. If one of them is pipes, choose its gas and confirm it.",
+ "جوابك السابق: ليست طبقة غاز": "Your earlier answer: not a gas layer",
  "ليس وحدة غاز طبي": "Not a medical-gas unit",
  "الوحدة": "Unit",
  "أُجيب جزئيًا": "Partly answered",
