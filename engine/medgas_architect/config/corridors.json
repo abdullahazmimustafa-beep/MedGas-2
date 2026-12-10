@@ -1,0 +1,12 @@
+{
+ "note": "Engine 5.0: door openings and corridor proposals. Every number is provisional (no drawing prepared for 5.0 exists; none was measured on a hospital) unless its basis says otherwise.",
+ "door_swing": {"radius_m": [0.5, 1.3], "sweep_deg": [60, 100], "leaf_tolerance_m": 0.08,
+                "basis": "a door leaf is 0.6-1.2 m and is drawn open at about 90 degrees; provisional"},
+ "opening": {"min_m": 0.6, "max_door_m": 2.4, "grow_m": 0.5, "symbol_near_m": 1.0,
+             "basis": "min: narrower gaps are drawing leaks; max: the engine's widest door closure (1.85 x max_opening_m); grow: labels meet across a wall up to this thick; provisional"},
+ "corridor_words": ["CORRIDOR", "\\bCORR\\b", "PASSAGE", "HALLWAY", "CIRCULATION", "ممر", "رواق", "KORİDOR", "KORIDOR", "COULOIR", "DEGAGEMENT", "\\bFLUR\\b"],
+ "possible_corridor_words": ["LOBBY", "\\bHALL\\b", "WAITING", "RECEPTION", "انتظار", "صالة", "BEKLEME", "ATTENTE"],
+ "corridor_shape": {"max_width_m": 4.5, "min_span_m": 8.0, "min_doors": 2, "doors_alone": 4,
+                    "basis": "width and span: the engine's existing circulation-by-shape rule (rooms.py); door counts provisional"},
+ "min_region_m2": 2.0
+}

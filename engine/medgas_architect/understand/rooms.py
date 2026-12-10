@@ -328,7 +328,7 @@ def block_owner_reader(d, f):
     return symbol_owner
 
 
-def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, symbols=None) -> FloorSpace:
+def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, symbols=None, swings=None) -> FloorSpace:
     from scipy import ndimage
     cfg = conventions()
     bb = floor.bbox
@@ -397,6 +397,14 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
     # filled solid columns: fill holes of structure outlines
     structure = ndimage.binary_fill_holes(structure)
     barrier |= structure
+    # 5.0: doors drawn with their swing. The leaf and the arc are not walls; the closed door line closes the opening
+    # for the room reading whatever its width (understand/corridors.py). Only with ``swings`` (the legend mode).
+    door_closed = np.zeros((ny, nx), bool)
+    door_lines = []
+    if swings:
+        from .corridors import door_masks
+        ink, door_closed, door_lines = door_masks(swings, bb, origin, cell, (ny, nx), barrier, structure, f)
+        barrier &= ~ink
 
     # envelope: the building inside = holes enclosed by the closed barrier at a coarse opening (windows/doors)
     k_out = max(1, int(round(1.0 / cell_m)))
@@ -407,7 +415,7 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
 
     def regions_at(opening_m):
         k = max(1, int(round(opening_m / 2 / cell_m)))
-        closed = ndimage.binary_dilation(barrier, iterations=k)
+        closed = ndimage.binary_dilation(barrier, iterations=k) | door_closed
         lab, _ = ndimage.label(~closed)
         dist, (ri, ci) = ndimage.distance_transform_edt(lab == 0, return_indices=True)
         g = lab[ri, ci]
@@ -563,6 +571,7 @@ def interpret_rooms(d, floor, f, *, max_opening_m=MAX_OPENING_M, cell_m=CELL_M, 
                                   round(width, 2) if kind == "circulation" else None, notes)
     sp = FloorSpace(floor.id, origin, cell, (ny, nx), barrier, structure, grown, regions, inside, room_texts)
     sp.xmarks = xmarks
+    sp.door_lines = door_lines
     return sp
 
 

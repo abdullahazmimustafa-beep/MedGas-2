@@ -107,7 +107,11 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
                 RM.LABEL_OVERRIDES[index[lid]] = it["decision"]
                 RM.LABEL_SOURCE[index[lid]] = ("agent", it.get("confidence", "low"))
             room_agent[index[lid]] = it
-    spaces = {fl.id: RM.interpret_rooms(d, fl, f, max_opening_m=project.get("max_opening_m", RM.MAX_OPENING_M))
+    swings = None
+    if project.get("door_swings"):                         # 5.0 (legend mode): doors drawn with their swing arcs
+        from . import corridors as CO
+        swings = CO.door_swings(d, f)
+    spaces = {fl.id: RM.interpret_rooms(d, fl, f, max_opening_m=project.get("max_opening_m", RM.MAX_OPENING_M), swings=swings)
               for fl in plan_floors}
     from .. import answers as AN
     overrides = project.get("region_overrides") or {}
