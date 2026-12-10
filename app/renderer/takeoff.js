@@ -24,6 +24,9 @@
   };
   const VERDICT = { 'within limit': tr('ضمن الحد'), 'over limit': tr('يتجاوز الحد'), 'not judged': tr('لم يُحكم'), 'flow only': tr('جريان فقط') };
   const UNIT_TYPE = { bedhead: tr('وحدة رأس السرير'), wall_outlet: tr('مخرج جداري'), pendant: tr('وحدة سقفية (pendant)') };
+  // the words of an option; the same value reads differently by the kind of question (a symbol is not a "layer")
+  const OPTION_BY_KIND = { symbol: { not_gas: tr('ليس وحدة غاز طبي') } };
+  const optionText = (q, value) => (typeof value === 'string' ? ((OPTION_BY_KIND[q.kind] || {})[value] || OPTION[value]) : undefined);
   const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح'), undecided: tr('لم يُحدَّد') };
   const CONFIDENCE = { strong: tr('قوي: الاسم يذكر الغاز'), medium: tr('متوسط: اللون والأنابيب الموصولة'), weak: tr('ضعيف: اللون وحده'), none: tr('لا دليل على غاز') };
 
@@ -277,7 +280,7 @@
           'aria-pressed': on ? 'true' : 'false',
           onclick: () => save([{ qid: q.id, value: scope === 'place' ? placeValue(q, pl.target, o.value, sv) : o.value }]),
           style: 'white-space:normal;height:auto;overflow-wrap:anywhere;text-align:start',       // a long option wraps inside its button
-        }, OPTION[o.value] ? [OPTION[o.value], o.label !== String(o.value) ? [' ', lr('(' + o.label + ')')] : null] : lr(o.label),
+        }, optionText(q, o.value) ? [optionText(q, o.value), o.label !== String(o.value) ? [' ', lr('(' + o.label + ')')] : null] : lr(o.label),
         o.recommended ? h('span', { class: 'qs-sug' }, tr('المقترح')) : null);
       }));
       if (!perPlace) return row('all');
@@ -294,7 +297,7 @@
       const saved = ((doc && doc.answers) || {})[q.id];
       put(side, 
         h('div', { class: 'qs-head' }, h('span', { class: 'qs-kind' }, q.gas || ''), h('h2', {}, KIND_TITLE[q.kind] || q.kind),
-          h('span', { class: 'badge ' + (saved ? 'ok' : 'warn') }, saved ? tr('أُجيب') : tr('بلا جواب'))),
+          h('span', { class: 'badge ' + (answered(q) ? 'ok' : 'warn') }, answered(q) ? tr('أُجيب') : saved ? tr('أُجيب جزئيًا') : tr('بلا جواب'))),
         h('p', { class: 'muted small', dir: 'ltr' }, q.text || ''),
         q.blocks && q.blocks.level !== 'none' ? h('p', { class: 'small' }, tr('إن لم تجب: '), lr(q.blocks.text || '')) : h('p', { class: 'muted small' }, tr('معلومة: لا تمنع الحكم.')),
         answerButtons(q, saved),
@@ -373,7 +376,7 @@
 
     C.view.className = 'qs-view';
     C.view.append(h('div', { class: 'wrap qs-wrap' },
-      header(tr('أسئلة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String(r.meta.drawing || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [unitText(r.meta.unit)]))]),
+      header(tr('أسئلة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String(r.meta.drawing || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة'), ' ', lr(unitText(r.meta.unit)))]),
       h('p', { class: 'sub' }, tr('هذه ما لم يحسمه الحساب من الرسمة وحدها. كل جواب يُحفظ في مجلد هذا التشغيل.')),
       top, layerBox,
       others.length ? h('div', { class: 'qs' }, list, h('section', { class: 'qs-main' }, stage, side)) : null,
@@ -397,7 +400,7 @@
       h('td', {}, h('span', { class: 'badge ' + (g.verdict === 'within limit' ? 'ok' : 'warn') }, VERDICT[g.verdict] || g.verdict)),
       h('td', { class: 'muted', dir: 'ltr' }, (g.notJudgedBecause || []).join('; '))));
     C.view.append(h('div', { class: 'wrap' },
-      header(tr('نتيجة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String((r.meta && r.meta.drawing) || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [unitText(r.meta && r.meta.unit)]))]),
+      header(tr('نتيجة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String((r.meta && r.meta.drawing) || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة'), ' ', lr(unitText(r.meta && r.meta.unit)))]),
       v.ok ? [
         h('section', { class: 'panel' }, h('div', { class: 'pbody' },
           h('h2', { class: ok ? 'ok' : 'warn', dir: 'ltr' }, v.result),

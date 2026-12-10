@@ -466,6 +466,33 @@ test('the question page shows every place in turn (place 2 of 3) with its own pi
   assert.strictEqual(dq.places.length, 2);
 });
 
+// ---------- round 8 item 4 ----------
+test('"other" unit in the header reads number then unit; a symbol is "not a medical-gas unit"; a dead end partly declared is not "answered"', async () => {
+  const sym = { id: 'symbol|QX', kind: 'symbol', gas: null, text: 't', options: ['terminal', 'plant', 'box', 'line_valve', 'bed', 'not_gas'], recommended: null, targets: ['QX'], tier: 2,
+    places: [{ floor: 'G', marks: {} }], blocks: { level: 'units', text: 'x' } };
+  const dq = DEAD.questions.find((x) => x.kind === 'dead_end');
+  const doc = { questions: [dq, sym], items_to_check_questions: [] };
+  const partly = R.applyAnswers(R.emptyAnswers(), doc.questions, [{ qid: dq.id, value: { units: ['16000,7000'], unit_type: 'bedhead', rest: null } }]).doc;
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 0.1 }, questions: doc, answers: partly, memory: R.emptyMemory(), view: R.resultView(FX('takeoff-incomplete.json'), doc) }), takeoffImage: async () => ({ ok: false }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' }); await tick();
+  assert.ok(ltr(view).includes('0.1 m'), JSON.stringify(ltr(view)));                 // one left-to-right run: the number, then the unit
+  // the first question is the dead end, one of its two places declared: it still blocks, so no "answered" badge
+  assert.deepStrictEqual(view.byClass('qs-head')[0].byClass('badge').map((b) => [b.textContent, b.className]), [['أُجيب جزئيًا', 'badge warn']]);
+  assert.strictEqual(view.byClass('qs-li')[0].classList.contains('answered'), false);
+  view.byClass('qs-li')[1].dispatch('click'); await tick();
+  const labels = view.byClass('qs-ans').map((b) => b.textContent);
+  assert.ok(labels.includes('ليس وحدة غاز طبي'), JSON.stringify(labels));
+  assert.ok(!labels.some((x) => x.includes('ليست طبقة غاز')));
+  assert.strictEqual(english().tr('ليس وحدة غاز طبي'), 'Not a medical-gas unit');
+  const res = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view: res, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewResult({ runId: 'T1' });
+  assert.ok(ltr(res).includes('0.1 m'));
+});
+
 // ---------- round 8 item 1: nothing that is not text or an element reaches the page ----------
 // one question of every kind the takeoff asks (the two real fixtures, the others built to the same shape)
 function everyKind() {

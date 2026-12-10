@@ -4,6 +4,9 @@
 'use strict';
 (function (root) {
   const EN = {
+ "ليس وحدة غاز طبي": "Not a medical-gas unit",
+ "الوحدة": "Unit",
+ "أُجيب جزئيًا": "Partly answered",
  "لهذا الموضع ({0} من {1})": "For this place ({0} of {1})",
  "الجواب نفسه لكل المواضع": "The same answer for all places",
  "الموضع السابق": "Previous place",
