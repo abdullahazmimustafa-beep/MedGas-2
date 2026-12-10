@@ -288,8 +288,18 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
         if kind == "plant":                            # the gases a plant names (block name, texts inside the block)
             rec["gases"] = sorted(L.gases_in(n) | set().union(*[L.gases_in(plain(x.get("s") or "")) for x in blocks.get(n, {}).get("entities", [])
                                                                   if x.get("t") in ("TEXT", "MTEXT", "ATTDEF", "ATTRIB")] or [set()]))
+        if kind in ("term", "gasish"):                 # the gases a unit's block names: its name, texts inside it, its attributes
+            said = L.gases_in(n) | set().union(*[L.gases_in(plain(x.get("s") or "")) for x in blocks.get(n, {}).get("entities", [])
+                                                  if x.get("t") in ("TEXT", "MTEXT", "ATTDEF", "ATTRIB")] or [set()])
+            for _tag, val in (e.get("att") or []) if isinstance(e.get("att"), list) else []:
+                said |= L.gases_in(plain(val or ""))
+            if said:
+                rec["gases"] = sorted(said, key=C.GAS_ORDER.index)
         syms.append(rec)
     model["symbols"] = syms
+    model["declared_gases"] = {r["h"]: {"gases": r["gases"], "n": r["n"], "sheet": r["sheet"], "c": list(r["c"])}
+                               for r in syms if r["kind"] in ("term", "gasish") and r.get("gases")}
+    model["confirmed_gases"] = sorted({t["gas"] for t in table.values()}, key=C.GAS_ORDER.index)
     circ_all = [e for e in ents if e["t"] == "CIRCLE" and e["r"] * s <= C.RISER_RADIUS_MAX_M]
     circ = [e for e in circ_all if e["l"] in table]
     model["layers"] = L.add_touch_evidence(props, _touch(ents, syms, circ_all, s), s, _joins(ents, segs, table, s))
@@ -300,6 +310,16 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
         if p["candidate"] and p["state"] == "unconfirmed":
             model["issues"].append("layer %r is not confirmed (%s): its %.1f m of lines are NOT calculated" % (k, "; ".join(p["evidence"]) or "no evidence", p["length_m"]))
     model["layer_questions"] = [p for k, p in sorted(props.items()) if p["candidate"] and p["state"] == "unconfirmed"]
+    # a layer the engineer answered "not a gas layer" whose lines stand at gas units or continue confirmed gas pipes:
+    # excluded by the answer, never silently (calc lists it with its metres and the units that lose their pipe)
+    model["layers_excluded_by_answer"] = []
+    for k, p in sorted(props.items()):
+        t = p.get("touch") or {}
+        if p["state"] == "not_gas" and (t.get("units") or p.get("joins")):
+            gas = p.get("gas") or (list(p["joins"])[0] if len(p.get("joins") or {}) == 1 else None)
+            model["layers_excluded_by_answer"].append({"layer": k, "gas": gas, "length_m": p["length_m"], "at": p.get("at"),
+                                                       "units": len(t.get("unit_handles") or []), "unit_handles": list(t.get("unit_handles") or []),
+                                                       "joins": dict(p.get("joins") or {})})
 
     # ---------------- graphs, repairs, components
     comps_out, repairs = [], Counter()
@@ -451,6 +471,7 @@ def _touch(ents, syms, circles, s):
     for c in circles:
         cgrid[(c["l"], int(c["p"][0] // cell), int(c["p"][1] // cell))].append(c)
     out = {}
+    handles = defaultdict(set)                      # layer -> the unit symbols its line ends stand at
     for e in ents:
         if e["t"] not in PIPE_TYPES or not e.get("p") or e.get("closed"):
             continue
@@ -463,11 +484,16 @@ def _touch(ents, syms, circles, s):
             kx, ky = int(p[0] // cell), int(p[1] // cell)
             hits = [b for dx in (-1, 0, 1) for dy in (-1, 0, 1) for b in grid.get((kx + dx, ky + dy), ()) if bdist(p, b["bb"]) <= reach[b["kind"]]]
             if hits:
-                k = min(hits, key=lambda b: (bdist(p, b["bb"]), b["h"]))["kind"]
+                hit = min(hits, key=lambda b: (bdist(p, b["bb"]), b["h"]))
+                k = hit["kind"]
                 rec[{"box": "boxes", "term": "units", "gasish": "units", "plant": "plant"}[k]] += 1
+                if k in ("term", "gasish"):
+                    handles[e["l"]].add(hit["h"])
             elif any(math.hypot(p[0] - c["p"][0], p[1] - c["p"][1]) <= c["r"] + C.RISER_CIRCLE_PAD_M / s
                      for dx in (-1, 0, 1) for dy in (-1, 0, 1) for c in cgrid.get((e["l"], kx + dx, ky + dy), ())):
                 rec["risers"] += 1
+    for layer, hs in handles.items():
+        out[layer]["unit_handles"] = sorted(hs)
     return out
 
 
@@ -649,7 +675,8 @@ def _zones(model, vocab):
                 used.add(v["h"]); del units[v["h"]]
             u["n"] = "outlet set (%d single outlets)" % len(grp); u["kind"] = "outlet-set"
     # unmarked units: open pipe ends of a zone standing together
-    opens = [(ci, e) for ci, c in enumerate(comps) for e in c["ends"] if e["kind"] == "open" and c["role"] == "zone"]
+    # (config.OPEN_END_IS_UNIT False: an open end is never a unit by itself; calc lists it as a dead end and asks)
+    opens = [(ci, e) for ci, c in enumerate(comps) for e in c["ends"] if e["kind"] == "open" and c["role"] == "zone"] if C.OPEN_END_IS_UNIT else []
     taken = set()
     for i, (ci, e) in enumerate(opens):
         if i in taken:

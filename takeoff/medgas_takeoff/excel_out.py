@@ -201,7 +201,9 @@ ACTIONS = {"layer_unconfirmed": "confirm the layer's gas and diameter (layer tab
            "isolated_pipe": "connect the piece to the network or remove it", "pipe_in_no_section": "remove the dead end or draw the unit it feeds",
            "unknown_flow": "give the group's department", "terminal_symbol_without_pipe": "draw its pipes, or confirm it is not a unit",
            "unit_without_group": "draw its valve box, or say which group it belongs to", "unit_near_pipe_end": "answer: attach the unit to the pipe end?",
-           "unit_not_attached": "none (the engineer said it is not fed)"}
+           "unit_not_attached": "none (the engineer said it is not fed)",
+           "layer_excluded_by_answer": "confirm the layer as a gas layer (layer table), or redraw the units' pipes on a gas layer",
+           "unit_missing_gas": "draw the unit's pipe of this gas, or correct the block"}
 
 
 def _sheet_at(model, xy):

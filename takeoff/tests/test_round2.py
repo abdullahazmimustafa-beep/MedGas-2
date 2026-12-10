@@ -186,7 +186,9 @@ def test_completeness_status_counts_what_is_left_out(org):
     kinds = {(x["kind"], x["gas"]): x for x in result["excluded"]}
     assert kinds[("isolated_pipe", "O2")]["metres"] == pytest.approx(11.6 + 3 * 2.0, abs=0.01)
     assert kinds[("pipe_in_no_section", "O2")]["metres"] == pytest.approx(6.0 - 2.0, abs=0.01)
-    assert result["summary"]["metres_excluded"] == pytest.approx(17.6 + 4.0, abs=0.01)
+    # round 6: the layer answered not-gas continues an O2 pipe, so its own 4 m are listed as excluded by the answer
+    assert kinds[("layer_excluded_by_answer", "O2")]["metres"] == pytest.approx(4.0, abs=0.01)
+    assert result["summary"]["metres_excluded"] == pytest.approx(17.6 + 4.0 + 4.0, abs=0.01)
     assert all(x["reason"] for x in result["excluded"])
 
 

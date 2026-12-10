@@ -155,7 +155,8 @@ def build_organised(path, unit_m=0.001, variant=None):
     layer 'O2', no size); 'no_plant' (no plant symbol); 'unknown_plant' (the plant block has a name no vocabulary knows);
     'extra_symbols' (a bed-head unit no pipe reaches, a block with a gas text no pipe reaches, a bed-head unit far
     outside the plan); 'unnamed_tails' (MA4 tails on layer 'PIPE-T', a name with no gas, in the MA4 colour);
-    'gap_small' / 'gap_large' (first-floor O2 main between the tees broken by 0.05 m / 0.50 m)."""
+    'gap_small' / 'gap_large' (first-floor O2 main between the tees broken by 0.05 m / 0.50 m); 'declared_gas' (the
+    unit block names O2 VAC MA4 in a text; the middle unit of each floor has no MA4 tail)."""
     k = 1.0 / unit_m
     doc = ezdxf.new("R2010")
     msp = doc.modelspace()
@@ -177,7 +178,7 @@ def build_organised(path, unit_m=0.001, variant=None):
             b.add_text(text, dxfattribs={"height": 0.1 * k}).set_placement((0.05 * k, 0.05 * k))
 
     blk("VALVE BOX", BOX_X[1] - BOX_X[0], 1.5)
-    blk("BED HEAD UNIT", 0.9, 0.4)
+    blk("BED HEAD UNIT", 0.9, 0.4, text="O2 VAC MA4" if variant == "declared_gas" else None)   # the block says its gases
     plant = {"no_plant": None, "unknown_plant": "QX-17", "wrong_plant": "VACUUM PUMP"}.get(variant, "MANIFOLD")
     if plant:
         blk(plant, 1.0, 1.4)
@@ -245,6 +246,8 @@ def build_organised(path, unit_m=0.001, variant=None):
                 if variant == "colour_conflict" and gas == "VAC" and floor == 0 and x == 22.0:
                     line(lay("O2", ORG_MM["O2"][2]), (ox + x + dx, y), (ox + x + dx, TAIL_END_Y), colour=ORG_COLOUR["VAC"])
                     continue
+                if variant == "declared_gas" and gas == "MA4" and x == 18.0:
+                    continue                                   # the middle unit of each floor has no MA4 tail drawn
                 line(L_tail, (ox + x + dx, y), (ox + x + dx, TAIL_END_Y))
                 if gas == "O2" and variant == "text_only":
                     text("15mm", ox + x - 0.10, 4.0)

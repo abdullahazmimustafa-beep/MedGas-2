@@ -1,0 +1,70 @@
+"""Round 6 (integration test of abb69af): a layer answered "not a gas layer" never gives a silent COMPLETE; an open pipe
+end is not a unit; a unit whose block names a gas it has no pipe for is listed."""
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE / "acceptance"))
+import organised_fixture as F            # noqa: E402
+import synthetic                          # noqa: E402
+from medgas_takeoff import answers as A, api  # noqa: E402
+
+
+def run_fixture(tmp, change):
+    p = tmp / "base.dxf"
+    F.build(str(p), None)
+    ans = {"layer_gas|%s" % k: {"value": {"gas": v["gas"], "diameter_mm": v["diameter_mm"]}, "targets": [k]}
+           for k, v in sorted(F.answers(None)["layers"].items())}
+    for layer, value in change.items():
+        ans["layer_gas|%s" % layer]["value"] = value
+    (tmp / "a.json").write_text(json.dumps({"format": A.FORMAT, "answers": ans}), encoding="utf-8")
+    res = api.run_takeoff(str(p), str(tmp / "out"), F.UNIT_M, answers_file=str(tmp / "a.json"), log=lambda *a: None)
+    tk = json.loads((tmp / "out" / "takeoff.json").read_text(encoding="utf-8"))
+    qs = json.loads((tmp / "out" / "questions.json").read_text(encoding="utf-8"))
+    return res, tk, qs
+
+
+def test_tails_layer_answered_not_gas_is_never_a_silent_complete(tmp_path):
+    res, tk, qs = run_fixture(tmp_path, {"MG O2 Ø15": "not_gas"})
+    calc = tk["calc"]
+    assert calc["status"] == "INCOMPLETE"
+    # (a) the open zone-main ends are not units: no terminal is a bare end, and they are asked about as dead ends
+    names = [t["demand"] for g in calc["gases"].values() for t in g.get("terminals", [])]
+    assert [n for n in names if str(n).startswith("bare@")] == []
+    assert calc["gases"]["O2"]["units_on_network"] == 0
+    open_ends = [e for e in calc["excluded"] if e["kind"] == "pipe_in_no_section" and e["gas"] == "O2"]
+    assert [len(e["places"]) for e in open_ends] == [4]                    # the four zone-main ends, listed with their places
+    assert open_ends[0]["metres"] > 100.0                                  # all the O2 pipe left, counted as excluded
+    # (b) the layer is listed as excluded by the answer, with its metres and the units that lose their pipe
+    ex = [e for e in calc["excluded"] if e["kind"] == "layer_excluded_by_answer"]
+    assert [(e["layer"], e["gas"], e["metres"], e["units"]) for e in ex] == [("MG O2 Ø15", "O2", 36.0, 12)]
+    assert ex[0]["reason"] == "layer 'MG O2 Ø15' excluded by your answer (36.0 m of lines); 12 units of gas O2 lose their pipe"
+    assert calc["summary"]["metres_excluded"] >= 36.0
+    assert calc["gases"]["O2"]["source_flow_lpm"] is None                 # no O2 flow is reported "within limit" (it was 40)
+    assert calc["gases"]["O2"]["not_judged_because"] == ["no terminal unit is connected to the source"]
+
+
+def test_a_layer_answered_not_gas_that_touches_nothing_of_a_gas_changes_nothing(tmp_path):
+    # the control: every layer confirmed as proposed is still COMPLETE with 12 O2 units
+    res, tk, qs = run_fixture(tmp_path, {})
+    assert tk["calc"]["status"] == "COMPLETE"
+    assert tk["calc"]["gases"]["O2"]["units_on_network"] == 12
+    assert [e for e in tk["calc"]["excluded"] if e["kind"] in ("layer_excluded_by_answer", "unit_missing_gas")] == []
+
+
+def test_a_unit_whose_block_names_a_gas_it_has_no_pipe_for_is_listed_per_gas_and_floor(tmp_path):
+    dxf = tmp_path / "d.dxf"
+    synthetic.build_organised(str(dxf), variant="declared_gas")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    (tmp_path / "a.json").write_text(json.dumps(A.from_questions([x for x in q if x["kind"] == "layer_gas"])), encoding="utf-8")
+    api.run_takeoff(str(dxf), str(tmp_path / "o2"), 0.001, answers_file=str(tmp_path / "a.json"), log=lambda *a: None)
+    calc = json.loads((tmp_path / "o2" / "takeoff.json").read_text(encoding="utf-8"))["calc"]
+    ex = [e for e in calc["excluded"] if e["kind"] == "unit_missing_gas"]
+    assert [(e["gas"], e["floor"], e["units"]) for e in ex] == [("MA4", "FIRST FLOOR PLAN", 1), ("MA4", "GROUND FLOOR PLAN", 1)]
+    assert ex[0]["reason"] == "1 unit(s) whose block names MA4 have no MA4 pipe"
+    assert len(ex[0]["places"]) == 1 and ex[0]["places"][0]["name"] == "BED HEAD UNIT"
+    assert calc["status"] == "INCOMPLETE"
+    assert calc["gases"]["MA4"]["source_flow_partial"] is True

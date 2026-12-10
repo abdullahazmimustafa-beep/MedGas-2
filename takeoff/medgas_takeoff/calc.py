@@ -101,6 +101,18 @@ def calculate(model, networks, answers=None, sizing=None):
             g_out["status"] = "no_units"
             note("no terminal unit is connected to the source; nothing of this gas is calculated")
             _not_calculated(out, g_out, gas, "no terminal unit is connected to the source")
+            # its pipe is all pipe in no section: listed with its metres and its open ends (an open end is not a unit)
+            rest = [e for e in net["edges"] if e.get("reached") and e["kind"] in ("pipe", "assumed")]
+            deg = defaultdict(int)
+            for e in net["edges"]:
+                deg[e["a"]] += 1
+                deg[e["b"]] += 1
+            ends = sorted((n for n in {x for e in rest for x in (e["a"], e["b"])} if deg[n] == 1 and n != net["source"]), key=_key)
+            g_out["not_in_sections"] = {"edges": len(rest), "length_m": round(sum(e["drawn_m"] for e in rest), 2)}
+            if rest:
+                out["excluded"].append({"kind": "pipe_in_no_section", "gas": gas, "units": 0, "metres": g_out["not_in_sections"]["length_m"],
+                                        "reason": "pipe connected to the source that ends at no read unit (%d open end(s))" % len(ends),
+                                        "places": [{"sheet": net["nodes"][n]["sheet"], "at": net["nodes"][n]["xy"]} for n in ends]})
             continue
         source, parent = net["source"], net["parent"]
         edge = {}
@@ -494,6 +506,13 @@ def _model_exclusions(out, model):
                                 "reason": "layer not confirmed (%.1f m of lines): " % p["length_m"] + ("; ".join(p.get("evidence", [])) or "no evidence")})
         out["questions"].append({"kind": "layer_gas", "layer": p["layer"], "proposed_gas": p.get("gas"), "proposed_mm": p.get("diameter_mm"),
                                  "confidence": p.get("confidence")})
+    for x in model.get("layers_excluded_by_answer", []):
+        at = x.get("at")
+        lose = "; %d units of gas %s lose their pipe" % (x["units"], x["gas"]) if x["units"] and x["gas"] else \
+               "; %d unit(s) lose a pipe" % x["units"] if x["units"] else "; its lines continue confirmed gas pipes (%s)" % ", ".join(sorted(x["joins"]))
+        out["excluded"].append({"kind": "layer_excluded_by_answer", "gas": x["gas"], "layer": x["layer"], "units": x["units"], "metres": x["length_m"],
+                                "unit_ids": x["unit_handles"], "places": [{"sheet": _sheet_at(model, at), "at": at}] if at else [],
+                                "reason": "layer %r excluded by your answer (%.1f m of lines)%s" % (x["layer"], x["length_m"], lose)})
     for c in model.get("conflicts", []):
         if c.get("answer") is None:
             out["excluded"].append({"kind": "colour_conflict", "gas": c["layer_gas"], "layer": c["layer"], "units": 0, "metres": c["length_m"],
@@ -552,6 +571,19 @@ def _symbol_exclusions(out, model, answers=None):
                                 "reason": "terminal symbol that no line of a confirmed gas layer reaches (its gases are unknown: no gas is marked partial)",
                                 "unit_ids": [r["h"] for r in rows],
                                 "places": [{"symbol": r["h"], "name": r["n"], "sheet": r["sheet"], "at": r["c"]} for r in rows]})
+    # a unit whose block names a gas that is drawn in this drawing but whose pipe does not reach it: listed per gas and floor
+    lost = {h for x in model.get("layers_excluded_by_answer", []) for h in x["unit_handles"]}        # said once, with their layer
+    miss = defaultdict(list)
+    for h, d in sorted((model.get("declared_gases") or {}).items()):
+        if not reached.get(h) or h in lost:
+            continue                                  # no pipe at all: listed as a symbol without pipe
+        for gas in d["gases"]:
+            if gas in (model.get("confirmed_gases") or []) and gas not in reached[h] and gas not in near.get(h, {}):
+                miss[(gas, d["sheet"])].append((h, d))
+    for (gas, sid), xs in sorted(miss.items(), key=lambda kv: (kv[0][0], str(floor_of.get(kv[0][1])))):
+        out["excluded"].append({"kind": "unit_missing_gas", "gas": gas, "floor": floor_of.get(sid), "units": len(xs), "metres": 0.0,
+                                "unit_ids": [h for h, _ in xs], "reason": "%d unit(s) whose block names %s have no %s pipe" % (len(xs), gas, gas),
+                                "places": [{"symbol": h, "name": d["n"], "sheet": sid, "at": d["c"]} for h, d in xs]})
     by = defaultdict(set)
     for r in model.get("symbol_accounting", []):
         if r["state"] == "unconnected" and r.get("unit") is not None:
@@ -610,8 +642,12 @@ def _excluded_flow(out, gas, net, groups, dep_of):
     and without them gives the flow left out. Anything excluded that no formula can price (a unit in no group, a
     layer or lines not confirmed) makes the excluded flow "unknown"."""
     priced = {"unit_not_on_network", "isolated_pipe", "pipe_in_no_section"}
-    unpriced = {"unit_without_group", "unit_near_pipe_end", "unit_not_attached", "layer_unconfirmed", "colour_conflict"}
+    unpriced = {"unit_without_group", "unit_near_pipe_end", "unit_not_attached", "layer_unconfirmed", "colour_conflict",
+                "layer_excluded_by_answer", "unit_missing_gas"}
     mine = [x for x in out["excluded"] if x["gas"] == gas]
+    # a layer excluded by the answer that only continues gas pipes cuts units off downstream: those are listed (and
+    # priced) as units not on the network; one whose lines stand at units takes pipes no formula can price
+    mine = [x for x in mine if not (x["kind"] == "layer_excluded_by_answer" and not x["units"])]
     partial = any(x["kind"] in priced | unpriced and (x["units"] or x["kind"] in unpriced) for x in mine)
     if not partial:
         return False, 0.0
@@ -653,7 +689,9 @@ def _verdict_blockers(out, gas):
              "unit_without_group": "unit(s) on a line of this gas are tied to no valve-box group",
              "unit_near_pipe_end": "a unit stands near a pipe end of this gas without being attached",
              "unit_not_attached": "a unit near a pipe end of this gas is not fed (engineer)",
-             "pipe_in_no_section": "pipe of this gas is in no section (dead end or loop)"}
+             "pipe_in_no_section": "pipe of this gas is in no section (dead end or loop)",
+             "layer_excluded_by_answer": "a layer of this gas is excluded by the engineer's answer",
+             "unit_missing_gas": "unit(s) whose block names this gas have no pipe of it"}
     return sorted({kinds[x["kind"]] for x in out["excluded"] if x["gas"] == gas and x["kind"] in kinds})
 
 

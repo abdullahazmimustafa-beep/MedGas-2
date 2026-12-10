@@ -167,6 +167,7 @@ UNIT_TYPE_WORDS = [
     ("bedhead", r"BHU|BED\s*HEAD"),
 ]
 DEFAULT_UNIT_TYPE = "bedhead"               # used, and said, when no word of the block name tells the type
+OPEN_END_IS_UNIT = False    # an open pipe end with no terminal symbol is a dead end (asked), never a unit by itself
 UNMARKED_UNIT_NAME = "unmarked pipe ends"   # the name the reader gives a unit drawn as bare pipe ends
 
 
@@ -234,6 +235,7 @@ EVIDENCE = {
     "JUMP_LATERAL_FRACTION": _INHERITED, "JUMP_FACING_COS": _INHERITED, "TOUCH_M": _INHERITED, "FREE_M": _INHERITED,
     "BED_TOUCH_M": _INHERITED,
     "ATTACH_NOTE_MAX_M": "coordinator decision 2026-12-10, provisional: one aggregated item per gas and floor between 0.08 and 0.30 m (= TOUCH_M); beyond, the per-unit attach question",
+    "OPEN_END_IS_UNIT": "coordinator decision 2026-12-11, provisional: integration test of abb69af, a tails layer answered not-gas left four open zone-main ends that were counted as units and gave a false COMPLETE; an open end is a unit only where a terminal symbol stands",
     "MAIN_PLANT_RATIO": "coordinator decision 2026-12-10, provisional: reviewer's case main plant 3.5 m2 vs reserve cylinder 0.95 m2; no drawing-based spread",
     "EQUIPMENT_LABEL_M": "coordinator decision 2026-12-10, provisional (= TOUCH_M): maker's labels beside outlets measured 0.1-0.2 m from the outlet symbols on one learning drawing (n=30)",
     "NEAR_UNIT_M": "provisional, unproven: chosen to catch an outlet drawn a little off its pipe end (reviewer's case: 0.35 m); only asks, never attaches by itself", "RISER_RADIUS_MAX_M": _INHERITED, "RISER_CIRCLE_PAD_M": _INHERITED, "BOX_INSIDE_M": _INHERITED,
