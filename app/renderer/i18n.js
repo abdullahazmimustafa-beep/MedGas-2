@@ -4,6 +4,7 @@
 'use strict';
 (function (root) {
   const EN = {
+ "المصدر ليس في هذه الرسمة": "The source is not in this drawing",
  "هذه وحدات بلا رمز": "These are units without a symbol",
  "نوع الوحدة": "Unit type",
  "— نوع الوحدة —": "— unit type —",

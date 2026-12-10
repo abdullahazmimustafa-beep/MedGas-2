@@ -467,6 +467,10 @@ def networks(model, answers=None):
         source = B["source"]
         src_answer = (answers.get("sources") or {}).get(gas)
         source_choice = B["choice"]
+        outside = src_answer == "not_in_drawing"       # the engineer: the source is not in this drawing (flows only)
+        if outside:
+            src_answer = None
+            review.append("%s: the engineer said the source is not in this drawing: flows are given, nothing along the pipes is calculated." % gas)
         if (source is None or source_choice) and src_answer:
             node = src_answer[5:] if str(src_answer).startswith("cand:") else str(src_answer)
             if node in {nid(u) for u in adj}:
@@ -584,7 +588,7 @@ def networks(model, answers=None):
         out[gas] = {
             "nodes": nodes, "edges": edges, "layers": sorted({e["layer"] for e in edges if e["layer"]}),
             "source": nid(source) if source is not None else None, "source_name": B["source_name"],
-            "source_candidates": B["candidates"], "source_choice": source_choice,
+            "source_candidates": B["candidates"], "source_choice": source_choice, "source_outside": bool(outside and source is None),
             "parent": {nid(k): nid(v) for k, v in sorted(parent.items())},
             "risers": [dict(r, a=nid(r["a"]), b=nid(r["b"])) for r in B["riser_links"]],
             "labels": [dict({k: v for k, v in r.items() if k != "chains"},

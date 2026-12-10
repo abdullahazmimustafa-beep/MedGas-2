@@ -226,7 +226,8 @@ ACTIONS = {"layer_unconfirmed": "confirm the layer's gas and diameter (layer tab
            "unit_without_group": "draw its valve box, or say which group it belongs to", "unit_near_pipe_end": "answer: attach the unit to the pipe end?",
            "unit_not_attached": "none (the engineer said it is not fed)",
            "layer_excluded_by_answer": "confirm the layer as a gas layer (layer table), or redraw the units' pipes on a gas layer",
-           "unit_missing_gas": "draw the unit's pipe of this gas, or correct the block"}
+           "unit_missing_gas": "draw the unit's pipe of this gas, or correct the block",
+           "source_not_in_drawing": "none for the flows; for the pressure drop, calculate with the drawing that holds the source"}
 
 
 def _sheet_at(model, xy):

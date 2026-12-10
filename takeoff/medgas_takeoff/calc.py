@@ -98,6 +98,13 @@ def calculate(model, networks, answers=None, sizing=None):
             note("BLOCKED by %s: nothing along the pipes is calculated until the engineer answers; group and floor flows are given" % ", ".join(net["blocked"]))
             _not_calculated(out, g_out, gas, "the gas is blocked by an unanswered conflict (%s)" % ", ".join(net["blocked"]), model)
             continue
+        if net.get("source") is None and net.get("source_outside"):
+            g_out["status"] = "source_not_in_drawing"
+            why = "the source is not in this drawing (engineer's answer): flows are given, no pressure drop is calculated"
+            note(why)
+            out["excluded"].append({"kind": "source_not_in_drawing", "gas": gas, "units": 0, "metres": 0.0, "reason": why})
+            _not_calculated(out, g_out, gas, why, model)
+            continue
         if net.get("source") is None:
             g_out["status"] = "no_source"
             note("no source proven; nothing along the pipes is calculated (%d unit(s) listed as not on the network, %d source candidate(s) listed); group and floor flows are given"

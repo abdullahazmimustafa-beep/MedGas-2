@@ -20,7 +20,7 @@
   const OPTION = {
     ignore: tr('تجاهلها في الحساب'), remove: tr('احذفها من الحساب'), layer: tr('كما تقول الطبقة'), text: tr('كما يقول النص'), nearest: tr('لأقرب أنبوب'),
     attach: tr('موصولة'), not_attached: tr('غير موصولة'), terminal: tr('مخرج'), plant: tr('محطة'), box: tr('صندوق صمامات'), line_valve: tr('صمام خط'),
-    bed: tr('سرير'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'),
+    bed: tr('سرير'), not_in_drawing: tr('المصدر ليس في هذه الرسمة'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'),
   };
   const VERDICT = { 'within limit': tr('ضمن الحد'), 'over limit': tr('يتجاوز الحد'), 'not judged': tr('لم يُحكم'), 'flow only': tr('جريان فقط') };
   const UNIT_TYPE = { bedhead: tr('وحدة رأس السرير'), wall_outlet: tr('مخرج جداري'), pendant: tr('وحدة سقفية (pendant)') };

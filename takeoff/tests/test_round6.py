@@ -234,3 +234,64 @@ def test_units_off_the_network_and_unjudged_paths_carry_floor_and_place(tmp_path
     assert "(3 places; all in the Audit sheet)" in nj[0][7]
     audit = [r for r in wb["Audit"].iter_rows(values_only=True) if r[0] == "place: paths not judged O2"]
     assert len(audit) == 3 and all(str(r[1]).startswith("GROUND FLOOR PLAN, x ") for r in audit)
+
+
+# ---------------------------------------------------------------- round 8 item 2: a source question always has options
+def _no_plant(tmp):
+    from medgas_takeoff import calc as CALC, questions as Q, reader
+    from medgas_takeoff.reader import dump as D
+    dxf = tmp / "np.dxf"
+    synthetic.build_organised(str(dxf), variant="no_plant")
+    api.run_takeoff(str(dxf), str(tmp / "first"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp / "first" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    doc = A.from_questions([x for x in q if x["kind"] == "layer_gas"])
+    return dxf, doc, (CALC, Q, reader, D)
+
+
+def test_a_source_question_with_no_candidate_offers_every_open_end_on_whole_floor_pictures(tmp_path):
+    dxf, doc, (CALC, Q, reader, D) = _no_plant(tmp_path)
+    given = A.apply(doc)
+    model = reader.read(str(dxf), 0.001, answers=given, dumped=D.dump(str(dxf)))
+    nets = reader.pipes.networks(model, given)
+    for net in nets.values():
+        net["source_candidates"] = []                # as on a drawing where no trunk end is a candidate
+    calc = CALC.calculate(model, nets, given)
+    top, rest = Q.build(model, nets, calc)
+    src = {q["gas"]: q for q in top + rest if q["kind"] == "source"}
+    assert sorted(src) == ["MA4", "O2", "VAC"]
+    q = src["O2"]
+    assert q["options"][-1] == "not_in_drawing" and len(q["options"]) >= 2      # never a question with nothing to choose
+    ends = [c for p in q["places"] for c in p["marks"]["candidates"]]
+    assert [c["tag"] for c in ends] == list(range(1, len(ends) + 1))
+    assert [c["option"] for c in ends] == q["options"][:-1]
+    assert all(p.get("whole_floor") is True for p in q["places"])
+    assert sorted({p["floor"] for p in q["places"]}) == ["GROUND FLOOR PLAN"]     # the one open end: the source run's far end
+    assert len(ends) == 1 and ends[0]["xy"] == [synthetic.SOURCE_X * 1000.0, 12000.0]
+    assert q["text"].endswith("(2 options: 1 numbered open pipe end(s), or the source is not in this drawing)")
+    assert q["recommended"] is None
+
+
+def test_the_source_question_states_the_options_offered_and_takes_not_in_this_drawing(tmp_path):
+    dxf, doc, _ = _no_plant(tmp_path)
+    (tmp_path / "a1.json").write_text(json.dumps(doc), encoding="utf-8")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, answers_file=str(tmp_path / "a1.json"), log=lambda *a: None)
+    qd = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))
+    src = [q for q in qd["questions"] if q["kind"] == "source"]
+    assert len(src) == 3
+    for q in src:
+        assert q["options"][-1] == "not_in_drawing"
+        n = len(q["options"]) - 1
+        assert n >= 1 and "(%d options: %d numbered pipe end(s), or the source is not in this drawing)" % (n + 1, n) in q["text"]
+    o2 = next(q for q in src if q["gas"] == "O2")
+    doc["answers"][o2["id"]] = {"value": "not_in_drawing", "targets": o2["targets"]}
+    (tmp_path / "a2.json").write_text(json.dumps(doc), encoding="utf-8")
+    res = api.run_takeoff(str(dxf), str(tmp_path / "o2"), 0.001, answers_file=str(tmp_path / "a2.json"), log=lambda *a: None)
+    tk = json.loads((tmp_path / "o2" / "takeoff.json").read_text(encoding="utf-8"))
+    qd = json.loads((tmp_path / "o2" / "questions.json").read_text(encoding="utf-8"))
+    assert [q["gas"] for q in qd["questions"] if q["kind"] == "source"] == ["MA4", "VAC"]        # O2 is settled, the others still asked
+    g = tk["calc"]["gases"]["O2"]
+    assert g["status"] == "source_not_in_drawing" and g["source_flow_lpm"] is None and g["index_path"] is None
+    assert g["not_judged_because"] == ["the source is not in this drawing (engineer's answer): flows are given, no pressure drop is calculated"]
+    assert tk["calc"]["building_flows"]["O2"]["flow_lpm"] == 32.0                              # the flows are still given
+    assert [e["gas"] for e in tk["calc"]["excluded"] if e["kind"] == "source_not_in_drawing"] == ["O2"]
+    assert tk["calc"]["status"] == "INCOMPLETE" and tk["meta"]["answers_not_applied"] == 0

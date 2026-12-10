@@ -107,6 +107,11 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
     pts += [pt for pt in marks.get("points", [])]          # e.g. the units of a valve-box group
     for px, py in pts:                                  # grow the crop to show every candidate of the question
         half = max(half, min(CROP_MAX_M / s, max(abs(px - x), abs(py - y)) * 1.15))
+    if p.get("whole_floor"):                           # the whole sheet, with only this place's numbered candidates
+        b = next((sh["bbox"] for sh in model["sheets"] if sh["id"] == p.get("sheet")), None)
+        if b:
+            half = max(b[2] - b[0], b[3] - b[1]) * 0.53
+        all_cands = marks.get("candidates", [])
     x0, y0, x1, y1 = x - half, y - half, x + half, y + half
     fig, ax = plt.subplots(figsize=(5.2, 5.6))
     m = idx.in_box(x0, y0, x1, y1)
@@ -186,7 +191,8 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
                     arrowprops=dict(arrowstyle="-", color=col, lw=1.0))
     for pt in marks.get("points", []):
         ax.plot([pt[0]], [pt[1]], marker="o", markersize=6, color="#d62728", markeredgecolor="black", markeredgewidth=0.5)
-    ax.add_patch(Circle((x, y), 0.8 / s, fill=False, edgecolor=FOCUS, linewidth=1.0, linestyle="--"))
+    if not p.get("whole_floor"):                       # the place itself; a whole-floor picture has no single place
+        ax.add_patch(Circle((x, y), 0.8 / s, fill=False, edgecolor=FOCUS, linewidth=1.0, linestyle="--"))
     bar = 1.0 if half * s < 12 else 5.0
     ax.plot([x0 + half * 0.08, x0 + half * 0.08 + bar / s], [y0 + half * 0.08] * 2, color="black", linewidth=2.5)
     ax.text(x0 + half * 0.08, y0 + half * 0.11, "%g m" % bar, fontsize=7)

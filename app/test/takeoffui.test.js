@@ -404,6 +404,14 @@ test('a dead-end place may be answered "a unit without a symbol", per place or a
   assert.deepStrictEqual(JSON.parse(JSON.stringify(saved)), [[{ qid: q.id, value: { units: ['20000,6500'], unit_type: 'wall_outlet', rest: null } }]]);
 });
 
+test('"the source is not in this drawing" is offered in the language of the page', async () => {
+  const q = { id: 'source|O2', kind: 'source', gas: 'O2', text: 't', options: ['cand:0:9', 'not_in_drawing'], recommended: null, targets: ['0:9'], tier: 1,
+    places: [{ floor: 'G', whole_floor: true, marks: { candidates: [{ tag: 1, option: 'cand:0:9', label: 'open pipe end', xy: [1, 2] }] } }], blocks: { level: 'gas', text: 'x' } };
+  assert.deepStrictEqual(T.optionButtons(q).map((o) => [o.value, o.label]), [['cand:0:9', '1 · open pipe end'], ['not_in_drawing', 'not_in_drawing']]);
+  assert.strictEqual(T.OPTION.not_in_drawing, 'المصدر ليس في هذه الرسمة');
+  assert.strictEqual(english().tr('المصدر ليس في هذه الرسمة'), 'The source is not in this drawing');
+});
+
 // ---------- round 8 item 1: nothing that is not text or an element reaches the page ----------
 // one question of every kind the takeoff asks (the two real fixtures, the others built to the same shape)
 function everyKind() {
