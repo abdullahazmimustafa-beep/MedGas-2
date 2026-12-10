@@ -333,6 +333,31 @@ test('a long option wraps inside its button, its drawing words stay left-to-righ
   assert.deepStrictEqual(T.optionButtons(q).map((o) => [o.value, o.label]), [['layer', '1 · layer 35 mm'], ['text', '2 · text 28 mm']]);
 });
 
+// ---------- round 6 item 7: finished runs can be reopened ----------
+test('the finished calculation-only runs are listed newest first, with their result, and reopen', async () => {
+  const tk = FX('takeoff-incomplete.json');
+  const list = R.runList([
+    { meta: { id: 'T20261210010000', drawing: '/d/a.dxf', unit: 'cm', started: '2026-12-10T01:00:00Z', finished: '2026-12-10T01:01:00Z' }, tk: FX('takeoff-complete.json') },
+    { meta: { id: 'T20261211020000', drawing: 'C:\\x\\b.dxf', unit: 0.1, started: '2026-12-11T02:00:00Z', finished: '2026-12-11T02:03:00Z' }, tk },
+    { meta: { id: 'T20261211030000', drawing: '/d/c.dxf', unit: 'mm', started: '2026-12-11T03:00:00Z' }, tk: null },                        // still running or broken off: not listed
+    { meta: { id: 'T20261211040000', drawing: '/d/d.dxf', unit: 'mm', started: '2026-12-11T04:00:00Z', finished: '2026-12-11T04:00:05Z', cancelled: true }, tk: null },
+    { meta: { id: 'T20261211050000', drawing: '/d/e.dxf', unit: 'm', started: '2026-12-11T05:00:00Z', finished: '2026-12-11T05:00:02Z' }, tk: { status: 'stopped', reason: 'x' } }]);
+  assert.deepStrictEqual(list, [
+    { id: 'T20261211050000', drawing: 'e.dxf', unit: 'm', started: '2026-12-11T05:00:00Z', result: 'stopped', questions: false },
+    { id: 'T20261211020000', drawing: 'b.dxf', unit: '0.1 m', started: '2026-12-11T02:00:00Z', result: 'INCOMPLETE', questions: true },
+    { id: 'T20261210010000', drawing: 'a.dxf', unit: 'cm', started: '2026-12-10T01:00:00Z', result: 'COMPLETE', questions: false }]);
+  const { view, went, M, P } = startPage();
+  M.init({ h: P.h, api: { takeoffList: async () => ({ ok: true, runs: list }), pickDxf: async () => null }, view, go: (n, a) => went.push([n, a]), toast() {}, errText: (r) => r.error,
+    state: { info: { units: ['mm', 'cm', 'm'], busy: false } }, fmtDate: (x) => x, fmtTime: String });
+  await M.viewStart();
+  const rows = view.byTag('tr').filter((r) => r.byTag('td').length);
+  assert.deepStrictEqual(rows.map((r) => r.byTag('td').slice(0, 3).map((c) => c.textContent)), [
+    ['e.dxf', 'm', 'stopped'], ['b.dxf', '0.1 m', 'INCOMPLETE'], ['a.dxf', 'cm', 'COMPLETE']]);
+  rows[1].byTag('button')[0].dispatch('click');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(went)), [['takeoffResult', { runId: 'T20261211020000' }]]);
+  assert.match(src('preload.js'), /takeoffList:\s*call\('takeoff:list'\)/);
+});
+
 // ---------- the bridge, main and the steps ----------
 test('the bridge offers the calculation-only pages only named actions, and main checks picture names', () => {
   const pre = src('preload.js');

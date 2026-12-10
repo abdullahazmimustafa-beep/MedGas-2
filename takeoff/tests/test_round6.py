@@ -140,3 +140,22 @@ def test_an_unjudged_path_shows_no_drop_as_if_judged_and_the_counts_agree_with_t
     assert blocking == 1
     assert tk["calc"]["summary"]["questions_open"] == blocking
     assert "open questions: %d |" % blocking in sm["A2"].value
+
+
+# ---------------------------------------------------------------- item 7: floor and place in the lists
+def test_items_and_the_attachment_note_name_the_floor_and_the_place(tmp_path):
+    import openpyxl
+    p = tmp_path / "o35.dxf"
+    F.build(str(p), "outlet_035")
+    ans = {"layer_gas|%s" % k: {"value": {"gas": v["gas"], "diameter_mm": v["diameter_mm"]}, "targets": [k]}
+           for k, v in sorted(F.answers("outlet_035")["layers"].items())}
+    (tmp_path / "a.json").write_text(json.dumps({"format": A.FORMAT, "answers": ans}), encoding="utf-8")
+    api.run_takeoff(str(p), str(tmp_path / "out"), F.UNIT_M, answers_file=str(tmp_path / "a.json"), log=lambda *a: None)
+    wb = openpyxl.load_workbook(next((tmp_path / "out").glob("* - calculation.xlsx")))
+    rows = [r for r in wb["Items to check"].iter_rows(min_row=4, values_only=True) if r[0] == "unit_near_pipe_end"]
+    assert len(rows) == 3
+    assert {r[1] for r in rows} == {"GROUND FLOOR PLAN"}
+    assert all(isinstance(r[2], (int, float)) and isinstance(r[3], (int, float)) for r in rows)
+    notes = [str(r[0]) for r in wb["Summary"].iter_rows(values_only=True) if r[0] and "units attached" in str(r[0])]
+    assert sorted(notes)[0] == "5 units attached 0.10-0.10 m from their MA4 pipe end on GROUND FLOOR PLAN"
+    assert sum(1 for n in notes if n.endswith(" on FIRST FLOOR PLAN")) == 3

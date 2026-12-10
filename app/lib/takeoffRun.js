@@ -3,7 +3,7 @@
 // screen shows, read from takeoff.json only (the interface invents no number). Pure: main.js does the file work.
 'use strict';
 
-const { unitChoices } = require('./takeoff');
+const { unitChoices, unitLabel } = require('./takeoff');
 const FORMAT = 'medgas-takeoff-answers/1';             // medgas_takeoff/answers.py
 const MEMORY_FORMAT = 'medgas-takeoff-layer-memory/1';
 const UNKNOWN = 'unknown';
@@ -104,4 +104,13 @@ function resultView(tk, questions) {
     answersNotApplied: ((tk.meta && tk.meta.answers_not_applied_list) || []).length };
 }
 
-module.exports = { FORMAT, MEMORY_FORMAT, UNKNOWN, emptyAnswers, emptyMemory, checkValue, applyAnswers, remember, earlier, proposalKey, resultView };
+// The finished calculation-only runs, newest first: [{meta: run.json, tk: takeoff.json or null}] -> what the list shows.
+// A run that was cancelled or never finished is not listed.
+function runList(entries) {
+  return (entries || []).filter((e) => e && e.meta && e.meta.finished && !e.meta.cancelled && e.tk)
+    .map((e) => ({ id: e.meta.id, drawing: String(e.meta.drawing || '').split(/[\\/]/).pop(), unit: unitLabel(e.meta.unit), started: e.meta.started || null,
+      result: (e.tk.calc && e.tk.calc.status) || e.tk.status || UNKNOWN, questions: e.tk.status === 'questions' }))
+    .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+}
+
+module.exports = { runList, FORMAT, MEMORY_FORMAT, UNKNOWN, emptyAnswers, emptyMemory, checkValue, applyAnswers, remember, earlier, proposalKey, resultView };

@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('medgas', {
   questionImage: call('questions:image'),
   saveAnswer: call('answers:save'),
   continueQuestions: call('questions:continue'),
+  takeoffList: call('takeoff:list'),
   takeoffGet: call('takeoff:get'),
   takeoffImage: call('takeoff:image'),
   takeoffAnswer: call('takeoff:answer'),

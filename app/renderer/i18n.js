@@ -4,6 +4,11 @@
 'use strict';
 (function (root) {
   const EN = {
+ "حسابات سابقة": "Earlier calculations",
+ "الرسمة": "Drawing",
+ "وحدة الرسم": "Drawing unit",
+ "النتيجة": "Result",
+ "التاريخ": "Date",
  "يتجاوز الحد": "over limit",
  "لم يُحكم": "not judged",
  "تقدير {0} بالأقطار المحسوبة": "estimate {0} with computed sizes",

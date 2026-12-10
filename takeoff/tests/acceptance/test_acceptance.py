@@ -118,7 +118,7 @@ def test_f1_attachment_beyond_drafting_tolerance_gets_a_note(tmp_path):
     first = [n for n in notes if n["floor"] == "FIRST FLOOR PLAN"]
     assert all(n["count"] == 6 and n["largest_m"] == pytest.approx(0.10, abs=0.005) for n in first)
     # the text gives the measured range, not the band
-    assert ground["O2"]["text"] == "6 units attached 0.10-0.30 m from their O2 pipe end"
+    assert ground["O2"]["text"] == "6 units attached 0.10-0.30 m from their O2 pipe end on GROUND FLOOR PLAN"   # round 6: the floor is named
     assert first[0]["text"].startswith("6 units attached 0.10-0.10 m")
     assert res["status"] == "COMPLETE"
 

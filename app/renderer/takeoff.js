@@ -120,6 +120,13 @@
       if (!j || !j.ok) { paint(); return C.toast(C.errText(j), true); }
       C.go('takeoffRun', { runId: j.runId });
     });
+    // the finished runs, to reopen (their files stay in the app's folder)
+    const got = C.api.takeoffList ? await C.api.takeoffList() : null;
+    const runs = (got && got.ok && got.runs) || [];
+    const past = runs.length ? h('section', { class: 'panel' }, h('div', { class: 'pbody' }, h('h2', {}, tr('حسابات سابقة')),
+      h('table', { class: 'calc-t' }, h('tr', {}, [tr('الرسمة'), tr('وحدة الرسم'), tr('النتيجة'), tr('التاريخ'), ''].map((t) => h('th', {}, t))),
+        runs.map((x) => h('tr', {}, h('td', { class: 'mono', dir: 'ltr' }, x.drawing), h('td', { dir: 'ltr' }, x.unit), h('td', { dir: 'ltr' }, x.result), h('td', {}, C.fmtDate(x.started)),
+          h('td', {}, h('button', { onclick: () => C.go('takeoffResult', { runId: x.id }) }, tr('افتح')))))))) : null;
     C.view.append(h('div', { class: 'wrap' },
       header(tr('حساب فقط — رسمة مرسومة الأنابيب'), h('span', {}, tr('خارج خطوات المشروع الخمس: لا يرسم شيئًا، يقرأ الأنابيب المرسومة ويحسب الجريان وهبوط الضغط.'))),
       h('section', { class: 'panel' }, h('div', { class: 'pbody' },
@@ -128,7 +135,8 @@
         h('div', { class: 'row' }, h('label', {}, tr('وحدة الرسم '), h('span', { class: 'np-must' }, tr('(إلزامية)'))), h('div', { class: 'np-units' }, units), other, otherHint,
           h('span', { class: 'muted np-hint' }, tr('وحدة خاطئة تُفسد كل الأطوال وهبوط الضغط'))),
         h('p', { class: 'muted' }, tr('تُحفظ النتائج في مجلد التطبيق؛ لا يُكتب شيء بجانب الرسمة.'))),
-      h('div', { class: 'next' }, run))));
+      h('div', { class: 'next' }, run)),
+      past));
     paint();
   }
 

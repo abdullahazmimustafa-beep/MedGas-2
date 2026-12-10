@@ -623,6 +623,16 @@ function handlers() {
   ipcMain.handle('takeoff:get', async (e, runId) => {
     try { const st = takeoffState(runId); delete st.runDir; delete st.out; return st; } catch (err) { return { ok: false, error: String(err.message || err) }; }
   });
+  // the finished calculation-only runs, to reopen them (newest first, at most 30)
+  ipcMain.handle('takeoff:list', async () => {
+    try {
+      const root = dir('takeoff');
+      const ids = fs.readdirSync(root).filter((n) => safeId(n) && fs.existsSync(path.join(root, n, 'run.json'))).sort().reverse().slice(0, 60);
+      const entries = ids.map((id) => ({ meta: readJson(path.join(root, id, 'run.json'), null), tk: readJson(path.join(root, id, 'out', 'takeoff.json'), null) }))
+        .map((e) => (e.tk ? { meta: e.meta, tk: { status: e.tk.status, reason: e.tk.reason, calc: e.tk.calc ? { status: e.tk.calc.status } : null } } : e));
+      return { ok: true, runs: TR.runList(entries).slice(0, 30) };
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
   // one picture of a question (pictures/<name>.png of that run) as a data URL: the page names the file, never a path
   ipcMain.handle('takeoff:image', async (e, runId, rel) => {
     try {

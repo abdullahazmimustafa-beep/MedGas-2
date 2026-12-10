@@ -539,7 +539,7 @@ def _symbol_exclusions(out, model, answers=None):
         big, small = max(x["gap_m"] for x in xs), min(x["gap_m"] for x in xs)
         out["notes"].append({"kind": "attached_beyond_drafting", "gas": gas, "floor": floor_of.get(sid), "sheet": sid, "count": len(xs),
                              "largest_m": big, "smallest_m": small, "symbols": sorted(x["symbol"] for x in xs),
-                             "text": "%d units attached %.2f-%.2f m from their %s pipe end" % (len(xs), small, big, gas)})
+                             "text": "%d units attached %.2f-%.2f m from their %s pipe end on %s" % (len(xs), small, big, gas, floor_of.get(sid, "an unknown floor"))})
     reached = defaultdict(set)
     for c in model.get("components", []):
         for h in c["touch"]:
@@ -557,12 +557,14 @@ def _symbol_exclusions(out, model, answers=None):
         if h in refused:                                # the engineer said: not attached; the unit stays out, the question is closed
             for gas in sorted(per):
                 out["excluded"].append({"kind": "unit_not_attached", "gas": gas, "units": 1, "metres": 0.0, "unit_ids": [h],
+                                        "places": [{"sheet": per[gas].get("sheet"), "at": per[gas]["at"]}],
                                         "reason": "the engineer said the %s pipe end %.2f m away does not feed unit %s" % (gas, per[gas]["gap_m"], h)})
             continue
         out["questions"].append({"kind": "attach", "symbol": h, "name": any_e["name"], "gases": sorted(per), "gap_m": any_e["gap_m"],
                                  "at": any_e["at"], "text": "pipe end(s) of %s stop %.2f m from %s: attach?" % (", ".join(sorted(per)), any_e["gap_m"], any_e["name"])})
         for gas in sorted(per):
             out["excluded"].append({"kind": "unit_near_pipe_end", "gas": gas, "units": 1, "metres": 0.0, "unit_ids": [h],
+                                    "places": [{"sheet": per[gas].get("sheet"), "at": per[gas]["at"]}],
                                     "reason": "a %s pipe end stops %.2f m from unit %s without reaching it (answer attach)" % (gas, per[gas]["gap_m"], h)})
     asked = set(near)                                   # one end state per symbol: a unit beside a pipe end is that, not pipeless
     rows = [r for r in model.get("symbol_accounting", []) if r["state"] == "unconnected" and r.get("unit") is None and r["h"] not in asked]
