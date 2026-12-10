@@ -105,10 +105,20 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
     learned = {"applied": [], "disputed": [], "store": None}
     R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project))
     store_path = (project or {}).get("learning_store")
+    for u in R["units"] + R["proposed_units"]:
+        u["learned"] = False
     if store_path:
         from . import learning as LN
         store = LN.Store.load(store_path)
         learned["store"] = str(store_path)
+        rule = _pendant_rule(project)
+        engineer = {k: v for k, v in answers.items() if not k.startswith("_")}
+        if engineer and not answers.get("_recommended") and (project or {}).get("learning_record", True):
+            # the engineer's own answers of this drawing are stored first (a recommended test run is never stored)
+            import datetime
+            learned["recorded"] = LN.record_run(
+                lambda a: PR.propose(state, rec, a, lib, frames=model.get("frames"), pendant_rule=rule)["cards"], engineer, store,
+                source=Path(str(arch)).name, date=(project or {}).get("learning_date") or datetime.date.today().isoformat())
         for _ in range(8):                                  # learned answers open later questions, like the engineer's
             answers2, used, disputed = LN.apply_learned(R["cards"], answers, store)
             learned["applied"] += used
@@ -120,6 +130,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
         LN.mark_learned(R, learned["applied"])
         for c in R["cards"]:                                # a disputed or earlier answer is shown as a proposal
             LN.annotate(c, store)
+        store.save()
     from .legend.recognise import summary as rec_summary
     cards = R["cards"]
     by_kind = {}

@@ -523,17 +523,26 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                     if best is None or key < best[0]:
                         best = (key, p)
             sig = _hash([fl.name, dep, sorted(_m(u["xy"], f) for u in g)])
-            exact, larger = lib.valve_boxes_for(gases) if gases else ([], [])
+            # a gas no valve box of the legend carries (scavenging) is not isolated at a box: it runs past it and is listed
+            boxable = {g for b in lib.blocks if b["role"] == "valve_box" for g in b["gases"]}
+            past = [g for g in gases if g not in boxable]
+            in_box = [g for g in gases if g in boxable]
+            exact, larger = lib.valve_boxes_for(in_box) if in_box else ([], [])
             pick = (exact or larger or [None])[0]
             rec = {"key": f"{fl.name}|{sig}", "floor": fl.id, "floor_name": fl.name, "department": dep, "units": [u["id"] for u in g],
                    "rooms": sorted({u["room_label"] for u in g}), "gases": gases, "block": pick["name"] if pick else None,
                    "block_basis": "the box with exactly these gases" if exact else ("the smallest box that holds these gases" if larger else "no box of the legend holds these gases"),
-                   "xy": best[1] if best else None, "id": f"V-{fl.id}-{gi + 1}", "accepted": False, "units_without_services": unknown}
+                   "xy": best[1] if best else None, "id": f"V-{fl.id}-{gi + 1}", "accepted": False, "units_without_services": unknown,
+                   "box_gases": in_box, "gases_past_box": past}
+            if past and pick is not None:
+                items.append({"code": "L-GAS-PAST-BOX", "level": "confirm", "floor": fl.name, "where_m": _m(best[1], f) if best else None,
+                              "message": f"{fl.name}, {', '.join(rec['rooms'])}: no valve box of the legend carries {', '.join(past)}; "
+                                         "its pipe runs past the box. Confirm how it is isolated."})
             if pick is None or best is None:
                 items.append({"code": "L-NO-VALVE-BOX", "level": "fix", "floor": fl.name,
                               "message": f"{fl.name}: no valve box can be proposed for {', '.join(rec['rooms'])} ("
                                          + ("no corridor cell beside their door" if best is None else
-                                            ("their units state no services" if not gases else f"no legend box holds {', '.join(gases)}")) + ")."})
+                                            ("their units state no services" if not gases else f"no legend box holds {', '.join(in_box)}")) + ")."})
             boxes.append(rec)
         ask = [b for b in boxes if b["floor"] == fl.id and b["block"] and b["xy"] and va.get(b["key"]) is None]
         for b in boxes:
@@ -542,7 +551,8 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         if ask:
             why.append(f"{fl.name}: valve boxes not confirmed")
             cards.append(_card("valve_box", fl.id,
-                               [{"key": b["key"], "block": b["block"], "block_basis": b["block_basis"], "gases": b["gases"], "rooms": b["rooms"],
+                               [{"key": b["key"], "block": b["block"], "block_basis": b["block_basis"], "gases": b["gases"],
+                                 "gases_past_box": b["gases_past_box"], "rooms": b["rooms"],
                                  "units": len(b["units"]), "xy_m": _m(b["xy"], f)} for b in ask],
                                {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox], "regions": [],
                                 "marks": [[round(b["xy"][0], 3), round(b["xy"][1], 3), b["id"]] for b in ask]},
