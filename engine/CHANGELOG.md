@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.0
+Engine 5.0 is a new bundle beside 4.1 (design `docs/superpowers/specs/2026-12-11-engine-5.0-design.md` of the MedGas 2
+repository). Baseline before any change of behaviour: the 4.1 suite, `657 passed` (349.61 s). Entries are added per task below.
+
 ## 4.1
 - **Recurring marking slips are assumptions, not one fix per block** (task Z; `equipment/read.py`, settings in
   `config/conventions.json` `marked_drawing_assumptions`; tests `tests/test_v41_assumed_marks.py`):
