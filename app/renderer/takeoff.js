@@ -109,7 +109,11 @@
 
   // ---------- the pages ----------
   let C = null;
-  const h = (...a) => C.h(...a);
+  // Children are flattened to any depth and null/undefined/false dropped HERE, before the page's helper sees them: the
+  // browser turns anything that is not a node into text ("null", "[object HTMLSpanElement]").
+  const clean = (kids) => kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false);
+  const h = (tag, attrs, ...kids) => C.h(tag, attrs, ...clean(kids));
+  const put = (el, ...kids) => el.replaceChildren(...clean(kids).map((k) => (k.nodeType ? k : root.document.createTextNode(String(k)))));
   // numbers with their units and the drawing's own words stay left-to-right inside Arabic text ("0.0821 / 3 psi", "15 mm")
   const lr = (text) => h('span', { dir: 'ltr' }, text);
   const header = (title, sub) => h('header', { class: 'ph' }, h('div', {}, h('h1', {}, title), sub ? h('div', { class: 'meta' }, sub) : null));
@@ -190,7 +194,7 @@
     let doc = r.answers;
     const edits = {};
     const top = h('div', { class: 'qs-sum' });
-    const paintTop = () => top.replaceChildren(...[
+    const paintTop = () => put(top, ...[
       h('span', { class: 'chip' }, trn(all.length, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا'])),
       h('span', { class: 'chip' + (openBlocking(all, doc) ? ' warn' : ' ok') }, tr('تمنع الحكم بلا جواب: {0}', [openBlocking(all, doc)])),
       moreN ? h('span', { class: 'chip' }, trn(moreN, ['سؤال آخر بعد أن تجيب عن هذه', 'سؤالان آخران بعد أن تجيب عن هذه', '{0} أسئلة أخرى بعد أن تجيب عن هذه', '{0} سؤالًا آخر بعد أن تجيب عن هذه']), ' · ', tr('في «بنود للتحقق»')) : null].filter(Boolean));
@@ -229,7 +233,7 @@
           h('td', {}, h('button', { disabled: v === null, onclick: () => save(layerItems([row], edits)) }, tr('اعتمد'))));
       });
       layerBox.hidden = false;
-      layerBox.replaceChildren(h('header', {}, h('h2', {}, tr('جدول الطبقات')),
+      put(layerBox, h('header', {}, h('h2', {}, tr('جدول الطبقات')),
         h('p', { class: 'muted' }, tr('كل طبقة أنابيب: الغاز والقطر المقترحان ودليلهما وقوة الاقتراح. عدّل ما يلزم ثم اعتمد. الطبقة التي لا تُعتمد لا تدخل الحساب.'))),
       h('div', { class: 'tablewrap' }, h('table', { class: 'calc-t' },
         h('tr', {}, [tr('الطبقة'), tr('الطول (م)'), tr('الغاز'), tr('القطر'), tr('قوة الاقتراح'), tr('الدليل'), tr('المصدر'), ''].map((t) => h('th', {}, t))), body)),
@@ -252,12 +256,12 @@
     const unitType = {};
     function paintOthers() {
       if (!others.length) return;
-      list.replaceChildren(...others.map((q, k) => h('button', { class: 'qs-li ' + (answered(q) ? 'answered' : 'open') + (k === state.idx ? ' on' : ''), onclick: () => show(k) },
+      put(list, ...others.map((q, k) => h('button', { class: 'qs-li ' + (answered(q) ? 'answered' : 'open') + (k === state.idx ? ' on' : ''), onclick: () => show(k) },
         h('span', { class: 'n' }, String(k + 1)), h('span', { class: 'st' }), h('span', { class: 'tt' }, KIND_TITLE[q.kind] || q.kind),
         h('span', { class: 'fl' }, ((q.places || [])[0] || {}).floor || ''))));
       const q = others[state.idx];
       const saved = ((doc && doc.answers) || {})[q.id];
-      side.replaceChildren(
+      put(side, 
         h('div', { class: 'qs-head' }, h('span', { class: 'qs-kind' }, q.gas || ''), h('h2', {}, KIND_TITLE[q.kind] || q.kind),
           h('span', { class: 'badge ' + (saved ? 'ok' : 'warn') }, saved ? tr('أُجيب') : tr('بلا جواب'))),
         h('p', { class: 'muted small', dir: 'ltr' }, q.text || ''),
@@ -316,7 +320,7 @@
       const place = (others[state.idx].places || [])[0] || {};
       const [pic, thumb] = await Promise.all([picture(place.picture), picture(place.thumbnail)]);
       if (my !== token) return;
-      stage.replaceChildren(...[
+      put(stage, ...[
         pic ? h('div', { class: 'qs-pic' }, h('img', { src: pic, alt: tr('صورة السؤال: المنطقة مكبّرة'), style: 'position:static;width:100%;height:100%;object-fit:contain' }))
           : h('div', { class: 'pv-none' }, h('b', {}, tr('لا صورة لهذا السؤال.'))),
         h('p', { class: 'muted small pv-cap', dir: 'auto' }, place.title || '', (others[state.idx].places || []).length > 1 ? ' · ' + tr('{0} مواضع', [(others[state.idx].places || []).length]) : ''),

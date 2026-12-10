@@ -404,6 +404,50 @@ test('a dead-end place may be answered "a unit without a symbol", per place or a
   assert.deepStrictEqual(JSON.parse(JSON.stringify(saved)), [[{ qid: q.id, value: { units: ['20000,6500'], unit_type: 'wall_outlet', rest: null } }]]);
 });
 
+// ---------- round 8 item 1: nothing that is not text or an element reaches the page ----------
+// one question of every kind the takeoff asks (the two real fixtures, the others built to the same shape)
+function everyKind() {
+  const place = (cands) => ({ floor: 'GROUND FLOOR PLAN', sheet: 0, xy: [1, 2], xy_m: [1, 2], title: 'GROUND FLOOR PLAN | title', picture: 'pictures/a-1.png', thumbnail: 'pictures/a-1-floor.png', marks: cands ? { candidates: cands } : {} });
+  const q = (kind, options, recommended, cands, level) => ({ id: kind + '|x', kind, gas: 'O2', text: 'English text of ' + kind, options, recommended, targets: ['t1'], tier: 2, places: [place(cands)],
+    blocks: { level: level || 'gas', gases: ['O2'], units: 1, flow_lpm: 10, text: 'gas O2 is not calculated' } });
+  return [].concat(WEAK.questions, DEAD.questions, [
+    q('colour_conflict', ['layer', 'VAC'], 'VAC'), q('gas_conflict', ['layer', 'N2O'], 'layer'),
+    q('diameter_conflict', ['layer', 'text'], 'layer', [{ tag: 1, option: 'layer', label: 'layer 35 mm' }, { tag: 2, option: 'text', label: 'text 28 mm' }]),
+    q('ambiguous_label', ['nearest', 'ignore'], 'ignore', [{ tag: 1, option: 'nearest', label: 'nearest pipe 22 mm' }]),
+    q('attach', ['attach', 'not_attached'], 'attach'), q('source', ['n1'], null, [{ tag: 1, option: 'n1', label: 'open end' }]),
+    q('source_choice', ['n7', 'n9'], 'n7', [{ tag: 1, option: 'n7', label: 'plant A' }, { tag: 2, option: 'n9', label: 'plant B' }]),
+    q('symbol', ['terminal', 'plant', 'box', 'line_valve', 'bed', 'not_gas'], null), q('department', ['ward', 'theatre'], null),
+    q('size_differs', ['keep_written', 'use_computed'], 'keep_written', null, 'none')]);
+}
+const badText = (root) => { const out = []; const walk = (n) => { for (const k of n.children || []) { if (k.nodeType === 3 && /\[object|\bnull\b|\bundefined\b/.test(k.textContent)) out.push(k.textContent); walk(k); } }; walk(root); return out; };
+
+test('no view shows "[object …]", "null" or "undefined": every page, every question kind, both languages', async () => {
+  const qs = everyKind();
+  assert.deepStrictEqual(Array.from(new Set(qs.map((x) => x.kind))).sort(), Object.keys(T.KIND_TITLE).sort());
+  const doc = { questions: qs, items_to_check_questions: [] };
+  for (const lang of ['ar', 'en']) {
+    for (const tk of [FX('takeoff-incomplete.json'), FX('takeoff-complete.json'), { status: 'stopped', reason: 'UnitSanityError: x', units_that_pass: [0.01] }]) {
+      const P = page(lang); P.load('i18n.js'); P.load('takeoff.js');
+      const partly = R.applyAnswers(R.emptyAnswers(), qs, [{ qid: 'dead_end|O2|GROUND FLOOR PLAN', value: { units: ['16000,7000'], unit_type: 'bedhead', rest: null } }, { qid: 'attach|x', value: 'attach' }]).doc;
+      const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 0.1 }, questions: doc, answers: partly, memory: R.emptyMemory(), view: R.resultView(tk, doc), result: { status: 'x', message: 'm' } }),
+        takeoffImage: async () => ({ ok: true, src: 'data:image/png;base64,AA==' }), takeoffList: async () => ({ ok: true, runs: [{ id: 'T1', drawing: 'p.dxf', unit: '0.1 m', started: 'd', result: 'INCOMPLETE', questions: true }] }), pickDxf: async () => null };
+      for (const name of ['viewStart', 'viewRun', 'viewQuestions', 'viewResult']) {
+        const view = P.h('main', {});
+        P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { units: ['mm', 'cm', 'm'], busy: false } }, fmtDate: String, fmtTime: String });
+        await P.win.MGTakeoff[name]({ runId: 'T1' });
+        assert.deepStrictEqual(badText(view), [], lang + ' ' + name + ' first question');
+        if (name === 'viewQuestions') {
+          const items = view.byClass('qs-li');
+          for (let k = 0; k < items.length; k++) {                      // every picture question in turn
+            view.byClass('qs-li')[k].dispatch('click'); await tick(); await tick();
+            assert.deepStrictEqual(badText(view), [], lang + ' question ' + k);
+          }
+        }
+      }
+    }
+  }
+});
+
 // ---------- the bridge, main and the steps ----------
 test('the bridge offers the calculation-only pages only named actions, and main checks picture names', () => {
   const pre = src('preload.js');
