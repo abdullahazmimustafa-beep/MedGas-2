@@ -112,7 +112,7 @@
    "words": [
     "\\bLDR",
     "DELIVERY",
-    "LABOU?R",
+    "\\bLABOU?R\\b",
     "BIRTH",
     "الولادة",
     "DOĞUM",

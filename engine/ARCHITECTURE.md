@@ -71,3 +71,29 @@ same accepted decisions and same version give an identical calculation JSON (tes
 `test_deterministic_repeat`, which runs the pipeline twice). This says nothing about live agent behaviour. Live
 variability is measured by `agent.exchange.measure_variability`, which has **not** been run, because the
 development environment has no API key.
+
+## Engine 5.0: the legend mode (`pipeline.run(..., legend=True)`)
+
+The same four stages, with a legend stage between understanding and planning; no second router.
+
+```
+understand (+ frames.py: sheet frames and far-off entities out; corridors.py: doors drawn with their swing)
+  -> legend/recognise.py      standard blocks already drawn (name > normalised name > fingerprint; near match = question)
+  -> understand/corridors.py  openings, corridor proposals, access of every room
+  -> plan/proposals.py        blocks by room kind, places, capacity, risers, valve boxes -> questions.json (stage "legend")
+  -> answers file (section "legend") and learning.py (exact case signatures)   nothing is accepted without an answer
+  -> plan/from_legend.py      accepted items = the Equipment of a marked drawing; masks for Prefs.corridor_only
+  -> plan_from_equipment -> generate (masked grid) -> calculate -> export     existing modules
+  -> validate/completeness.py, export/labels.py, export/legend_draw.py, workbook sheets "Completeness", "Legend items"
+```
+
+| Knowledge | Where |
+|---|---|
+| The engineer's standard (product data) | `legend/legend.json`, `legend/legend.dxf` (built by `tools/build_legend.py`) |
+| Spellings and room words | `legend/aliases.json`, `legend/rooms.json` |
+| Door, corridor, frame, label settings (all provisional) | `config/corridors.json`, constants documented in `understand/frames.py`, `export/labels.py`, `plan/proposals.py` |
+| Answers of one drawing | answers file, section `legend` |
+| Answers reused across drawings | the learning store (`docs/LEARNING_STORE.md`) |
+
+Still decided by rules that no real drawing prepared with the legend has tested: every threshold above. Steps that rely
+on a model: none in the legend mode (the agent is not called by it).

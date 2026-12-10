@@ -541,7 +541,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             if pick is None or best is None:
                 items.append({"code": "L-NO-VALVE-BOX", "level": "fix", "floor": fl.name,
                               "message": f"{fl.name}: no valve box can be proposed for {', '.join(rec['rooms'])} ("
-                                         + ("no corridor cell beside their door" if best is None else
+                                         + (("none of their rooms has a door onto a confirmed corridor" if not with_door else "no corridor cell beside their door") if best is None else
                                             ("their units state no services" if not gases else f"no legend box holds {', '.join(in_box)}")) + ")."})
             boxes.append(rec)
         ask = [b for b in boxes if b["floor"] == fl.id and b["block"] and b["xy"] and va.get(b["key"]) is None]

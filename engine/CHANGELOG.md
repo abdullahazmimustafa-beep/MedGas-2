@@ -1,8 +1,47 @@
 # Changelog
 
 ## 5.0
-Engine 5.0 is a new bundle beside 4.1 (design `docs/superpowers/specs/2026-12-11-engine-5.0-design.md` of the MedGas 2
-repository). Baseline before any change of behaviour: the 4.1 suite, `657 passed` (349.61 s). Entries are added per task below.
+Engine 5.0 is a new bundle beside 4.1 (design `docs/superpowers/specs/2026-12-11-engine-5.0-design.md`, plan
+`docs/superpowers/plans/2026-12-11-engine-5.0.md` of the MedGas 2 repository). Baseline before any change of behaviour:
+the 4.1 suite, `657 passed` (349.61 s). Milestone A (engine side, command line). The marked-drawing and auto-planned modes
+are unchanged; everything below belongs to the new **legend mode**
+(`python -m medgas_architect.pipeline IN.dxf OUT --unit m --legend [--answers A.json] [--learning STORE.json]`,
+`api.run_job(..., mode="legend")`). No drawing prepared with the legend exists yet: the rules are tested on synthetic
+drawings and run on three earlier hospitals without their pipes; their generalisation is unproven.
+
+- **Legend library** (`tools/build_legend.py`, `medgas_architect/legend/`): the engineer's legend of 2026-12-10 as product
+  data: `legend.json` (38 placed blocks: role, unit type, services with counts, rooms served, fingerprint) and `legend.dxf`
+  (those blocks only). Where a description row disagrees with the block's name and content the content wins and the
+  disagreement is recorded (`description_conflict`: 3 rows). The pendant's row states no services: `services` is null.
+  Spellings in `legend/aliases.json`, room words in several languages in `legend/rooms.json`.
+- **Recognition** (`legend/recognise.py`): every INSERT (also nested in plan blocks, and GROUP objects) is a legend block
+  by exact name, normalised name or fingerprint (renamed, turned, mirrored, uniformly scaled), or none; a near match is a
+  question, never a decision. Loose entities of an exploded block that were not regrouped are not recognised.
+- **Sheet frames and far-off entities** (`understand/frames.py`, all modes): a rectangle around a plan with nothing of the
+  plan attached, no door on it and clearance from the plan is a frame and leaves the reading, with its title cell; an
+  outer wall is never taken as one; uncertain outlines are a question (`sheet_frame`). Groups of entities more than
+  1,000 m from the main drawing are left out and listed (they exhausted the memory of the floor finder).
+- **Doors and corridors** (`understand/corridors.py`, `config/corridors.json`): door openings from drawn swings (arc and
+  leaf: the arcs are now kept by the extraction), door symbols and wall gaps; corridor proposals per floor from room
+  words and from shape and doors; each room's access: corridor door, no corridor door (named neighbours), no door found,
+  open to corridor. A corridor is confirmed by the engineer, per floor, on a picture.
+- **Block proposals** (`plan/proposals.py`): room kind -> legend block; one unit per drawn patient position at its head
+  wall, else one on the wall facing the door, ASSUMED; capacity of bridges and columns asked; risers at shafts beside a
+  confirmed corridor; valve boxes in the corridor beside the group's door nearest the riser (a gas no legend box carries
+  runs past the box and is listed). Picture questions grouped by kind (`questions.json`, stage `legend`); answers in the
+  answers file, section `legend`. Nothing proposed is used without an answer. Drawn legend blocks are kept.
+- **Corridors only** (`plan/from_legend.py`, `Prefs.corridor_only`): the existing grid router, constrained: the bundle in
+  confirmed corridors, a room only through its corridor door, never through a wall. No second router; calculation and
+  export are the existing ones. A unit that cannot be reached keeps a red ring and an item with the reason.
+- **Completeness** (`validate/completeness.py`): every unit checked service by service on the routed network; the run
+  says COMPLETE or INCOMPLETE first (console, `legend-result.json`, Summary sheet, sheet "Completeness").
+- **Labels** (`export/labels.py`): text height from the written scale, else from the room names; one label per section
+  beside the pipe on `MG-LABEL`; a label that would overlap a label, a block or a pipe is shifted, else omitted and counted.
+- **Learning store** (`learning.py`, `docs/LEARNING_STORE.md`): answers stored with the question kind and its exact
+  evidence; reused only on an exact match of an entry that is not DISPUTED; reused answers are marked learned.
+- A floor whose questions are settled is routed while another still waits; waiting units are listed with the reason.
+- Thresholds of 5.0 are provisional and say so where they are defined.
+- Tests: `tests/test_v50_*.py`, builder `tests/synthetic_e5.py`.
 
 ## 4.1
 - **Recurring marking slips are assumptions, not one fix per block** (task Z; `equipment/read.py`, settings in

@@ -1,3 +1,11 @@
+# MedGas Architect v5.0
+
+**New in 5.0 (2026-12-11): the legend mode.** A drawing as received (no marks): the engine recognises or proposes the
+engineer's standard blocks (`medgas_architect/legend/`), asks picture questions, routes the bundle in confirmed
+corridors only and enters each room by its door, checks every block service by service and says COMPLETE or INCOMPLETE
+first. `python -m medgas_architect.pipeline IN.dxf OUT --unit m --legend --answers ANSWERS.json`. See CHANGELOG.md (5.0)
+for what each part does and what is unproven: no drawing prepared with the legend exists yet.
+
 # MedGas Architect v3.1
 
 **New in 3.1 (2026-12-05):** the engineer's written rules are in the rule book and applied strictly: closed

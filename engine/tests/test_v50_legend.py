@@ -48,6 +48,7 @@ def test_rooms_served_are_read_from_the_rows():
     assert len(LIB.units_for_room_kind("anaesthetic_room")) == 2          # two blocks serve it: a question, not a guess
     assert library.kind_of_text("غرفة العمليات 3") == "theatre" and library.kind_of_text("Yoğun Bakım") == "critical"
     assert library.kind_of_text("STORE") is None
+    assert library.kind_of_text("Laboratory") is None and library.kind_of_text("LABOR ROOM") == "ldr"      # a word, not a part of one
 
 
 def _drawing(tmp_path, unit="mm", seed=0):
@@ -127,3 +128,17 @@ def test_recognition_does_not_depend_on_entity_order(tmp_path):
     b = recognise(_drawing(tmp_path, seed=2), 0.001)
     key = lambda rs: sorted((round(r["xy"][0]), r["block"], r["evidence"], r["mirrored"]) for r in rs)
     assert key(a) == key(b) and len(a) == 5
+
+
+def test_the_bundle_ships_the_legend_as_product_data(tmp_path):
+    import zipfile
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+    from build_bundle import build_bundle
+    engine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    build_bundle(engine, tmp_path / "b.zip")
+    names = zipfile.ZipFile(tmp_path / "b.zip").namelist()
+    v = open(os.path.join(engine, "VERSION")).read().strip()
+    assert v == "5.0"
+    for f in ("legend/legend.json", "legend/legend.dxf", "legend/rooms.json", "legend/aliases.json", "config/corridors.json", "learning.py"):
+        assert f"medgas-architect-v5.0/medgas_architect/{f}" in names
+    assert "medgas-architect-v5.0/docs/LEARNING_STORE.md" in names
