@@ -90,8 +90,17 @@
   function settled(q, saved) {
     if (!saved) return false;
     const v = saved.value;
+    if (v && typeof v === 'object' && v.per_place) return (q.places || []).every((p) => p.target === undefined || Object.prototype.hasOwnProperty.call(v.per_place, p.target));
     if (q.kind !== 'dead_end' || !v || typeof v !== 'object') return true;
     return !!v.rest || deadPlaces(q).every((p) => (v.units || []).includes(p.key));
+  }
+  // an answer for one place of a question that may differ per place: the places answered before are kept
+  function placeValue(q, target, option, before) {
+    const kept = before && typeof before === 'object' && before.per_place ? before.per_place : {};
+    const per = Object.assign({}, kept, { [target]: option });
+    const out = {};
+    for (const k of Object.keys(per).sort()) out[k] = per[k];
+    return { per_place: out };
   }
   const openBlocking = (qs, doc) => (qs || []).filter((q) => q.blocks && q.blocks.level !== 'none' && !settled(q, ((doc && doc.answers) || {})[q.id])).length;
   // the numbered places of a dead-end question (each may be declared a unit without a symbol)
@@ -247,13 +256,35 @@
 
     // the picture questions
     const others = otherQuestions(all);
-    const state = { idx: 0, images: new Map() };
+    const state = { idx: 0, images: new Map(), place: {} };
     const list = h('nav', { class: 'qs-list', 'aria-label': tr('الأسئلة') });
     const stage = h('div', { class: 'qs-stage' });
     const side = h('div', { class: 'qs-side' });
     const answered = (q) => settled(q, ((doc && doc.answers) || {})[q.id]);
     const ticks = {};                                // dead ends: question id -> {place key: true}, and the chosen unit type
     const unitType = {};
+    // The options as buttons. A question whose answer may differ per place (per_place) has them twice: for the place
+    // shown, and "the same for all places".
+    function answerButtons(q, saved) {
+      const sv = saved ? saved.value : undefined;
+      const pl = (q.places || [])[placeOf(q)] || {};
+      const perPlace = !!q.per_place && pl.target !== undefined && (q.places || []).length > 1;
+      const mine = sv && typeof sv === 'object' && sv.per_place ? sv.per_place[pl.target] : undefined;
+      const row = (scope) => h('div', { class: 'qs-answers' }, optionButtons(q).map((o) => {
+        const on = scope === 'place' ? (mine !== undefined ? same(mine, o.value) : (sv !== undefined && same(sv, o.value))) : (sv !== undefined && same(sv, o.value));
+        return h('button', {
+          class: ['qs-ans', on ? 'on' : '', !saved && o.recommended ? 'pre' : ''].filter(Boolean).join(' '), 'data-scope': scope, 'data-value': typeof o.value === 'string' ? o.value : JSON.stringify(o.value),
+          'aria-pressed': on ? 'true' : 'false',
+          onclick: () => save([{ qid: q.id, value: scope === 'place' ? placeValue(q, pl.target, o.value, sv) : o.value }]),
+          style: 'white-space:normal;height:auto;overflow-wrap:anywhere;text-align:start',       // a long option wraps inside its button
+        }, OPTION[o.value] ? [OPTION[o.value], o.label !== String(o.value) ? [' ', lr('(' + o.label + ')')] : null] : lr(o.label),
+        o.recommended ? h('span', { class: 'qs-sug' }, tr('المقترح')) : null);
+      }));
+      if (!perPlace) return row('all');
+      return [h('b', { class: 'small' }, tr('لهذا الموضع ({0} من {1})', [placeOf(q) + 1, q.places.length])), row('place'),
+        h('b', { class: 'small' }, tr('الجواب نفسه لكل المواضع')), row('all')];
+    }
+    const placeOf = (q) => Math.max(0, Math.min((state.place[q.id] || 0), (q.places || []).length - 1));
     function paintOthers() {
       if (!others.length) return;
       put(list, ...others.map((q, k) => h('button', { class: 'qs-li ' + (answered(q) ? 'answered' : 'open') + (k === state.idx ? ' on' : ''), onclick: () => show(k) },
@@ -266,12 +297,7 @@
           h('span', { class: 'badge ' + (saved ? 'ok' : 'warn') }, saved ? tr('أُجيب') : tr('بلا جواب'))),
         h('p', { class: 'muted small', dir: 'ltr' }, q.text || ''),
         q.blocks && q.blocks.level !== 'none' ? h('p', { class: 'small' }, tr('إن لم تجب: '), lr(q.blocks.text || '')) : h('p', { class: 'muted small' }, tr('معلومة: لا تمنع الحكم.')),
-        h('div', { class: 'qs-answers' }, optionButtons(q).map((o) => h('button', {
-          class: ['qs-ans', saved && same(saved.value, o.value) ? 'on' : '', !saved && o.recommended ? 'pre' : ''].filter(Boolean).join(' '),
-          'aria-pressed': saved && same(saved.value, o.value) ? 'true' : 'false', onclick: () => save([{ qid: q.id, value: o.value }]),
-          style: 'white-space:normal;height:auto;overflow-wrap:anywhere;text-align:start',       // a long option wraps inside its button
-        }, OPTION[o.value] ? [OPTION[o.value], o.label !== String(o.value) ? [' ', lr('(' + o.label + ')')] : null] : lr(o.label),
-        o.recommended ? h('span', { class: 'qs-sug' }, tr('المقترح')) : null))),
+        answerButtons(q, saved),
         declareBox(q, saved),
         h('div', { class: 'row qs-nav' },
           h('button', { disabled: state.idx === 0, onclick: () => show(state.idx - 1) }, tr('السابق')),
@@ -317,13 +343,21 @@
       state.idx = Math.max(0, Math.min(k, others.length - 1));
       paintOthers();
       const my = ++token;
-      const place = (others[state.idx].places || [])[0] || {};
+      const q = others[state.idx];
+      const n = (q.places || []).length;
+      const pi = placeOf(q);
+      const place = (q.places || [])[pi] || {};
       const [pic, thumb] = await Promise.all([picture(place.picture), picture(place.thumbnail)]);
       if (my !== token) return;
+      const turn = (d) => { state.place[q.id] = pi + d; show(state.idx); };
       put(stage, ...[
+        // every place of the question in turn, each with its own picture and numbered tags
+        n > 1 ? h('div', { class: 'row' }, h('button', { disabled: pi === 0, onclick: () => turn(-1) }, tr('الموضع السابق')),
+          h('span', { class: 'muted small' }, tr('الموضع {0} من {1}', [pi + 1, n])),
+          h('button', { disabled: pi >= n - 1, onclick: () => turn(1) }, tr('الموضع التالي'))) : null,
         pic ? h('div', { class: 'qs-pic' }, h('img', { src: pic, alt: tr('صورة السؤال: المنطقة مكبّرة'), style: 'position:static;width:100%;height:100%;object-fit:contain' }))
           : h('div', { class: 'pv-none' }, h('b', {}, tr('لا صورة لهذا السؤال.'))),
-        h('p', { class: 'muted small pv-cap', dir: 'auto' }, place.title || '', (others[state.idx].places || []).length > 1 ? ' · ' + tr('{0} مواضع', [(others[state.idx].places || []).length]) : ''),
+        h('p', { class: 'muted small pv-cap', dir: 'auto' }, place.title || ''),
         thumb ? h('img', { src: thumb, alt: tr('الطابق كله'), style: 'max-width:220px;max-height:140px;align-self:flex-start;border:1px solid var(--line)' }) : null].filter(Boolean));
     }
 
@@ -389,7 +423,7 @@
           h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى')))));
   }
 
-  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, onScreen, CAP, deadPlaces, declareValue, settled, optionButtons, openBlocking, layerQuestions, otherQuestions };
+  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, onScreen, CAP, deadPlaces, declareValue, settled, placeValue, optionButtons, openBlocking, layerQuestions, otherQuestions };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGTakeoff = Object.assign(api, { init(ctx) { C = ctx; }, viewStart, viewRun, viewQuestions, viewResult, onProgress });
 })(typeof window !== 'undefined' ? window : globalThis);

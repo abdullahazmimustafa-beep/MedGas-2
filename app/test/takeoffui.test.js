@@ -412,6 +412,60 @@ test('"the source is not in this drawing" is offered in the language of the page
   assert.strictEqual(english().tr('المصدر ليس في هذه الرسمة'), 'The source is not in this drawing');
 });
 
+// ---------- round 8 item 3: every place of a question, and an answer per place where it may differ ----------
+function threeLabels() {
+  const place = (h, i) => ({ floor: 'GROUND FLOOR PLAN', sheet: 0, xy: [i, 2], xy_m: [i, 2], title: 'GROUND FLOOR PLAN | text ' + h, picture: 'pictures/amb-' + (i + 1) + '.png', thumbnail: 'pictures/amb-' + (i + 1) + '-floor.png', target: h,
+    marks: { texts: [h], candidates: [{ tag: 1, option: 'nearest', label: 'nearest pipe' }, { tag: 2, option: null, label: 'as near' }] } });
+  return { id: 'ambiguous_label|O2|15', kind: 'ambiguous_label', gas: 'O2', per_place: true, text: 'three texts', options: ['nearest', 'ignore'], recommended: 'ignore', targets: ['A1', 'B2', 'C3'], tier: 3,
+    places: ['A1', 'B2', 'C3'].map(place), blocks: { level: 'verdict', gases: ['O2'], units: 0, flow_lpm: 0, text: 'paths are not judged' } };
+}
+
+test('an answer per place: the value keeps the places answered before, and the question is settled when every place has one', () => {
+  const q = threeLabels();
+  assert.deepStrictEqual(T.placeValue(q, 'B2', 'nearest', null), { per_place: { B2: 'nearest' } });
+  const two = T.placeValue(q, 'A1', 'ignore', { per_place: { B2: 'nearest' } });
+  assert.deepStrictEqual(two, { per_place: { A1: 'ignore', B2: 'nearest' } });
+  assert.deepStrictEqual(T.placeValue(q, 'B2', 'ignore', 'nearest'), { per_place: { B2: 'ignore' } });     // after "same for all": that place alone
+  const r1 = R.applyAnswers(R.emptyAnswers(), [q], [{ qid: q.id, value: two }]);
+  assert.deepStrictEqual(r1.doc.answers[q.id], { value: two, targets: ['A1', 'B2', 'C3'] });
+  assert.strictEqual(T.openBlocking([q], r1.doc), 1);                                    // C3 has no answer yet
+  const all = R.applyAnswers(r1.doc, [q], [{ qid: q.id, value: T.placeValue(q, 'C3', 'nearest', two) }]).doc;
+  assert.strictEqual(T.openBlocking([q], all), 0);
+  assert.strictEqual(T.openBlocking([q], R.applyAnswers(R.emptyAnswers(), [q], [{ qid: q.id, value: 'ignore' }]).doc), 0);   // same for all
+  for (const bad of [{ per_place: { ZZ: 'nearest' } }, { per_place: { A1: 'maybe' } }, { per_place: {} }]) assert.strictEqual(R.applyAnswers(R.emptyAnswers(), [q], [{ qid: q.id, value: bad }]).ok, false);
+  // a kind that is not answered per place refuses it
+  const dq = DEAD.questions.find((x) => x.kind === 'dead_end');
+  assert.strictEqual(R.applyAnswers(R.emptyAnswers(), DEAD.questions, [{ qid: dq.id, value: { per_place: { '4C': 'ignore' } } }]).ok, false);
+});
+
+test('the question page shows every place in turn (place 2 of 3) with its own picture, and answers that place or all', async () => {
+  const q = threeLabels();
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const saved = [], asked = [];
+  let doc = R.emptyAnswers();
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: { questions: [q], items_to_check_questions: [] }, answers: doc, memory: R.emptyMemory(), view: R.resultView(null, null) }),
+    takeoffAnswer: async (runId, items) => { saved.push(items); const r = R.applyAnswers(doc, [q], items); if (r.ok) doc = r.doc; return { ok: r.ok, doc: r.doc }; },
+    takeoffImage: async (runId, rel) => { asked.push(rel); return { ok: true, src: 'data:image/png;base64,' + rel }; } };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' }); await tick(); await tick();
+  assert.ok(allText(view).includes('الموضع 1 من 3'));
+  const img = () => view.byTag('img').map((i) => i.getAttribute('src'))[0];
+  assert.strictEqual(img(), 'data:image/png;base64,pictures/amb-1.png');
+  findButton(view, 'الموضع التالي').dispatch('click'); await tick(); await tick();
+  assert.ok(allText(view).includes('الموضع 2 من 3'));
+  assert.strictEqual(img(), 'data:image/png;base64,pictures/amb-2.png');
+  // "for this place": nearest, at place 2
+  view.byClass('qs-ans').find((b) => b.dataset.scope === 'place' && b.dataset.value === 'nearest').dispatch('click'); await tick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(saved)), [[{ qid: q.id, value: { per_place: { B2: 'nearest' } } }]]);
+  // "same for all"
+  view.byClass('qs-ans').find((b) => b.dataset.scope === 'all' && b.dataset.value === 'ignore').dispatch('click'); await tick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(saved[1])), [{ qid: q.id, value: 'ignore' }]);
+  // a question that is not per place has one set of buttons only
+  const dq = DEAD.questions.find((x) => x.kind === 'dead_end');
+  assert.strictEqual(dq.places.length, 2);
+});
+
 // ---------- round 8 item 1: nothing that is not text or an element reaches the page ----------
 // one question of every kind the takeoff asks (the two real fixtures, the others built to the same shape)
 function everyKind() {

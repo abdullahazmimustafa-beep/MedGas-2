@@ -32,6 +32,17 @@ function checkValue(q, value, prev) {
     if (![null, 'ignore', 'remove'].includes(value.rest === undefined ? null : value.rest)) return 'rest must be ignore, remove or nothing';
     return null;
   }
+  if (q.per_place && value && typeof value === 'object' && !Array.isArray(value)) {
+    // {per_place: {target: option}}: an answer for some or all places; a place answered before stays valid after a re-run
+    const per = value.per_place;
+    const targets = new Set(q.targets || []);
+    for (const k of Object.keys((prev && prev.value && typeof prev.value === 'object' && prev.value.per_place) || {})) targets.add(k);
+    if (!per || typeof per !== 'object' || !Object.keys(per).length || Object.keys(value).length !== 1) return 'per_place must give an option for at least one place';
+    if (!Object.keys(per).every((k) => targets.has(k))) return 'a place answered is not a place of this question';
+    if (!Object.values(per).every((o) => (q.options || []).some((x) => same(x, o)))) return 'an option given for a place is not offered';
+    return null;
+  }
+  if (value && typeof value === 'object') return 'not one of the offered options';
   if ((q.options || []).some((o) => same(o, value))) return null;
   return 'not one of the offered options';
 }

@@ -4,6 +4,11 @@
 'use strict';
 (function (root) {
   const EN = {
+ "لهذا الموضع ({0} من {1})": "For this place ({0} of {1})",
+ "الجواب نفسه لكل المواضع": "The same answer for all places",
+ "الموضع السابق": "Previous place",
+ "الموضع التالي": "Next place",
+ "الموضع {0} من {1}": "Place {0} of {1}",
  "المصدر ليس في هذه الرسمة": "The source is not in this drawing",
  "هذه وحدات بلا رمز": "These are units without a symbol",
  "نوع الوحدة": "Unit type",

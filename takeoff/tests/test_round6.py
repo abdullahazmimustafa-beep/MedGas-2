@@ -295,3 +295,33 @@ def test_the_source_question_states_the_options_offered_and_takes_not_in_this_dr
     assert tk["calc"]["building_flows"]["O2"]["flow_lpm"] == 32.0                              # the flows are still given
     assert [e["gas"] for e in tk["calc"]["excluded"] if e["kind"] == "source_not_in_drawing"] == ["O2"]
     assert tk["calc"]["status"] == "INCOMPLETE" and tk["meta"]["answers_not_applied"] == 0
+
+
+# ---------------------------------------------------------------- round 8 item 3: an answer per place where it may differ
+def test_ambiguous_size_texts_may_be_answered_per_place(tmp_path):
+    dxf = tmp_path / "amb.dxf"
+    synthetic.build(str(dxf), variant="ambiguous_label")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    doc = A.from_questions([x for x in q if x["kind"] == "layer_gas"])
+
+    def go(tag, extra=None):
+        d = json.loads(json.dumps(doc))
+        d["answers"].update(extra or {})
+        (tmp_path / ("a%s.json" % tag)).write_text(json.dumps(d), encoding="utf-8")
+        api.run_takeoff(str(dxf), str(tmp_path / tag), 0.001, answers_file=str(tmp_path / ("a%s.json" % tag)), log=lambda *a: None)
+        tk = json.loads((tmp_path / tag / "takeoff.json").read_text(encoding="utf-8"))
+        qd = json.loads((tmp_path / tag / "questions.json").read_text(encoding="utf-8"))
+        return tk, [x for x in qd["questions"] + qd["items_to_check_questions"] if x["kind"] == "ambiguous_label"]
+    tk, amb = go("b")
+    assert len(amb) == 1
+    a = amb[0]
+    assert a.get("per_place") is True
+    assert [p.get("target") for p in a["places"]] == a["targets"] and len(a["targets"]) == 1
+    # answered for that place only: applied, the question is settled
+    tk, left = go("c", {a["id"]: {"value": {"per_place": {a["targets"][0]: "nearest"}}, "targets": a["targets"]}})
+    assert left == [] and tk["meta"]["answers_not_applied"] == 0
+    # a place the question does not have, or an option it does not offer: not applied, still asked
+    for n, bad in enumerate(({"per_place": {"FFFF": "nearest"}}, {"per_place": {a["targets"][0]: "maybe"}}, {"per_place": {}})):
+        tk, left = go("d%d" % n, {a["id"]: {"value": bad, "targets": a["targets"]}})
+        assert len(left) == 1 and tk["meta"]["answers_not_applied"] == 1

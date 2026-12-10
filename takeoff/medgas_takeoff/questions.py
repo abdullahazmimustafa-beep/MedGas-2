@@ -196,12 +196,16 @@ def build(model, networks, calc):
             if lb["state"] == "ambiguous":
                 grp[lb["mm"]].append(lb)
         for mm, ls in sorted(grp.items()):
+            ls = sorted(ls, key=lambda lb: str(lb["handle"]))
             add({"id": "ambiguous_label|%s|%s" % (gas, mm), "kind": "ambiguous_label", "gas": gas,
-                 "places": [_place(model, _sheet_of(model, lb["point"]), lb["point"], {"texts": [str(lb["handle"])], "candidates": [
+                 # each place is one size text (its "target"): the answer may be one option for all, or
+                 # {"per_place": {target: option}} (answers.check_value)
+                 "per_place": True,
+                 "places": [dict(_place(model, _sheet_of(model, lb["point"]), lb["point"], {"texts": [str(lb["handle"])], "candidates": [
                      {"tag": i + 1, "option": "nearest" if i == 0 else None, "label": "nearest pipe" if i == 0 else "as near", "segments": segs}
                      for i, segs in enumerate(lb.get("chain_segments") or [])]},
                      "%s: text '%d mm' in blue; 1 = nearest pipe (answer nearest), %s; ignore = size none"
-                     % (gas, mm, ", ".join(str(i + 1) for i in range(1, len(lb.get("chain_segments") or []))) + " as near" if len(lb.get("chain_segments") or []) > 1 else "no other")) for lb in ls],
+                     % (gas, mm, ", ".join(str(i + 1) for i in range(1, len(lb.get("chain_segments") or []))) + " as near" if len(lb.get("chain_segments") or []) > 1 else "no other")), target=str(lb["handle"])) for lb in ls],
                  "text": "%s: %d size text(s) '%d mm' stand as near to two or more pipes: use each for the nearest pipe, or ignore?" % (gas, len(ls), mm),
                  "options": ["nearest", "ignore"], "recommended": "ignore", "targets": sorted({str(lb["handle"]) for lb in ls}), "tier": 3,
                  "blocks": {"level": "verdict", "gases": [gas], "units": 0, "flow_lpm": 0.0,
