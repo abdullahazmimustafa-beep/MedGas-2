@@ -4,6 +4,7 @@
 'use strict';
 (function (root) {
   const EN = {
+ "يتجاوز الحد": "over limit",
  "لم يُحكم": "not judged",
  "تقدير {0} بالأقطار المحسوبة": "estimate {0} with computed sizes",
  "سؤال آخر بعد أن تجيب عن هذه": "1 more after you answer these",

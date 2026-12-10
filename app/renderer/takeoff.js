@@ -22,6 +22,7 @@
     attach: tr('موصولة'), not_attached: tr('غير موصولة'), terminal: tr('مخرج'), plant: tr('محطة'), box: tr('صندوق صمامات'), line_valve: tr('صمام خط'),
     bed: tr('سرير'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'),
   };
+  const VERDICT = { 'within limit': tr('ضمن الحد'), 'over limit': tr('يتجاوز الحد'), 'not judged': tr('لم يُحكم'), 'flow only': tr('جريان فقط') };
   const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح'), undecided: tr('لم يُحدَّد') };
   const CONFIDENCE = { strong: tr('قوي: الاسم يذكر الغاز'), medium: tr('متوسط: اللون والأنابيب الموصولة'), weak: tr('ضعيف: اللون وحده'), none: tr('لا دليل على غاز') };
 
@@ -90,6 +91,8 @@
   // ---------- the pages ----------
   let C = null;
   const h = (...a) => C.h(...a);
+  // numbers with their units and the drawing's own words stay left-to-right inside Arabic text ("0.0821 / 3 psi", "15 mm")
+  const lr = (text) => h('span', { dir: 'ltr' }, text);
   const header = (title, sub) => h('header', { class: 'ph' }, h('div', {}, h('h1', {}, title), sub ? h('div', { class: 'meta' }, sub) : null));
   const toastErr = (r) => C.toast(tr('تعذّر التنفيذ: {0}', [(r && (r.detail || r.error)) || '']), true);
   const setOff = (b, off) => { if (off) b.setAttribute('disabled', ''); else b.removeAttribute('disabled'); };
@@ -187,7 +190,7 @@
           if (g === '') delete edits[row.qid]; paintLayers();
         } }, v === null ? h('option', { value: '', selected: true }, tr('— لم يُحدَّد —')) : null,
         row.gases.map((g) => h('option', { value: g, selected: !!v && v.gas === g }, g)), h('option', { value: 'not_gas', selected: v === 'not_gas' }, tr('ليست طبقة غاز')));
-        const dia = h('select', { 'aria-label': tr('قطر الطبقة {0}', [row.layer]), disabled: v === 'not_gas' || v === null, onchange: (ev) => {
+        const dia = h('select', { dir: 'ltr', 'aria-label': tr('قطر الطبقة {0}', [row.layer]), disabled: v === 'not_gas' || v === null, onchange: (ev) => {
           const old = cur(row); edits[row.qid] = { gas: old.gas, diameter_mm: ev.currentTarget.value === '' ? null : Number(ev.currentTarget.value) }; paintLayers();
         } }, h('option', { value: '', selected: !(v && v.diameter_mm) }, tr('— بلا قطر —')), row.tubes.map((mm) => h('option', { value: String(mm), selected: v && v.diameter_mm === mm }, mm + ' mm')));
         return h('tr', {}, h('td', { class: 'mono', dir: 'ltr' }, row.layer), h('td', { class: 'num' }, fmt(row.length_m)),
@@ -229,11 +232,13 @@
         h('div', { class: 'qs-head' }, h('span', { class: 'qs-kind' }, q.gas || ''), h('h2', {}, KIND_TITLE[q.kind] || q.kind),
           h('span', { class: 'badge ' + (saved ? 'ok' : 'warn') }, saved ? tr('أُجيب') : tr('بلا جواب'))),
         h('p', { class: 'muted small', dir: 'ltr' }, q.text || ''),
-        q.blocks && q.blocks.level !== 'none' ? h('p', { class: 'small', dir: 'ltr' }, tr('إن لم تجب: '), q.blocks.text || '') : h('p', { class: 'muted small' }, tr('معلومة: لا تمنع الحكم.')),
+        q.blocks && q.blocks.level !== 'none' ? h('p', { class: 'small' }, tr('إن لم تجب: '), lr(q.blocks.text || '')) : h('p', { class: 'muted small' }, tr('معلومة: لا تمنع الحكم.')),
         h('div', { class: 'qs-answers' }, optionButtons(q).map((o) => h('button', {
           class: ['qs-ans', saved && same(saved.value, o.value) ? 'on' : '', !saved && o.recommended ? 'pre' : ''].filter(Boolean).join(' '),
           'aria-pressed': saved && same(saved.value, o.value) ? 'true' : 'false', onclick: () => save([{ qid: q.id, value: o.value }]),
-        }, OPTION[o.value] ? OPTION[o.value] + (o.label !== String(o.value) ? ' (' + o.label + ')' : '') : o.label, o.recommended ? h('span', { class: 'qs-sug' }, tr('المقترح')) : null))),
+          style: 'white-space:normal;height:auto;overflow-wrap:anywhere;text-align:start',       // a long option wraps inside its button
+        }, OPTION[o.value] ? [OPTION[o.value], o.label !== String(o.value) ? [' ', lr('(' + o.label + ')')] : null] : lr(o.label),
+        o.recommended ? h('span', { class: 'qs-sug' }, tr('المقترح')) : null))),
         h('div', { class: 'row qs-nav' },
           h('button', { disabled: state.idx === 0, onclick: () => show(state.idx - 1) }, tr('السابق')),
           h('span', { class: 'muted small' }, tr('{0} من {1}', [state.idx + 1, others.length])),
@@ -294,9 +299,9 @@
     const rows = (v.gases || []).map((g) => h('tr', {},
       h('td', { class: 'mono' }, g.gas), h('td', { class: 'num' }, fmt(g.sourceFlow), g.sourceFlowPartial === true ? ' ' + tr('(جزئي)') : ''),
       h('td', { class: 'num' }, g.limit === null ? tr('جريان فقط') : g.drop === 'not judged'
-        ? [tr('لم يُحكم'), ' · ', tr('الحد'), ' ', fmt(g.limit) + ' ' + fmt(g.unit), g.estimate !== null && g.estimate !== undefined ? h('small', { class: 'muted' }, ' (' + tr('تقدير {0} بالأقطار المحسوبة', [g.estimate]) + ')') : null]
-        : fmt(g.drop) + ' / ' + fmt(g.limit) + ' ' + fmt(g.unit)),
-      h('td', {}, h('span', { class: 'badge ' + (g.verdict === 'within limit' ? 'ok' : 'warn'), dir: 'ltr' }, g.verdict)),
+        ? [tr('لم يُحكم'), ' · ', tr('الحد'), ' ', lr(fmt(g.limit) + ' ' + fmt(g.unit)), g.estimate !== null && g.estimate !== undefined ? h('small', { class: 'muted' }, ' (' + tr('تقدير {0} بالأقطار المحسوبة', [g.estimate]) + ')') : null]
+        : lr(fmt(g.drop) + ' / ' + fmt(g.limit) + ' ' + fmt(g.unit))),
+      h('td', {}, h('span', { class: 'badge ' + (g.verdict === 'within limit' ? 'ok' : 'warn') }, VERDICT[g.verdict] || g.verdict)),
       h('td', { class: 'muted', dir: 'ltr' }, (g.notJudgedBecause || []).join('; '))));
     C.view.append(h('div', { class: 'wrap' },
       header(tr('نتيجة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String((r.meta && r.meta.drawing) || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [unitText(r.meta && r.meta.unit)]))]),

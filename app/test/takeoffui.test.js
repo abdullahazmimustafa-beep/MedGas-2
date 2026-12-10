@@ -295,6 +295,44 @@ test('the result screen shows the status line and the per-gas figures of the fix
   assert.deepStrictEqual(opened, [['T1', 'xlsx'], ['T1', 'folder']]);
 });
 
+// ---------- round 6 item 6: display in Arabic ----------
+async function resultPage(lang) {
+  const P = page(lang); P.load('i18n.js'); P.load('takeoff.js');
+  const tk = FX('takeoff-incomplete.json');
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/piped.dxf', unit: 'mm' }, questions: DEAD, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(tk, DEAD) }), takeoffImage: async () => ({ ok: false }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  return { P, view };
+}
+const ltr = (view) => view.byTag('span').filter((x) => x.getAttribute('dir') === 'ltr').map((x) => x.textContent);
+
+test('numbers with their units are kept left-to-right, and the verdict words are in the language of the page', async () => {
+  const ar = await resultPage('ar');
+  await ar.P.win.MGTakeoff.viewResult({ runId: 'T1' });
+  assert.ok(ltr(ar.view).includes('0.0347 / 3 psi'), JSON.stringify(ltr(ar.view)));
+  assert.ok(ltr(ar.view).includes('1.6522 / 50 mmHg'));
+  assert.deepStrictEqual(ar.view.byClass('badge').map((b) => b.textContent), ['ضمن الحد', 'لم يُحكم', 'ضمن الحد']);
+  const en = await resultPage('en');
+  await en.P.win.MGTakeoff.viewResult({ runId: 'T1' });
+  assert.deepStrictEqual(en.view.byClass('badge').map((b) => b.textContent), ['within the limit', 'not judged', 'within the limit']);
+});
+
+test('a long option wraps inside its button, its drawing words stay left-to-right, and "if you do not answer" reads right-to-left', async () => {
+  const ar = await resultPage('ar');
+  await ar.P.win.MGTakeoff.viewQuestions({ runId: 'T1' });
+  const btn = ar.view.byClass('qs-ans')[0];
+  assert.match(btn.style.cssText, /white-space:normal/);
+  assert.match(btn.style.cssText, /height:auto/);
+  const why = ar.view.byTag('p').find((p) => p.textContent.startsWith('إن لم تجب: '));
+  assert.ok(why, 'the paragraph');
+  assert.strictEqual(why.getAttribute('dir'), null);              // the page's own direction, not left-to-right
+  assert.deepStrictEqual(why.byTag('span').filter((x) => x.getAttribute('dir') === 'ltr').map((x) => x.textContent), [DEAD.questions[0].blocks.text]);
+  // an option that names places on the picture: the Arabic words, then the numbers and drawing words apart, left-to-right
+  const q = { id: 'diameter_conflict|O2|35|28', kind: 'diameter_conflict', options: ['layer', 'text'], recommended: 'layer', targets: [],
+    places: [{ marks: { candidates: [{ tag: 1, option: 'layer', label: 'layer 35 mm' }, { tag: 2, option: 'text', label: 'text 28 mm' }] } }] };
+  assert.deepStrictEqual(T.optionButtons(q).map((o) => [o.value, o.label]), [['layer', '1 · layer 35 mm'], ['text', '2 · text 28 mm']]);
+});
+
 // ---------- the bridge, main and the steps ----------
 test('the bridge offers the calculation-only pages only named actions, and main checks picture names', () => {
   const pre = src('preload.js');
