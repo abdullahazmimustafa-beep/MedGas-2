@@ -60,7 +60,8 @@ def _provider(agent):
         return None, f"agent not started: {ex}; the job ran without it"
 
 
-def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, rules_file=None, answers_file=None, mode="auto"):
+def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, rules_file=None, answers_file=None, mode="auto",
+            learning_store=None):
     """Run one drawing end to end: ``mode="auto"`` routes the engineer's marks when the drawing has them (a terminal unit on a
     gas layer) and otherwise plans automatically; "equipment" and "auto-planned" force one of the two. Never raises: every outcome is a result with a status and a message."""
     from .pipeline import run, VERSION
@@ -76,8 +77,8 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
             res["message"] += f" (job-result.json not written: {ex})"
         return res
 
-    if mode not in ("auto", "equipment", "auto-planned"):
-        raise ValueError(f"mode must be auto, equipment or auto-planned, not {mode!r}")
+    if mode not in ("auto", "equipment", "auto-planned", "legend"):
+        raise ValueError(f"mode must be auto, equipment, auto-planned or legend, not {mode!r}")
     if unit not in UNITS:
         return done(message=f"unit must be one of {', '.join(UNITS)} (the drawing unit; it is never guessed)")
     if not Path(drawing).is_file() or Path(drawing).suffix.lower() != ".dxf":
@@ -93,19 +94,28 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
             project = to_project(load_answers(answers_file), project)
         except AnswersError as ex:
             return done(message=f"the answers file was not used: {ex}")
+    if learning_store:
+        project["learning_store"] = str(learning_store)
     provider, note = _provider(agent)
     res["agent"]["used"] = provider is not None
     if note:
         res["agent"]["note"] = note
     try:
         r = run(str(drawing), out, unit=unit, project=project, provider=provider, cache_dir=cache_dir, maps=False,
-                equipment={"auto": "auto", "equipment": True, "auto-planned": False}[mode])
+                equipment={"auto": "auto", "equipment": True, "auto-planned": False, "legend": False}[mode], legend=mode == "legend")
     except Exception as ex:                      # the app shows the reason; the trace goes to a file, never the key
         (out / "job-error.txt").write_text(traceback.format_exc(), encoding="utf-8") if out.exists() else None
         return done(message=f"the run failed: {type(ex).__name__}: {ex}")
     res["mode"] = r.get("mode")
     req = out / "agent-requests"
     res["agent"]["pending_requests"] = len(list(req.glob("*.json"))) if req.exists() else 0
+    if mode == "legend":
+        # 5.0: COMPLETE / INCOMPLETE first; the cards of questions.json (stage "legend") are what the engineer answers next
+        lg = r.get("legend") or {}
+        res["legend"] = {"status": lg.get("status", "INCOMPLETE"), "headline": lg.get("headline") or (r.get("stopped") or {}).get("reason"),
+                         "questions": str(out / "questions.json"), "open_questions": ((lg.get("stage") or lg).get("questions") or {}).get("cards"),
+                         "learned": ((lg.get("stage") or lg).get("learned") or {}).get("applied", []),
+                         "recommended_answers": bool(lg.get("recommended_answers"))}
     if r.get("stopped") or (out / "STOPPED.md").exists() and "validation" not in r:
         why = (r.get("stopped") or {}).get("reason") or (out / "STOPPED.md").read_text(encoding="utf-8")
         return done(status="stopped", message=str(why).strip()[:1500])
@@ -136,6 +146,11 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
                                                   if causes else f"Most frequent reasons: {reasons}.")
                                                + " Each floor's cause is an item for the engineer (I-STOPPED).")[:1500])
     n_items = len(not_routed_) + len(res["for_engineer"])
+    if mode == "legend":
+        comp = r["legend"]["completeness"]
+        res["legend"]["items"] = comp["items"] + [i for i in comp.get("other_items", [])]
+        return done(status="done", message=f"{r['legend']['headline']}. {routed} of {marked} units routed; {len(res['for_engineer'])} items for the engineer; "
+                                           f"{n_fail} engineer rules failed.")
     return done(status="done", message=f"Done with {n_items} items to check: {routed} of {marked} marked outlets routed; {n_fail} engineer rules failed, "
                                        f"{count.get('REVIEW', 0) + count.get('UNVERIFIED', 0)} need review; {len(res['for_engineer'])} open items for the engineer.")
 
@@ -148,8 +163,11 @@ def main(argv=None):
     ap.add_argument("--beds", type=int, help="hospital size in beds (for the main-line rules)")
     ap.add_argument("--agent", default="none", choices=["none", "anthropic"])
     ap.add_argument("--cache"); ap.add_argument("--rules"); ap.add_argument("--answers")
+    ap.add_argument("--mode", default="auto", choices=["auto", "equipment", "auto-planned", "legend"])
+    ap.add_argument("--learning", help="5.0: learning store file (legend mode)")
     a = ap.parse_args(argv)
-    res = run_job(a.drawing, a.out, unit=a.unit, hospital_beds=a.beds, agent=a.agent, cache_dir=a.cache, rules_file=a.rules, answers_file=a.answers)
+    res = run_job(a.drawing, a.out, unit=a.unit, hospital_beds=a.beds, agent=a.agent, cache_dir=a.cache, rules_file=a.rules, answers_file=a.answers,
+                  mode=a.mode, learning_store=a.learning)
     json.dump(res, sys.stdout, indent=1, ensure_ascii=False, default=str); sys.stdout.write("\n")
     return 0 if res["status"] == "done" else (2 if res["status"] == "stopped" else 1)
 

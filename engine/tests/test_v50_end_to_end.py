@@ -116,3 +116,14 @@ def test_two_processes_with_different_hash_seeds_give_identical_results(runs):
     la, lb = (json.loads((d / r / "legend-result.json").read_text()) for r in ("run1", "run2"))
     assert la["completeness"] == lb["completeness"] and la["export"] == lb["export"]
     assert drawing_content(d / "run1" / "hospital-MGA.dxf") == drawing_content(d / "run2" / "hospital-MGA.dxf")
+
+
+def test_the_application_entry_point_runs_the_legend_mode(hospital):
+    from medgas_architect.api import run_job
+    d, p = hospital
+    res = run_job(p, d / "job0", unit="m", mode="legend")
+    assert res["status"] == "stopped" and res["message"].startswith("INCOMPLETE") and res["legend"]["open_questions"] >= 2
+    assert os.path.exists(res["legend"]["questions"])
+    res = run_job(p, d / "job1", unit="m", mode="legend", answers_file=d / "answers.json", project={"programme": {"approved": True}})
+    assert res["status"] == "done" and res["message"].startswith("COMPLETE") and res["legend"]["status"] == "COMPLETE"
+    assert res["outlets"]["routed"] == res["outlets"]["marked"] == 18
