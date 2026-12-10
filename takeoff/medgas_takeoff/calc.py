@@ -88,7 +88,10 @@ def calculate(model, networks, answers=None, sizing=None):
         g_out = {"status": "calculated", "rows": [], "terminals": [], "index_path": None, "worst_path": None, "limit": None, "unit": None,
                  "pressure": pressure, "comparison": [], "source_flow_lpm": None, "source_name": net.get("source_name"),
                  "unconnected": sorted(u["unit"] for u in net.get("unconnected", [])),
-                 "units_on_network": len(net.get("terminals", [])), "source_candidates": net.get("source_candidates", []),
+                 # counted as the flow counts them (a theatre counts per valve box: several pendants are one item), so the
+                 # number never exceeds the units counted; the symbols themselves are given beside it
+                 "units_on_network": len({(t["group"], t["item"]) for t in net.get("terminals", [])}),
+                 "unit_symbols_on_network": len(net.get("terminals", [])), "source_candidates": net.get("source_candidates", []),
                  "blocked_by": list(net.get("blocked", [])), "source_flow_partial": None, "excluded_flow_lpm": None}
         out["gases"][gas] = g_out
         note = lambda text: out["issues"].append("%s: %s" % (gas, text))

@@ -156,7 +156,8 @@ def build_organised(path, unit_m=0.001, variant=None):
     'extra_symbols' (a bed-head unit no pipe reaches, a block with a gas text no pipe reaches, a bed-head unit far
     outside the plan); 'unnamed_tails' (MA4 tails on layer 'PIPE-T', a name with no gas, in the MA4 colour);
     'gap_small' / 'gap_large' (first-floor O2 main between the tees broken by 0.05 m / 0.50 m); 'declared_gas' (the
-    unit block names O2 VAC MA4 in a text; the middle unit of each floor has no MA4 tail)."""
+    unit block names O2 VAC MA4 in a text; the middle unit of each floor has no MA4 tail); 'theatre' (the first-floor room
+    is an operating theatre: its units are counted per valve box)."""
     k = 1.0 / unit_m
     doc = ezdxf.new("R2010")
     msp = doc.modelspace()
@@ -204,7 +205,7 @@ def build_organised(path, unit_m=0.001, variant=None):
     for floor in (0, 1):
         ox = floor * SHEET_DX
         msp.add_text(TITLES[floor], dxfattribs={"layer": "TEXT", "height": 0.4 * k}).set_placement((ox * k, -9.0 * k))
-        msp.add_text(ROOM_TEXT[floor], dxfattribs={"layer": "TEXT", "height": 0.3 * k}).set_placement(((ox + 18.0) * k, 1.5 * k))
+        msp.add_text("OPERATING THEATRE" if (variant == "theatre" and floor == 1) else ROOM_TEXT[floor], dxfattribs={"layer": "TEXT", "height": 0.3 * k}).set_placement(((ox + 18.0) * k, 1.5 * k))
         msp.add_blockref("VALVE BOX", ((ox + BOX_X[0]) * k, 4.8 * k), dxfattribs={"layer": "SYMBOLS"})
         for x in UNIT_X:
             msp.add_blockref("BED HEAD UNIT", ((ox + x - 0.3) * k, 2.55 * k), dxfattribs={"layer": "SYMBOLS"})

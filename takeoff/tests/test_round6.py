@@ -201,6 +201,7 @@ def test_dead_ends_may_be_declared_units_per_place_with_the_unit_type_and_never_
     res, tk, dead = _stubs(tmp_path, {q["id"]: (both, q["targets"])}, tag="both")
     o2 = tk["calc"]["gases"]["O2"]
     assert dead == [] and o2["units_on_network"] == 8
+    assert sum(x["n"] for x in tk["calc"]["group_flows"] if x["gas"] == "O2") == 8          # declared units are counted too (both, or neither)
     assert [e for e in tk["calc"]["excluded"] if e["kind"] == "pipe_in_no_section"] == []
     declared = sorted(t["demand"] for t in o2["terminals"] if str(t["demand"]).startswith("declared@"))
     assert declared == ["declared@16000,7000", "declared@20000,6500"]
@@ -325,3 +326,28 @@ def test_ambiguous_size_texts_may_be_answered_per_place(tmp_path):
     for n, bad in enumerate(({"per_place": {"FFFF": "nearest"}}, {"per_place": {a["targets"][0]: "maybe"}}, {"per_place": {}})):
         tk, left = go("d%d" % n, {a["id"]: {"value": bad, "targets": a["targets"]}})
         assert len(left) == 1 and tk["meta"]["answers_not_applied"] == 1
+
+
+# ---------------------------------------------------------------- round 8 item 5: on the network never exceeds counted
+def test_units_on_the_network_are_counted_as_the_flow_counts_them(tmp_path):
+    import openpyxl
+    dxf = tmp_path / "th.dxf"
+    synthetic.build_organised(str(dxf), variant="theatre")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    (tmp_path / "a.json").write_text(json.dumps(A.from_questions([x for x in q if x["kind"] == "layer_gas"])), encoding="utf-8")
+    api.run_takeoff(str(dxf), str(tmp_path / "o2"), 0.001, answers_file=str(tmp_path / "a.json"), log=lambda *a: None)
+    tk = json.loads((tmp_path / "o2" / "takeoff.json").read_text(encoding="utf-8"))
+    theatre = [g for g in tk["model"]["groups"] if g["department"] == "theatre"]
+    assert len(theatre) == 1 and theatre[0]["units"]["O2"] == 1 and len(theatre[0]["unit_handles"]["O2"]) == 3
+    # three ward units and one theatre (three pendants behind one valve box): 4 counted, 4 on the network, 6 symbols
+    counted = sum(x["n"] for x in tk["calc"]["group_flows"] if x["gas"] == "O2")
+    assert counted == 4
+    assert tk["calc"]["gases"]["O2"]["units_on_network"] == 4
+    assert tk["calc"]["gases"]["O2"]["unit_symbols_on_network"] == 6
+    sm = openpyxl.load_workbook(next((tmp_path / "o2").glob("* - calculation.xlsx")))["Summary"]
+    head = next(r for r in range(1, sm.max_row + 1) if sm.cell(r, 1).value == "Gas")
+    names = [sm.cell(head, c).value for c in range(1, sm.max_column + 1)]
+    assert names.index("Units counted") + 1 == names.index("Units on the network")
+    row = next(r for r in range(head + 1, sm.max_row + 1) if sm.cell(r, 1).value == "O2")
+    assert (sm.cell(row, names.index("Units counted") + 1).value, sm.cell(row, names.index("Units on the network") + 1).value) == (4, 4)
