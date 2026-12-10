@@ -28,7 +28,9 @@ def export_dxf(arch_path, out_path, state, plan, net, calc):
     if plan.get("mode") == "equipment":                 # v3.0: the engineer's drafting style
         from ..equipment import vocab
         from .engineer_style import export_engineer
-        export_engineer(arch_path, out_path, state, plan, net, calc, style=vocab.learned())
+        info = export_engineer(arch_path, out_path, state, plan, net, calc, style=vocab.learned())
+        if plan.get("legend_mode"):
+            plan["legend"]["export"] = (info or {}).get("legend")
         return out_path
     import ezdxf
     doc = ezdxf.readfile(str(arch_path))

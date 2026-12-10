@@ -49,6 +49,8 @@ class Prefs:
     rule_forbidden_boxes: list = field(default_factory=list)   # v3.1 engineer rules: plan boxes (drawing units) closed to pipes
     label_xy: dict = field(default_factory=dict)         # v3.1: text id -> (x, y), to divide a region among its room names
     unit_xy: list = field(default_factory=list)          # v3.1: marked terminal units (evidence of a room in a mixed region)
+    corridor_only: dict = None                           # 5.0: {floor: {"corridor": mask, "rooms": {region number: mask}}} (fine cells):
+                                                         # the bundle only in confirmed corridors, a room only by its corridor door
 
     @staticmethod
     def from_style(style, base=None, project=None):
@@ -204,6 +206,12 @@ class RoutingGrid:
             hit[np.ix_(okr, okc)] = outside[np.ix_(fr[okr], fc[okc])]
             out |= hit
         return out
+
+    def pooled_all(self, fine):
+        """5.0: a routing cell is allowed only when every fine cell of it is (no cell that holds a wall cell)."""
+        ny, nx = self.shape
+        k = self.k
+        return fine[:ny * k, :nx * k].reshape(ny, k, nx, k).all(axis=(1, 3))
 
     def rc(self, x, y):
         return (int((y - self.origin[1]) / self.cell), int((x - self.origin[0]) / self.cell))

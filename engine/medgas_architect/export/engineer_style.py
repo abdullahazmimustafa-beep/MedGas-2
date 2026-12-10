@@ -320,6 +320,12 @@ def export_engineer(arch_path, out_path, state, plan, net, calc, style=None, lin
                 fid, (mx, my) = r["_mid"]
                 groups[(fid, round(mx / q), round(my / q))].update({g: r["diameter_mm"], "_xy": (mx, my)})
     n_lbl = n_fallback = 0
+    legend_info = None
+    if plan.get("legend_mode"):                          # 5.0: placed labels, standard blocks and markers of the legend mode
+        from .legend_draw import draw as _legend_draw
+        legend_info = _legend_draw(doc, msp, state, plan, net, calc, label_text, None)
+        n_lbl = legend_info["labels"]["placed"]
+        groups = {}
     for key in sorted(groups):
         sizes = groups[key]
         mx, my = sizes.pop("_xy")
@@ -354,7 +360,7 @@ def export_engineer(arch_path, out_path, state, plan, net, calc, style=None, lin
         msp.add_text(f"{v['rule']}: {v['what']}"[:120], height=th * 2, dxfattribs={"layer": FAIL, "color": 1}).set_placement((p[0] + 0.6 / f, p[1]))
         n_fail += 1
     doc.saveas(str(out_path))
-    return {"labels": n_lbl, "labels_as_mtext": n_fallback, "fail_markers": n_fail, "layers": gl}
+    return {"labels": n_lbl, "labels_as_mtext": n_fallback, "fail_markers": n_fail, "layers": gl, "legend": legend_info}
 
 
 def add_label(msp, content, arrow, text_pt, th, layer, font):

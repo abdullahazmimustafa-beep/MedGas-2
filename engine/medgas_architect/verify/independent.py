@@ -58,7 +58,7 @@ def _obb_poly(b):
 class FloorModel:
     """Vector model of one floor: walls, doors, windows, structure, cells (closed spaces) and their classes."""
 
-    def __init__(self, d, floor_id, bbox, f, cfg=None, conv=None):
+    def __init__(self, d, floor_id, bbox, f, cfg=None, conv=None, swings=None):
         cfg = cfg or vcfg(); conv = conv or conventions()
         self.id, self.f = floor_id, f
         pad = 3.0 / f
@@ -86,6 +86,9 @@ class FloorModel:
                 windows.append(_obb_poly(b))
             elif r == "column" and b.depth == 0:
                 structure.append(_obb_poly(b))
+        for sw in swings or []:                            # 5.0 (legend mode): a door drawn with its swing is a door opening
+            if inb(*sw["hinge"]):
+                doors.append(Polygon([sw["hinge"], sw["ends"][0], sw["ends"][1]]).buffer(cfg["door_margin_m"] / f + 0.3 * sw["r"]))
         for s in d.segments:
             if not (inb(s[0], s[1]) and inb(s[2], s[3])):
                 continue
@@ -363,9 +366,13 @@ def verify(out_dxf, d, floors, registry, plan, f, project=None):
             if b[0] - 1 / f <= p[0] <= b[2] + 1 / f and b[1] - 1 / f <= p[1] <= b[3] + 1 / f:
                 return x["id"]
 
+    swings = None
+    if project.get("door_swings"):                         # 5.0: the legend mode reads doors drawn with their swing
+        from ..understand.corridors import door_swings
+        swings = door_swings(d, f)
     models = {}
     for x in fl:
-        models[x["id"]] = FloorModel(d, x["id"], x["bbox"], f, cfg, conv)
+        models[x["id"]] = FloorModel(d, x["id"], x["bbox"], f, cfg, conv, swings=swings)
     for fm in models.values():
         for k, c in enumerate(fm.cells):
             if any(c.contains(Point(p)) for p in confirmed_ext):

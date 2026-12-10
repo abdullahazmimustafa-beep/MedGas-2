@@ -59,9 +59,11 @@ def _read_marks(arch, state, book, project=None):
                           proposals_accepted=tuple((project or {}).get("proposals_accepted") or ()))
 
 
-def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, stop_after=None, cache_dir=None, maps=True, resume_from=None, equipment=False):
+def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, stop_after=None, cache_dir=None, maps=True, resume_from=None, equipment=False, legend=False):
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
     project = project or {}
+    if legend:                                 # 5.0: the legend mode reads doors with their swings (understand/corridors.py)
+        project = dict(project, door_swings=True)
     cp = []
     t0 = time.time()
     from .rules import load_rules, RuleError
@@ -91,7 +93,24 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
             eq = None
             if stop_after == "plan":              # the check of an unmarked drawing is the reading only
                 _json(out / "checkpoints.json", cp); return {"understanding": model, "mode": "auto-planned"}
-    mode = "equipment" if equipment else "auto-planned"
+    stage = None
+    if legend:
+        # 5.0: recognise or propose the standard blocks, ask, and route only what the engineer (or an exactly matching
+        # learned answer) settled; the accepted items become the equipment the marked-drawing path reads
+        from . import legend_mode as LMod
+        stage = LMod.run_stage(arch, out, state, model, project, pictures=project.get("question_pictures", True))
+        cp.append({"stage": "legend", "s": round(time.time() - t, 1), "ready": stage["ready"], "questions": stage["stage"]["questions"]})
+        if not stage["ready"]:
+            why = "; ".join(stage["stage"]["why_not_ready"]) or "no unit was accepted"
+            reason = {"stage": "legend questions", "stopped": True, "questions": stage["stage"]["questions"],
+                      "reason": f"INCOMPLETE: nothing is routed yet. Open: {why}. Answer the cards of questions.json "
+                                "(answers file, section \"legend\") and run again."}
+            cp.append(reason); _json(out / "checkpoints.json", cp)
+            _json(out / "legend-result.json", {"status": "INCOMPLETE", "headline": reason["reason"], "stage": stage["stage"]})
+            return {"understanding": model, "legend": stage["stage"], "stopped": reason, "mode": "legend"}
+        eq, equipment = stage["equipment"], True
+        t = time.time()
+    mode = "legend" if legend else ("equipment" if equipment else "auto-planned")
     if equipment:
         # v3.0: the engineer marked source, risers, AVSUs, terminal units and AVSU groups; nothing is guessed
         import pickle
@@ -113,6 +132,9 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
             return {"stopped": {"stage": "plan", "reason": why}, "mode": mode}
         P["drafting"] = {k: v for k, v in style.items() if k.startswith("rule_") and k != "rule_terminal_gases"}
         P["rule_book"] = {"path": book.path, "active": [r.id for r in book.active], "draft": [r.id for r in book.rules if r.status == "draft"]}
+        if legend:
+            P["legend_mode"] = True
+            P["legend"] = LMod.plan_block(stage, state)
         state["demands"] = dems
         reg = DM.registry_json(dems)
         for r_, d_ in zip(reg, dems):
@@ -128,6 +150,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         prefs.rule_forbidden_boxes = [b[:4] for b in book.fixture_boxes(state["drawing"], state["f"])]
         prefs.label_xy = {t.id: (t.x, t.y) for t in state["drawing"].texts}
         prefs.unit_xy = [tuple(x.xy) for x in state["demands"]]
+        if legend:
+            prefs.corridor_only = stage["masks"]          # the bundle in confirmed corridors, a room by its corridor door
         project = dict(project, gas_spacing_m=style.get("rule_bundle_spacing_m", project.get("gas_spacing_m", 0.10)))
         cp.append({"stage": "plan (equipment)", "s": round(time.time() - t, 1), "zones": len(P["zones"]), "terminals": len(dems),
                    "issues": len(eq.issues), "unresolved": len(P["unresolved"])})
@@ -148,6 +172,11 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
             _json(out / "plan.json", P); _json(out / "checkpoints.json", cp); return {"plan": P, "mode": mode}
     t = time.time()
     N = generate(state, P, prefs, gas_spacing_m=project.get("gas_spacing_m", 0.10))
+    if legend:                                 # 5.0: every block checked service by service; COMPLETE / INCOMPLETE first
+        from .validate import completeness as CPL
+        acc, room_names = LMod.access_of(stage)
+        P["legend"]["completeness"] = CPL.check(stage["R"]["units"], N, state["f"], access=acc, room_names=room_names,
+                                                open_items=stage["R"]["items"], open_cards=len(stage["R"]["cards"]))
     _json(out / "plan.json", P)
     _json(out / "network.json", network_json(N))
     cp.append({"stage": "generate", "s": round(time.time() - t, 1), "failures": sum(len(v["failures"]) for v in N.floors.values())})
@@ -215,10 +244,18 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
             if fl.id in N.floors:
                 plan_map(state["drawing"], state["f"], fl, state["spaces"][fl.id], P, N, state["demands"],
                          out / "maps" / f"plan-{_slug(fl.name)}.png")
+    legend_res = None
+    if legend:
+        LMod.workbook(xlsx_out, P)
+        comp = P["legend"]["completeness"]
+        legend_res = {"status": comp["status"], "headline": comp["headline"], "completeness": comp, "stage": stage["stage"],
+                      "export": P["legend"].get("export"), "recommended_answers": P["legend"]["recommended"]}
+        _json(out / "legend-result.json", legend_res)
+        _json(out / "plan.json", P)
     cp.append({"stage": "total", "s": round(time.time() - t0, 1)})
     _json(out / "checkpoints.json", cp)
     return {"understanding": model, "plan": P, "network": N, "calculation": C, "validation": V, "independent": IV, "check": CHK,
-            "dxf": dxf_out, "xlsx": xlsx_out, "mode": mode}
+            "dxf": dxf_out, "xlsx": xlsx_out, "mode": mode, "legend": legend_res}
 
 
 def resume_after_export(arch, out, *, project=None, maps=True):
@@ -323,8 +360,20 @@ def main():
     ap.add_argument("--resume-from", choices=["plan", "export"], help="plan: reuse the saved understanding; export: continue after the DXF was exported")
     ap.add_argument("--equipment", action="store_true", help="v3.0: the drawing carries the engineer's marked equipment (source, risers, AVSUs, terminal units, MG-ZONE groups)")
     ap.add_argument("--cache", help="folder for the cached vector extraction (keyed by the input's SHA-256)")
+    ap.add_argument("--legend", action="store_true", help="5.0: recognise or propose the engineer's standard blocks, ask, route in corridors only")
+    ap.add_argument("--answers", help="answers file (medgas-answers/1.0); its section \"legend\" answers the legend stage")
+    ap.add_argument("--recommended", action="store_true", help="5.0, tests and reports only: answer every legend question as the engine suggests")
+    ap.add_argument("--learning", help="5.0: learning store (JSON) to reuse exactly matching earlier answers")
     a = ap.parse_args()
     project = json.loads(Path(a.project).read_text()) if a.project else {}
+    if a.answers:
+        from .answers import load_answers, to_project
+        project = to_project(load_answers(a.answers), project)
+    if a.learning:
+        project["learning_store"] = a.learning
+    if a.legend and a.recommended:
+        from .legend_mode import settle_recommended
+        project["legend_answers"] = settle_recommended(a.arch, Path(a.out) / "recommended", unit=a.unit, project=project, cache_dir=a.cache)
     if a.resume_from == "export":
         r = resume_after_export(a.arch, a.out, project=project, maps=not a.no_maps)
         print(json.dumps(r["validation"]["summary"], indent=1, default=_default)); return
@@ -332,7 +381,9 @@ def main():
     if a.agent == "anthropic":
         from .agent.providers import AnthropicProvider
         provider = AnthropicProvider()
-    r = run(a.arch, a.out, unit=a.unit, project=project, decisions=a.decisions, provider=provider, stop_after=a.stop_after, maps=not a.no_maps, cache_dir=a.cache, resume_from=a.resume_from, equipment=a.equipment)
+    r = run(a.arch, a.out, unit=a.unit, project=project, decisions=a.decisions, provider=provider, stop_after=a.stop_after, maps=not a.no_maps, cache_dir=a.cache, resume_from=a.resume_from, equipment=a.equipment, legend=a.legend)
+    if r.get("legend") and r["legend"].get("headline"):
+        print(r["legend"]["headline"])                  # COMPLETE / INCOMPLETE comes first
     if r.get("stopped"):
         print(json.dumps(r["stopped"], indent=1, default=_default))
     elif "validation" in r:

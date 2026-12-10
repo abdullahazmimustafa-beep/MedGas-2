@@ -1,0 +1,242 @@
+"""The legend mode of engine 5.0: recognise or propose the engineer's standard blocks, ask, route in corridors only.
+
+    stage = run_stage(arch, out, state, model, project)          # called by pipeline.run(..., legend=True)
+    answers = settle_recommended(arch, out, unit=..., project=...)    # tests and reports: every card as suggested
+
+``run_stage`` writes ``questions.json`` (stage "legend", cards in asking order, 25 to a page), one picture per card under
+``questions/``, and ``legend-stage.json`` (what was recognised, proposed, accepted, and why the run is not ready).
+When every routing question is answered it returns the equipment and the corridor masks the existing planner and
+router take. Answers come from ``project["legend_answers"]`` (the "legend" section of the answers file) and, for
+questions whose evidence matches exactly, from the learning store (``project["learning_store"]``, learning.py).
+Nothing is accepted without one of the two.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from .legend import library
+from .plan import proposals as PR
+from .plan import from_legend as FLg
+
+PAGE_SIZE = 25
+
+
+def _json(path, obj):
+    from .pipeline import _default
+    Path(path).write_text(json.dumps(obj, indent=1, ensure_ascii=False, default=_default), encoding="utf-8")
+
+
+def _pendant_rule(project):
+    from .rules import load_rules
+    book = load_rules((project or {}).get("rules_file"))
+    pr = book.of("terminal.theatre_pendants")
+    return (pr[0].id, pr[0].params) if pr else None
+
+
+def _recognise(arch, f):
+    import ezdxf
+    from .legend.recognise import recognise
+    doc = ezdxf.readfile(str(arch))
+    return recognise(doc, f)
+
+
+def picture(card, state, path, proposal=None, px=1100):
+    """The card's picture: the line work of its area, the regions it asks about tinted and numbered, its marks."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib.collections import LineCollection
+    from matplotlib.patches import Rectangle
+    pic = card["picture"]
+    x0, y0, x1, y1 = pic["bbox"]
+    A = state.get("_seg_array")
+    if A is None:
+        segs = state["drawing"].segments
+        A = np.fromiter((v for s in segs for v in s[:4]), float, count=4 * len(segs)).reshape(len(segs), 4)
+        state["_seg_array"] = A
+    m = (np.minimum(A[:, 0], A[:, 2]) <= x1) & (np.maximum(A[:, 0], A[:, 2]) >= x0) & (np.minimum(A[:, 1], A[:, 3]) <= y1) & (np.maximum(A[:, 1], A[:, 3]) >= y0)
+    S = A[m]
+    if len(S) > 150000:                                     # a whole large floor: thin the line work evenly
+        S = S[:: len(S) // 150000 + 1]
+    w, h = max(x1 - x0, 1e-9), max(y1 - y0, 1e-9)
+    k = px / 100 / max(w, h)
+    fig = plt.figure(figsize=(max(w * k, 2), max(h * k, 2)), dpi=100)
+    ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(x0, x1); ax.set_ylim(y0, y1); ax.set_aspect("equal"); ax.axis("off")
+    sp = state["spaces"].get(pic["floor"])
+    if sp is not None and pic.get("regions"):
+        ids = [int(r[1:]) for r in pic["regions"]]
+        r0, c0 = sp.cell_of(x0, y0); r1, c1 = sp.cell_of(x1, y1)
+        r0, c0 = max(r0, 0), max(c0, 0)
+        sub = sp.labels[r0:r1 + 1, c0:c1 + 1]
+        step = max(1, int(max(sub.shape) / 900))
+        sub = sub[::step, ::step]
+        img = np.ones(sub.shape + (4,)); img[..., 3] = 0
+        sug = ((card.get("suggestion") or {}).get("answers") or {})
+        for s_ in card["subjects"]:
+            if "region" not in s_:
+                continue
+            yes = sug.get(s_["key"]) == "corridor"
+            img[sub == int(s_["region"][1:])] = (0.2, 0.7, 0.9, 0.45) if yes else (1.0, 0.75, 0.2, 0.35)
+        if not any("region" in s_ for s_ in card["subjects"]):
+            img[np.isin(sub, ids)] = (0.2, 0.7, 0.9, 0.3)
+        ax.imshow(img, origin="lower", extent=(sp.origin[0] + c0 * sp.cell, sp.origin[0] + (c0 + sub.shape[1] * step) * sp.cell,
+                                               sp.origin[1] + r0 * sp.cell, sp.origin[1] + (r0 + sub.shape[0] * step) * sp.cell), zorder=1)
+    ax.add_collection(LineCollection(S.reshape(-1, 2, 2), colors="#333333", linewidths=0.4, zorder=2))
+    for b in pic.get("units") or []:
+        ax.add_patch(Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1], fill=True, facecolor="#00b7c7", edgecolor="#005f6b", linewidth=1.0, zorder=3))
+    if pic.get("outline"):
+        b = pic["outline"]
+        ax.add_patch(Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1], fill=False, edgecolor="red", linewidth=2.0, zorder=3))
+    for mx, my, text in pic.get("marks") or []:
+        ax.plot([mx], [my], marker="o", color="red", markersize=4, zorder=4)
+        ax.annotate(str(text), (mx, my), color="red", fontsize=9, xytext=(4, 4), textcoords="offset points", zorder=4)
+    fig.savefig(path, dpi=100)
+    plt.close(fig)
+
+
+def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
+    out = Path(out)
+    lib = library.load()
+    f = state["f"]
+    rec = recognised if recognised is not None else _recognise(arch, f)
+    answers = json.loads(json.dumps((project or {}).get("legend_answers") or {}))
+    learned = {"applied": [], "disputed": [], "store": None}
+    R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project))
+    store_path = (project or {}).get("learning_store")
+    if store_path:
+        from . import learning as LN
+        store = LN.Store.load(store_path)
+        learned["store"] = str(store_path)
+        for _ in range(8):                                  # learned answers open later questions, like the engineer's
+            answers2, used, disputed = LN.apply_learned(R["cards"], answers, store)
+            learned["applied"] += used
+            learned["disputed"] = sorted({d["signature_id"]: d for d in learned["disputed"] + disputed}.values(), key=lambda d: d["signature_id"])
+            if not used:
+                break
+            answers = answers2
+            R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project))
+        LN.mark_learned(R, learned["applied"])
+        for c in R["cards"]:                                # a disputed or earlier answer is shown as a proposal
+            LN.annotate(c, store)
+    from .legend.recognise import summary as rec_summary
+    cards = R["cards"]
+    by_kind = {}
+    for c in cards:
+        by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + 1
+    doc = {"format": "medgas-questions/1.0", "stage": "legend", "page_size": PAGE_SIZE,
+           "summary": {"cards": len(cards), "by_kind": dict(sorted(by_kind.items())), "without_suggestion": sum(1 for c in cards if not c["suggestion"])},
+           "cards": cards}
+    _json(out / "questions.json", doc)
+    if pictures:
+        (out / "questions").mkdir(exist_ok=True)
+        for c in cards:
+            picture(c, state, out / c["image"])
+    state.pop("_seg_array", None)
+    ready = R["ready"]
+    stage = {"recognised": rec_summary(rec), "rooms_with_a_legend_kind": len(R["rooms"]),
+             "units_accepted": len(R["units"]), "units_proposed": len(R["proposed_units"]),
+             "valve_boxes": [{k: b[k] for k in ("id", "floor_name", "block", "gases", "rooms", "accepted", "block_basis")} for b in R["valve_boxes"]],
+             "risers": {k: {"xy_m": [round(v["xy"][0] * f, 2), round(v["xy"][1] * f, 2)], "basis": v["basis"]} for k, v in R["risers"].items()},
+             "corridors": {fid: {"confirmed": a["confirmed"], "proposed": [p["region"] for p in a["corridors"] if p["proposal"] == "corridor"],
+                                 "possible": [p["region"] for p in a["corridors"] if p["proposal"] == "possible"],
+                                 "area_m2": round(sum(p["area_m2"] for p in a["corridors"] if p["proposal"] == "corridor"), 1),
+                                 "openings": len(a["openings"]),
+                                 "access": {s: sum(1 for x in a["access"].values() if x["state"] == s) for s in sorted({x["state"] for x in a["access"].values()})}}
+                           for fid, a in R["analysis"].items()},
+             "items": R["items"], "ready": ready, "why_not_ready": R["why_not_ready"], "questions": doc["summary"],
+             "learned": learned, "answers_used": answers}
+    _json(out / "legend-stage.json", stage)
+    res = {"R": R, "ready": ready, "stage": stage, "answers": answers, "learned": learned, "recognised": rec}
+    if ready:
+        res["equipment"] = FLg.equipment(state, R, lib)
+        res["masks"] = FLg.corridor_masks(state, R)
+    return res
+
+
+def plan_block(stage, state):
+    """What the export and the completeness check need, JSON-safe, stored in the plan as ``plan["legend"]``."""
+    from .export import labels as LB
+    R = stage["R"]
+    keep = ("id", "floor", "floor_name", "region", "room_label", "room_kind", "block", "xy", "angle", "bbox", "basis", "assumed", "evidence",
+            "services", "services_basis", "gases", "unit_type", "serves_positions", "drawn", "learned", "department", "access")
+    heights = [t.height for sp in state["spaces"].values() for t in sp.room_texts if t.height]
+    return {"units": [{k: u.get(k) for k in keep} for u in R["units"]],
+            "valve_boxes": [{k: b.get(k) for k in ("id", "floor", "floor_name", "block", "gases", "rooms", "units", "xy", "accepted", "block_basis", "key")}
+                            for b in R["valve_boxes"]],
+            "scale": LB.scale_of_texts([t.text for t in state["drawing"].texts if len(t.text) <= 40]),
+            "room_text_heights": heights, "items": R["items"], "open_cards": len(R["cards"]),
+            "recommended": bool((stage.get("answers") or {}).get("_recommended")),
+            "learned": stage["learned"]}
+
+
+def access_of(stage):
+    R = stage["R"]
+    return ({fid: a["access"] for fid, a in R["analysis"].items()},
+            {fid: {r["region"]: r["label"] for r in R["rooms"] if r["floor"] == fid} for fid in R["analysis"]})
+
+
+def workbook(xlsx, plan):
+    """Completeness first in the Summary sheet; sheets "Completeness" and "Legend items"."""
+    from openpyxl import load_workbook
+    from openpyxl.styles import PatternFill, Font
+    L = plan["legend"]; comp = L["completeness"]
+    wb = load_workbook(xlsx)
+    ws = wb["Summary"]
+    ws.insert_rows(2, 2 if L.get("recommended") else 1)
+    ws.cell(2, 1, "Completeness"); ws.cell(2, 2, comp["headline"])
+    ws.cell(2, 2).fill = PatternFill("solid", fgColor="C6EFCE" if comp["status"] == "COMPLETE" else "FFC7CE")
+    ws.cell(2, 2).font = Font(bold=True)
+    if L.get("recommended"):
+        ws.cell(3, 1, "Answers"); ws.cell(3, 2, "TEST RUN: every question was answered as the engine suggested, not by the engineer")
+    c = wb.create_sheet("Completeness", 1)
+    c.append([comp["headline"]]); c["A1"].font = Font(bold=True)
+    c.append(["Unit", "Block", "Floor", "Room", "x (m)", "y (m)", "State", "Connected", "Missing", "Reason", "Place basis"])
+    reasons = {i["unit"]: i["reason"] for i in comp["items"] if i.get("code") == "C-UNIT"}
+    units = {u["id"]: u for u in L["units"]}
+    for r in comp["rows"]:
+        u = units.get(r["unit"], {})
+        c.append([r["unit"], r["block"], r["floor"], r["room"], r["where_m"][0], r["where_m"][1], r["state"], ", ".join(r["connected"]),
+                  "unknown" if r["missing"] is None else ", ".join(r["missing"]), reasons.get(r["unit"], ""),
+                  str(u.get("basis", "")) + (" (learned answer)" if u.get("learned") else "")])
+    for col, w in zip("ABCDEFGHIJK", (16, 34, 22, 22, 9, 9, 13, 22, 22, 70, 46)):
+        c.column_dimensions[col].width = w
+    it = wb.create_sheet("Legend items", 2)
+    it.append(["Code", "Level", "Floor", "x (m)", "y (m)", "What to check"])
+    for i in comp.get("other_items", []):
+        w = i.get("where_m") or [None, None]
+        it.append([i.get("code"), i.get("level"), i.get("floor", ""), w[0], w[1], i.get("message")])
+    ex = L.get("export") or {}
+    if ex.get("labels"):
+        it.append(["LABELS", "look", "", None, None,
+                   f"{ex['labels']['placed']} diameter labels drawn, {ex['labels']['omitted']} omitted for lack of a free place "
+                   f"(their sizes are in the Sections sheet). Text height: {ex['label_height']['basis']}."])
+    for a in (L.get("learned") or {}).get("applied", []):
+        it.append(["LEARNED", "look", "", None, None, f"Answered from the learning store: {a['kind']} {a['subject']} = {a['answer']} (learned on {a.get('source', '?')})"])
+    for a in (L.get("learned") or {}).get("disputed", []):
+        it.append(["DISPUTED", "fix", "", None, None, f"The learning store holds different answers for {a['kind']} {a['subject']}: not applied, asked again."])
+    it.column_dimensions["F"].width = 120
+    wb.save(xlsx)
+
+
+def settle_recommended(arch, out, *, unit, project=None, cache_dir=None, rounds=8):
+    """Answer every card as the engine suggests until no new card can be answered. Returns the legend answers (marked
+    ``_recommended``): a test harness's answers, never the engineer's."""
+    from .understand.engine import understand, load_state
+    out = Path(out); out.mkdir(parents=True, exist_ok=True)
+    project = dict(project or {}, door_swings=True)
+    model = understand(str(arch), out, unit=unit, project=project, cache_dir=cache_dir, maps=False)
+    state = load_state(out)
+    rec = _recognise(arch, state["f"])
+    ans = {}
+    rule = _pendant_rule(project)
+    for _ in range(rounds):
+        R = PR.propose(state, rec, ans, frames=model.get("frames"), pendant_rule=rule)
+        more = PR.recommended(R["cards"], ans)
+        if more == ans:
+            break
+        ans = more
+    ans["_recommended"] = True
+    _json(out / "recommended-answers.json", {"format": "medgas-answers/1.0", "legend": ans})
+    return ans

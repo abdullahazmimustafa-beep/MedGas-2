@@ -168,7 +168,21 @@ def _confirmed(state, answers, names):
     return conf, orphans
 
 
-def propose(state, recognised, answers, legend=None, frames=None):
+def _services(block, room_label, pendant_rule):
+    """(services, gases, basis). A block whose legend row states no services (the pendant) takes them from the engineer's
+    theatre pendant table when that rule is active; otherwise they stay unknown (None)."""
+    if block["services"]:
+        return dict(block["services"]), list(block["gases"]), "legend: " + block["services_basis"]
+    if pendant_rule:
+        from ..rules.pendants import pendant_gases
+        got = pendant_gases(pendant_rule[1], block["name"], room_label or "")
+        if got:
+            gases, outlets, basis, review = got
+            return dict(outlets), list(gases), f"engineer rule {pendant_rule[0]}: {basis}" + (" (to confirm)" if review else "")
+    return None, [], "not stated in the legend: unknown"
+
+
+def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=None):
     lib = legend or library.load()
     answers = answers or {}
     f = state["f"]
@@ -307,9 +321,10 @@ def propose(state, recognised, answers, legend=None, frames=None):
             for i, r in enumerate(sorted(drawn, key=lambda r: (r["xy"], r["handle"]))):
                 b = lib.by_name[r["block"]]
                 c = ((r["bbox"][0] + r["bbox"][2]) / 2, (r["bbox"][1] + r["bbox"][3]) / 2)
+                sv, gs, sb = _services(b, room["label"], pendant_rule)
                 proposed.append(dict(base, id=f"U-{fid}-{rid}-D{i + 1}", block=b["name"], xy=c, angle=(r["obb"][4] if r["obb"] else 0.0),
                                      bbox=tuple(r["bbox"]), obb=r["obb"], basis="drawn legend block", assumed=False, evidence=r["evidence"],
-                                     services=b["services"], gases=list(b["gases"]), unit_type=b["unit_type"], serves_positions=None,
+                                     services=sv, gases=gs, services_basis=sb, unit_type=b["unit_type"], serves_positions=None,
                                      place_key=None, drawn=True, handle=r["handle"]))
                 kept_ids.add(r["handle"])
             continue
@@ -343,10 +358,11 @@ def propose(state, recognised, answers, legend=None, frames=None):
                                          f"confirmed corridor ({room['access'] or 'access unknown'}): no place is proposed for its {block['name']}."})
                 continue
             pts.append((xy, d, "ASSUMED: the wall facing the door (no patient position is drawn)", True, None))
+        sv, gs, sb = _services(block, room["label"], pendant_rule)
         for i, (xy, normal, basis, assumed, serves) in enumerate(pts):
             ang, bbox, obb = _unit_geometry(xy, normal, block, f)
             proposed.append(dict(base, id=f"U-{fid}-{rid}-{i + 1}", block=block["name"], xy=(float(xy[0]), float(xy[1])), angle=ang, bbox=bbox, obb=obb,
-                                 basis=basis, assumed=assumed, evidence="proposal", services=block["services"], gases=list(block["gases"]),
+                                 basis=basis, assumed=assumed, evidence="proposal", services=sv, gases=list(gs), services_basis=sb,
                                  unit_type=ut, serves_positions=serves, place_key=f"{room['room_kind']}|{'assumed' if assumed else 'bed head'}",
                                  drawn=False, handle=None))
     for name in sorted(pending_cap):

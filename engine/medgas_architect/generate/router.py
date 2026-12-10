@@ -87,6 +87,10 @@ def generate(state, plan, prefs: Prefs | None = None, *, gas_spacing_m=0.10):
         riser = plan["risers"].get(fid)
         tree = set()
         ok_base = grid.passable()
+        co = (getattr(prefs, "corridor_only", None) or {}).get(fid)      # 5.0: corridors only (legend mode)
+        corr_ok = grid.pooled_all(co["corridor"]) if co else None
+        if co:
+            ok_base = ok_base & corr_ok
         if riser is None:
             failures.append({"floor": fid, "what": "riser", "reason": "no riser planned for this floor"})
             net.floors[fid] = {"edges": edges, "failures": failures}
@@ -158,6 +162,9 @@ def generate(state, plan, prefs: Prefs | None = None, *, gas_spacing_m=0.10):
             for room in sorted(z["rooms"], key=lambda r: (min(math.dist(dem[d_].xy, z["avsu_xy"]) for d_ in r["demands"]), r["region"])):
                 rid = int(room["region"][1:]) if room["region"].startswith("R") else None
                 ok = grid.passable(allow_regions=(rid,) if rid else ()) & ((reserved < 0) | (reserved == zidx[z["id"]]))
+                if co:                                   # 5.0: into the room only through its corridor door, never through a wall
+                    rm = co["rooms"].get(rid)
+                    ok = ok & (corr_ok | (grid.pooled_all(rm) if rm is not None else False))
                 rtree = set()
                 for d_ in sorted(room["demands"], key=lambda d_: (math.dist(dem[d_].xy, z["avsu_xy"]), d_)):
                     x = dem[d_]

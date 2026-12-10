@@ -1,0 +1,82 @@
+"""Completeness of the legend mode (engine 5.0, design item 4): after routing, every block is checked service by service.
+
+    r = check(units, net, f, access=None, room_names=None, open_items=(), open_cards=0)
+
+A service of a unit is connected when the routed network of that gas joins the unit's connection point to the floor's
+riser (topology of the gas's own lines: a crossing is not a connection). A unit missing any service is an item with its
+place and the reason: the router's own reason, or, when the room has no door onto a confirmed corridor, that fact with
+the rooms it opens to. A unit whose block states no services is unknown, never complete. The run is COMPLETE only when
+every unit is complete and nothing else is open (declined or impossible proposals, unanswered questions).
+``r["headline"]`` is the first line of every summary.
+"""
+from __future__ import annotations
+
+GAS_ORDER = ["O2", "N2O", "MA4", "SA7", "VAC", "AGSS", "CO2"]
+
+
+def _reason(u, fail, access, room_names):
+    acc = ((access or {}).get(u["floor"]) or {}).get(u["region"]) or {}
+    st = acc.get("state")
+    if st == "no corridor door":
+        names = [(room_names or {}).get(u["floor"], {}).get(r) or r for r in acc.get("opens_to", [])]
+        return ("the room has no door onto a confirmed corridor" + (f" (it opens only to {', '.join(names)})" if names else "")
+                + ": the engineer decides the crossing at the edit stage")
+    if st == "no door found":
+        return "no door of the room was found: the engineer decides the way in at the edit stage"
+    if fail:
+        return f"{fail.get('what', 'route')}: {fail.get('reason', 'not routed')}"
+    return None
+
+
+def check(units, net, f, access=None, room_names=None, open_items=(), open_cards=0):
+    import networkx as nx
+    from ..generate.router import floor_graph, _node
+    graphs = {}
+    fails = {fl.get("demand"): fl for fn in net.floors.values() for fl in fn["failures"] if fl.get("demand")}
+    floor_fail = {fid: next((fl for fl in fn["failures"] if not fl.get("demand")), None) for fid, fn in net.floors.items()}
+    rows, items = [], []
+    for u in sorted(units, key=lambda u: (u["floor"], u["id"])):
+        fid = u["floor"]
+        where = [round(float(u["xy"][0]) * f, 2), round(float(u["xy"][1]) * f, 2)]
+        base = {"unit": u["id"], "block": u["block"], "floor": u.get("floor_name", fid), "room": u.get("room_label"), "where_m": where}
+        if not u.get("services"):
+            rows.append(dict(base, state="INCOMPLETE", connected=[], missing=None))
+            items.append(dict(base, code="C-UNIT", level="fix", connected=[], missing=None,
+                              reason="the block states no services in the legend and no rule gave them: unknown, the engineer decides"))
+            continue
+        want = [g for g in GAS_ORDER if g in u["services"]]
+        got = []
+        riser = (net.risers.get(fid) or {}).get("xy")
+        for g in want:
+            if (fid, g) not in graphs:
+                graphs[(fid, g)] = floor_graph(net.floors.get(fid, {}).get("edges", []), gas=g)
+            G = graphs[(fid, g)]
+            a, b = _node(u["xy"]), (_node(riser) if riser else None)
+            if b is not None and a in G and b in G and nx.has_path(G, a, b):
+                got.append(g)
+        missing = [g for g in want if g not in got]
+        rows.append(dict(base, state="COMPLETE" if not missing else "INCOMPLETE", connected=got, missing=missing))
+        if missing:
+            why = _reason(u, fails.get(u["id"]) or floor_fail.get(fid), access, room_names)
+            if why is None:
+                why = ("its valve box was not accepted or not reached" if not got else
+                       f"{', '.join(missing)} is not on the run that reaches the unit")
+            items.append(dict(base, code="C-UNIT", level="fix", connected=got, missing=missing, reason=why))
+    n, ok = len(rows), sum(1 for r in rows if r["state"] == "COMPLETE")
+    others = [i for i in open_items if i.get("level") == "fix"]
+    complete = n > 0 and ok == n and not others and not open_cards
+    if complete:
+        head = f"COMPLETE: every service of all {n} units is connected"
+    else:
+        parts = []
+        if n - ok:
+            parts.append(f"{n - ok} of {n} units miss a service")
+        if not n:
+            parts.append("no unit was placed")
+        if others:
+            parts.append(f"{len(others)} other item(s) to fix")
+        if open_cards:
+            parts.append(f"{open_cards} question(s) not answered")
+        head = "INCOMPLETE: " + "; ".join(parts)
+    return {"status": "COMPLETE" if complete else "INCOMPLETE", "headline": head, "units": n, "complete": ok,
+            "items": items, "rows": rows, "other_items": list(open_items), "open_cards": open_cards}

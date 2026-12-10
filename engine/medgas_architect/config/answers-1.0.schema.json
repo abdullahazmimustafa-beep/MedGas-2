@@ -197,6 +197,9 @@
      "items": {
       "type": "object"
      }
+    },
+    "_recommended": {
+     "type": "boolean"
     }
    }
   }

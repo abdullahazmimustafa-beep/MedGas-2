@@ -170,6 +170,8 @@ def plan_from_equipment(state, eq, project, drop_m=0.6, pendant_rule=None):
         for t in ts:
             conn, appr, basis = approach(t, sp, f, cache, drop_m=drop_m)
             dep, dbasis = department_of(t, sp)
+            if getattr(t, "department", None):          # 5.0: a legend unit carries the department of its room kind
+                dep, dbasis = t.department, t.department_basis
             rc = _space_cell(sp, t.xy)
             rid = f"R{int(sp.labels[rc])}" if rc is not None and sp.labels[rc] > 0 else None
             reg = sp.regions.get(rid) if rid else None

@@ -55,6 +55,8 @@ class Terminal:
     zone: str | None = None
     outlets: dict | None = None      # v3.3: outlets per gas, only when the block's labels add up to the name's number
     assumed: dict | None = None      # engine 4.1: {"rule", "detail", ...} when a general rule settled a slip in the marking
+    department: str | None = None    # engine 5.0: set for a legend unit (the department of its room kind)
+    department_basis: str = ""
 
 
 @dataclass
