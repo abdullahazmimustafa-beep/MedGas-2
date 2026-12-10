@@ -101,11 +101,13 @@ def build(model, networks, calc):
              # the app's layer table shows these as columns (it never parses the text)
              "layer": {"name": p["layer"], "length_m": round(float(p["length_m"]), 1),
                        "proposed": {"gas": gas, "diameter_mm": p.get("diameter_mm")} if gas else None,
+                       "confidence": p.get("strength", "none"),
                        "tube_mm": list(C.TUBE_MM), "evidence": list(p.get("evidence", []))},
              "places": [_place(model, _sheet_of(model, xy), xy, {"layers": [p["layer"]]}, title)],
              "text": "Layer %r (%.1f m of lines): which gas and diameter? %s" % (p["layer"], p["length_m"], "; ".join(p.get("evidence", []))),
              "options": [{"gas": g, "diameter_mm": None} for g in gases_all] + ["not_gas"],
-             "recommended": {"gas": gas, "diameter_mm": p.get("diameter_mm")} if gas else "not_gas",
+             # a weak proposal (colour alone, or pipes alone) is never recommended: the engineer chooses
+             "recommended": ({"gas": gas, "diameter_mm": p.get("diameter_mm")} if p.get("strength") in ("strong", "medium") else None) if gas else "not_gas",
              "targets": [p["layer"]], "tier": 1 if gas else 3,
              "blocks": {"level": "gas" if gas else "none", "gases": [gas] if gas else [], "units": _gas_units(model, gas) if gas else 0,
                         "flow_lpm": _gas_flow(calc, gas) if gas else 0.0,

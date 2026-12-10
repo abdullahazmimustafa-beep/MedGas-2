@@ -1,0 +1,206 @@
+{
+ "drawing": "un.dxf",
+ "format": "medgas-takeoff-questions/1",
+ "items_to_check_questions": [],
+ "questions": [
+  {
+   "blocks": {
+    "flow_lpm": "unknown",
+    "gases": [
+     "MA4"
+    ],
+    "level": "gas",
+    "text": "lines of this layer are not calculated (proposed MA4)",
+    "units": 0
+   },
+   "gas": "MA4",
+   "id": "layer_gas|MA4_22",
+   "kind": "layer_gas",
+   "layer": {
+    "confidence": "strong",
+    "evidence": [
+     "name gives gas MA4 and diameter 22 mm",
+     "2 of 12 line ends at gas symbols (units 0, plant 0, riser marks 0, valve boxes 2)"
+    ],
+    "length_m": 24.0,
+    "name": "MA4_22",
+    "proposed": {
+     "diameter_mm": 22,
+     "gas": "MA4"
+    },
+    "tube_mm": [
+     12,
+     15,
+     22,
+     28,
+     35,
+     42,
+     54,
+     76,
+     108
+    ]
+   },
+   "options": [
+    {
+     "diameter_mm": null,
+     "gas": "O2"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "N2O"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "MA4"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "SA7"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "VAC"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "AGSS"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "CO2"
+    },
+    "not_gas"
+   ],
+   "places": [
+    {
+     "floor": "GROUND FLOOR PLAN",
+     "marks": {
+      "layers": [
+       "MA4_22"
+      ]
+     },
+     "picture": "pictures/layer-gas-MA4-22-3ee45d3f-1.png",
+     "sheet": 0,
+     "thumbnail": "pictures/layer-gas-MA4-22-3ee45d3f-1-floor.png",
+     "title": "GROUND FLOOR PLAN | the lines in blue are on layer 'MA4_22': which gas and diameter? (proposed MA4 22 mm)",
+     "xy": [
+      10400.0,
+      6000.0
+     ],
+     "xy_m": [
+      10.4,
+      6.0
+     ]
+    }
+   ],
+   "recommended": {
+    "diameter_mm": 22,
+    "gas": "MA4"
+   },
+   "targets": [
+    "MA4_22"
+   ],
+   "text": "Layer 'MA4_22' (24.0 m of lines): which gas and diameter? name gives gas MA4 and diameter 22 mm; 2 of 12 line ends at gas symbols (units 0, plant 0, riser marks 0, valve boxes 2)",
+   "tier": 1
+  },
+  {
+   "blocks": {
+    "flow_lpm": "unknown",
+    "gases": [
+     "MA4"
+    ],
+    "level": "gas",
+    "text": "lines of this layer are not calculated (proposed MA4)",
+    "units": 0
+   },
+   "gas": "MA4",
+   "id": "layer_gas|PIPE-T",
+   "kind": "layer_gas",
+   "layer": {
+    "confidence": "weak",
+    "evidence": [
+     "colour 5 is the colour of the MA4 layer(s)",
+     "6 of 12 line ends at gas symbols (units 6, plant 0, riser marks 0, valve boxes 0)",
+     "name gives no gas: the engineer says which gas, if any (colour suggests MA4)"
+    ],
+    "length_m": 18.0,
+    "name": "PIPE-T",
+    "proposed": {
+     "diameter_mm": null,
+     "gas": "MA4"
+    },
+    "tube_mm": [
+     12,
+     15,
+     22,
+     28,
+     35,
+     42,
+     54,
+     76,
+     108
+    ]
+   },
+   "options": [
+    {
+     "diameter_mm": null,
+     "gas": "O2"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "N2O"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "MA4"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "SA7"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "VAC"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "AGSS"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "CO2"
+    },
+    "not_gas"
+   ],
+   "places": [
+    {
+     "floor": "GROUND FLOOR PLAN",
+     "marks": {
+      "layers": [
+       "PIPE-T"
+      ]
+     },
+     "picture": "pictures/layer-gas-PIPE-T-811bb7c7-1.png",
+     "sheet": 0,
+     "thumbnail": "pictures/layer-gas-PIPE-T-811bb7c7-1-floor.png",
+     "title": "GROUND FLOOR PLAN | the lines in blue are on layer 'PIPE-T': which gas and diameter? (proposed MA4)",
+     "xy": [
+      14400.0,
+      6000.0
+     ],
+     "xy_m": [
+      14.4,
+      6.0
+     ]
+    }
+   ],
+   "recommended": null,
+   "targets": [
+    "PIPE-T"
+   ],
+   "text": "Layer 'PIPE-T' (18.0 m of lines): which gas and diameter? colour 5 is the colour of the MA4 layer(s); 6 of 12 line ends at gas symbols (units 6, plant 0, riser marks 0, valve boxes 0); name gives no gas: the engineer says which gas, if any (colour suggests MA4)",
+   "tier": 1
+  }
+ ],
+ "sha256": "4bf24829afda80d06ee7e4017c99dae02e10c9bee761b408e6fba48a591b3690"
+}

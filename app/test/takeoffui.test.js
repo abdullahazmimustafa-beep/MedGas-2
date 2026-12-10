@@ -137,8 +137,10 @@ test('editing the layer table writes the expected answers file (gas changed, dia
 test('the layer answers are kept per layer name and proposed on the next drawing as "your earlier answer"', () => {
   const items = [{ qid: 'layer_gas|MA4_15', value: { gas: 'O2', diameter_mm: 15 } }, { qid: 'layer_gas|VAC 35mm', value: 'not_gas' }];
   const mem = R.remember(R.emptyMemory(), LAYERS.questions, items, '2026-12-10T00:00:00Z');
+  const sig = (gas, mm) => JSON.stringify([gas, mm, 'strong']);
   assert.deepStrictEqual(mem, { format: 'medgas-takeoff-layer-memory/1', layers: {
-    MA4_15: { value: { gas: 'O2', diameter_mm: 15 }, saved: '2026-12-10T00:00:00Z' }, 'VAC 35mm': { value: 'not_gas', saved: '2026-12-10T00:00:00Z' } } });
+    MA4_15: { value: { gas: 'O2', diameter_mm: 15 }, saved: '2026-12-10T00:00:00Z', name_gas: true, proposal: sig('MA4', 15) },
+    'VAC 35mm': { value: 'not_gas', saved: '2026-12-10T00:00:00Z', name_gas: true, proposal: sig('VAC', 35) } } });
   const rows = T.layerRows(LAYERS.questions, R.emptyAnswers(), mem);
   assert.deepStrictEqual(rows.map((r) => [r.layer, r.value, r.source]), [
     ['MA4_15', { gas: 'O2', diameter_mm: 15 }, 'earlier'], ['O2-22', { gas: 'O2', diameter_mm: 22 }, 'proposal'], ['VAC 35mm', 'not_gas', 'earlier']]);
@@ -165,6 +167,62 @@ test('the layer table page: the earlier answer is labelled, and "confirm all" sa
   assert.deepStrictEqual(JSON.parse(JSON.stringify(saved)), [['T1', [
     { qid: 'layer_gas|MA4_15', value: { gas: 'O2', diameter_mm: 15 } }, { qid: 'layer_gas|O2-22', value: { gas: 'O2', diameter_mm: 22 } },
     { qid: 'layer_gas|VAC 35mm', value: { gas: 'VAC', diameter_mm: 35 } }]]]);
+});
+
+// ---------- round 6 item 3: weak proposals, confirm all, what is remembered ----------
+const WEAK = FX('questions-weak-layer.json');
+
+test('a weak proposal (colour alone) is shown but not selected; "confirm all" confirms only the strong rows and counts the rest', () => {
+  const rows = T.layerRows(WEAK.questions, R.emptyAnswers(), R.emptyMemory());
+  assert.deepStrictEqual(rows.map((r) => [r.layer, r.confidence, r.value, r.source, r.proposed]), [
+    ['MA4_22', 'strong', { gas: 'MA4', diameter_mm: 22 }, 'proposal', { gas: 'MA4', diameter_mm: 22 }],
+    ['PIPE-T', 'weak', null, 'undecided', { gas: 'MA4', diameter_mm: null }]]);
+  const all = T.confirmAll(rows, {});
+  assert.deepStrictEqual(all, { items: [{ qid: 'layer_gas|MA4_22', value: { gas: 'MA4', diameter_mm: 22 } }], remaining: 1 });
+  // an explicit choice on the weak row is confirmed with the rest
+  const chosen = T.confirmAll(rows, { 'layer_gas|PIPE-T': 'not_gas' });
+  assert.deepStrictEqual(chosen, { items: [{ qid: 'layer_gas|MA4_22', value: { gas: 'MA4', diameter_mm: 22 } }, { qid: 'layer_gas|PIPE-T', value: 'not_gas' }], remaining: 0 });
+  // a medium row is selected as proposed but "confirm all" leaves it for its own button
+  const med = JSON.parse(JSON.stringify(WEAK.questions)); med[1].layer.confidence = 'medium'; med[1].recommended = { gas: 'MA4', diameter_mm: null };
+  const mrows = T.layerRows(med, R.emptyAnswers(), R.emptyMemory());
+  assert.deepStrictEqual([mrows[1].value, mrows[1].source], [{ gas: 'MA4', diameter_mm: null }, 'proposal']);
+  assert.strictEqual(T.confirmAll(mrows, {}).remaining, 1);
+  // an undecided row cannot be written as an answer
+  assert.strictEqual(R.applyAnswers(R.emptyAnswers(), WEAK.questions, [{ qid: 'layer_gas|PIPE-T', value: null }]).ok, false);
+});
+
+test('a layer whose name has no gas word is never remembered as a gas; "not a gas layer" is remembered for the same proposal only', () => {
+  const when = '2026-12-11T00:00:00Z';
+  const gasOnGeneric = R.remember(R.emptyMemory(), WEAK.questions, [{ qid: 'layer_gas|PIPE-T', value: { gas: 'MA4', diameter_mm: 15 } }, { qid: 'layer_gas|MA4_22', value: { gas: 'MA4', diameter_mm: 22 } }], when);
+  assert.deepStrictEqual(Object.keys(gasOnGeneric.layers), ['MA4_22']);
+  assert.strictEqual(T.layerRows(WEAK.questions, R.emptyAnswers(), gasOnGeneric)[1].source, 'undecided');
+  const notGas = R.remember(R.emptyMemory(), WEAK.questions, [{ qid: 'layer_gas|PIPE-T', value: 'not_gas' }], when);
+  assert.deepStrictEqual(notGas.layers['PIPE-T'], { value: 'not_gas', saved: when, name_gas: false, proposal: JSON.stringify(['MA4', null, 'weak']) });
+  assert.deepStrictEqual(T.layerRows(WEAK.questions, R.emptyAnswers(), notGas).map((r) => [r.value, r.source])[1], ['not_gas', 'earlier']);
+  // another drawing: the same generic name with another proposal (another colour gas): the earlier answer is not applied
+  const other = JSON.parse(JSON.stringify(WEAK.questions)); other[1].layer.proposed = { gas: 'VAC', diameter_mm: null };
+  assert.deepStrictEqual(T.layerRows(other, R.emptyAnswers(), notGas).map((r) => [r.value, r.source])[1], [null, 'undecided']);
+  // an old memory entry of a generic name kept as a gas (before this rule) is not proposed either
+  const old = { format: R.MEMORY_FORMAT, layers: { 'PIPE-T': { value: { gas: 'O2', diameter_mm: 15 }, saved: 'x' } } };
+  assert.deepStrictEqual(T.layerRows(WEAK.questions, R.emptyAnswers(), old).map((r) => [r.value, r.source])[1], [null, 'undecided']);
+  // an earlier answer is a proposal: it is never in the answers file until the engineer confirms
+  assert.deepStrictEqual(R.emptyAnswers().answers, {});
+});
+
+test('the layer page: "confirm all" saves the strong rows only and says how many remain', async () => {
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const saved = [], toasts = [];
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/piped.dxf', unit: 'mm' }, questions: WEAK, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(null, WEAK) }),
+    takeoffAnswer: async (runId, items) => { saved.push(items); const r = R.applyAnswers(R.emptyAnswers(), WEAK.questions, items); return { ok: r.ok, doc: r.doc }; }, takeoffImage: async () => ({ ok: false }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast: (m) => toasts.push(m), errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' });
+  const t = allText(view);
+  assert.ok(t.includes('ضعيف') && t.includes('قوي'), 'confidence shown per row');
+  assert.ok(t.includes('— لم يُحدَّد —'), 'the weak row shows "not decided"');
+  findButton(view, 'اعتمد الكل').dispatch('click'); await tick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(saved)), [[{ qid: 'layer_gas|MA4_22', value: { gas: 'MA4', diameter_mm: 22 } }]]);
+  assert.deepStrictEqual(toasts.slice(-1), ['بقيت طبقة واحدة تحتاج اختيارك.']);
 });
 
 // ---------- the other questions ----------

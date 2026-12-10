@@ -17,6 +17,7 @@
    "id": "layer_gas|MA4_15",
    "kind": "layer_gas",
    "layer": {
+    "confidence": "strong",
     "evidence": [
      "name gives gas MA4 and diameter 15 mm",
      "6 of 12 line ends at gas symbols (units 6, plant 0, riser marks 0, valve boxes 0)"
@@ -116,6 +117,7 @@
    "id": "layer_gas|O2-22",
    "kind": "layer_gas",
    "layer": {
+    "confidence": "strong",
     "evidence": [
      "name gives gas O2 and diameter 22 mm",
      "2 of 12 line ends at gas symbols (units 0, plant 0, riser marks 0, valve boxes 2)"
@@ -215,6 +217,7 @@
    "id": "layer_gas|VAC 35mm",
    "kind": "layer_gas",
    "layer": {
+    "confidence": "strong",
     "evidence": [
      "name gives gas VAC and diameter 35 mm",
      "6 of 8 line ends at gas symbols (units 0, plant 1, riser marks 3, valve boxes 2)"

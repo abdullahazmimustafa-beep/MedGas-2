@@ -81,3 +81,31 @@ def test_the_unit_stop_carries_the_units_that_would_pass_as_numbers(tmp_path):
     assert tk.get("units_that_pass") == [0.01]
     ok = api.run_takeoff(str(p), str(tmp_path / "out2"), 0.01, log=lambda *a: None)
     assert ok["status"] == "questions" and "units_that_pass" not in ok
+
+
+# ---------------------------------------------------------------- item 3: how strong a layer proposal is
+def _layer_questions(tmp, variant, answers_file=None, tag="o"):
+    dxf = tmp / ("%s.dxf" % variant)
+    if not dxf.exists():
+        synthetic.build_organised(str(dxf), variant=variant)
+    api.run_takeoff(str(dxf), str(tmp / tag), 0.001, answers_file=answers_file, log=lambda *a: None)
+    qd = json.loads((tmp / tag / "questions.json").read_text(encoding="utf-8"))
+    return {q["layer"]["name"]: q for q in qd["questions"] + qd["items_to_check_questions"] if q["kind"] == "layer_gas"}
+
+
+def test_a_proposal_says_how_strong_it_is_and_a_weak_one_is_not_recommended(tmp_path):
+    first = _layer_questions(tmp_path, "unnamed_tails")
+    # the name tells the gas: strong, recommended as proposed
+    assert first["MA4_22"]["layer"].get("confidence") == "strong"
+    assert first["MA4_22"]["recommended"] == {"gas": "MA4", "diameter_mm": 22}
+    # 'PIPE-T' has only the colour of the MA4 layers: weak; the gas is shown as a suggestion and never recommended
+    assert first["PIPE-T"]["layer"].get("confidence") == "weak"
+    assert first["PIPE-T"]["layer"]["proposed"] == {"gas": "MA4", "diameter_mm": None}
+    assert first["PIPE-T"]["recommended"] is None
+    # once the named layers are confirmed its lines continue MA4 pipes and have the MA4 colour: medium
+    af = tmp_path / "a.json"
+    af.write_text(json.dumps(A.from_questions([q for q in first.values() if q["layer"].get("confidence") == "strong"])), encoding="utf-8")
+    second = _layer_questions(tmp_path, "unnamed_tails", str(af), tag="o2")
+    assert list(second) == ["PIPE-T"]
+    assert second["PIPE-T"]["layer"].get("confidence") == "medium"
+    assert second["PIPE-T"]["recommended"] == {"gas": "MA4", "diameter_mm": None}

@@ -22,7 +22,8 @@
     attach: tr('موصولة'), not_attached: tr('غير موصولة'), terminal: tr('مخرج'), plant: tr('محطة'), box: tr('صندوق صمامات'), line_valve: tr('صمام خط'),
     bed: tr('سرير'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'),
   };
-  const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح') };
+  const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح'), undecided: tr('لم يُحدَّد') };
+  const CONFIDENCE = { strong: tr('قوي: الاسم يذكر الغاز'), medium: tr('متوسط: اللون والأنابيب الموصولة'), weak: tr('ضعيف: اللون وحده'), none: tr('لا دليل على غاز') };
 
   // ---------- pure parts ----------
   const layerQuestions = (qs) => (qs || []).filter((q) => q.kind === 'layer_gas');
@@ -37,12 +38,31 @@
     return layerQuestions(questions).map((q) => {
       const L = q.layer || {};
       const name = L.name || (q.targets || [])[0];
-      let value = q.recommended === undefined ? null : q.recommended, source = 'proposal';
+      const confidence = L.confidence || 'none';
+      // strong (the name tells the gas) and medium (colour and continued pipes agree) are shown selected as proposed;
+      // a weak proposal (colour alone) or none is "not decided" until the engineer chooses
+      let value = (confidence === 'strong' || confidence === 'medium') && q.recommended !== undefined ? q.recommended : null;
+      let source = value === null ? 'undecided' : 'proposal';
+      const before = earlierAnswer(mem[name], L, confidence);
       if (saved[q.id]) { value = saved[q.id].value; source = 'saved'; }
-      else if (mem[name] && mem[name].value !== undefined) { value = mem[name].value; source = 'earlier'; }
+      else if (before !== undefined) { value = before; source = 'earlier'; }
       return { qid: q.id, layer: name, length_m: L.length_m === undefined ? null : L.length_m, evidence: (L.evidence || []).slice(),
-        proposed: L.proposed === undefined ? null : L.proposed, value, source, gases: gasesOf(q), tubes: (L.tube_mm || []).slice() };
+        proposed: L.proposed === undefined ? null : L.proposed, confidence, value, source, gases: gasesOf(q), tubes: (L.tube_mm || []).slice() };
     });
+  }
+  // The earlier answer that may be proposed for a layer (lib/takeoffRun.earlier, the same rule): a name that carries a gas
+  // word takes its earlier answer; a name without one takes only an earlier "not a gas layer", and only for the same proposal.
+  function earlierAnswer(m, L, confidence) {
+    if (!m || m.value === undefined) return undefined;
+    if (confidence === 'strong') return m.name_gas === false ? undefined : m.value;
+    return m.value === 'not_gas' && m.proposal === JSON.stringify([L.proposed ? L.proposed.gas : null, L.proposed ? L.proposed.diameter_mm : null, confidence]) ? m.value : undefined;
+  }
+  // "confirm all": the strong rows as shown, and every row the engineer chose himself; the rest are counted, not confirmed
+  function confirmAll(rows, edits) {
+    const has = (r) => !!edits && Object.prototype.hasOwnProperty.call(edits, r.qid) && edits[r.qid] !== null;
+    const take = rows.filter((r) => has(r) || (r.confidence === 'strong' && r.value !== null && r.source !== 'saved'));
+    const taken = new Set(take.map((r) => r.qid));
+    return { items: layerItems(take, edits), remaining: rows.filter((r) => !taken.has(r.qid) && r.source !== 'saved').length };
   }
   // the answers the rows give, with the engineer's edits {qid: value} over what each row shows
   const layerItems = (rows, edits) => rows.map((r) => ({ qid: r.qid, value: edits && Object.prototype.hasOwnProperty.call(edits, r.qid) ? edits[r.qid] : r.value }));
@@ -156,23 +176,32 @@
         const v = cur(row);
         const gas = h('select', { 'aria-label': tr('غاز الطبقة {0}', [row.layer]), onchange: (ev) => {
           const g = ev.currentTarget.value; const old = cur(row);
-          edits[row.qid] = g === 'not_gas' ? 'not_gas' : { gas: g, diameter_mm: old && typeof old === 'object' ? old.diameter_mm : null }; paintLayers();
-        } }, row.gases.map((g) => h('option', { value: g, selected: v && v.gas === g }, g)), h('option', { value: 'not_gas', selected: v === 'not_gas' }, tr('ليست طبقة غاز')));
-        const dia = h('select', { 'aria-label': tr('قطر الطبقة {0}', [row.layer]), disabled: v === 'not_gas', onchange: (ev) => {
+          edits[row.qid] = g === 'not_gas' ? 'not_gas' : { gas: g, diameter_mm: old && typeof old === 'object' ? old.diameter_mm : (row.proposed && row.proposed.gas === g ? row.proposed.diameter_mm : null) };
+          if (g === '') delete edits[row.qid]; paintLayers();
+        } }, v === null ? h('option', { value: '', selected: true }, tr('— لم يُحدَّد —')) : null,
+        row.gases.map((g) => h('option', { value: g, selected: !!v && v.gas === g }, g)), h('option', { value: 'not_gas', selected: v === 'not_gas' }, tr('ليست طبقة غاز')));
+        const dia = h('select', { 'aria-label': tr('قطر الطبقة {0}', [row.layer]), disabled: v === 'not_gas' || v === null, onchange: (ev) => {
           const old = cur(row); edits[row.qid] = { gas: old.gas, diameter_mm: ev.currentTarget.value === '' ? null : Number(ev.currentTarget.value) }; paintLayers();
         } }, h('option', { value: '', selected: !(v && v.diameter_mm) }, tr('— بلا قطر —')), row.tubes.map((mm) => h('option', { value: String(mm), selected: v && v.diameter_mm === mm }, mm + ' mm')));
         return h('tr', {}, h('td', { class: 'mono', dir: 'ltr' }, row.layer), h('td', { class: 'num' }, fmt(row.length_m)),
           h('td', {}, gas), h('td', {}, dia),
+          h('td', {}, h('span', { class: 'badge' + (row.confidence === 'strong' ? ' ok' : ' warn') }, CONFIDENCE[row.confidence] || row.confidence),
+            row.confidence !== 'strong' && row.proposed && row.proposed.gas ? h('small', { class: 'muted', dir: 'ltr' }, ' ' + row.proposed.gas + '?') : null),
           h('td', { class: 'muted', dir: 'ltr' }, row.evidence.join('; ')),
           h('td', {}, h('span', { class: 'badge' + (row.source === 'saved' ? ' ok' : row.source === 'earlier' ? ' warn' : '') }, SOURCE[row.source])),
-          h('td', {}, h('button', { onclick: () => save(layerItems([row], edits)) }, tr('اعتمد'))));
+          h('td', {}, h('button', { disabled: v === null, onclick: () => save(layerItems([row], edits)) }, tr('اعتمد'))));
       });
       layerBox.hidden = false;
       layerBox.replaceChildren(h('header', {}, h('h2', {}, tr('جدول الطبقات')),
-        h('p', { class: 'muted' }, tr('كل طبقة أنابيب: الغاز والقطر المقترحان ودليلهما. عدّل ما يلزم ثم اعتمد. الطبقة التي لا تُعتمد لا تدخل الحساب.'))),
+        h('p', { class: 'muted' }, tr('كل طبقة أنابيب: الغاز والقطر المقترحان ودليلهما وقوة الاقتراح. عدّل ما يلزم ثم اعتمد. الطبقة التي لا تُعتمد لا تدخل الحساب.'))),
       h('div', { class: 'tablewrap' }, h('table', { class: 'calc-t' },
-        h('tr', {}, [tr('الطبقة'), tr('الطول (م)'), tr('الغاز'), tr('القطر'), tr('الدليل'), tr('المصدر'), ''].map((t) => h('th', {}, t))), body)),
-      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save(layerItems(rows, edits)) }, tr('اعتمد الكل كما في الجدول'))));
+        h('tr', {}, [tr('الطبقة'), tr('الطول (م)'), tr('الغاز'), tr('القطر'), tr('قوة الاقتراح'), tr('الدليل'), tr('المصدر'), ''].map((t) => h('th', {}, t))), body)),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
+        const all = confirmAll(rows, edits);
+        if (all.items.length && !(await save(all.items))) return;
+        if (all.remaining) C.toast(trn(all.remaining, ['بقيت طبقة واحدة تحتاج اختيارك.', 'بقيت طبقتان تحتاجان اختيارك.', 'بقيت {0} طبقات تحتاج اختيارك.', 'بقيت {0} طبقة تحتاج اختيارك.']));
+      } }, tr('اعتمد الكل (الاقتراحات القوية وما اخترته)')),
+      h('span', { class: 'muted' }, tr('الاقتراح الضعيف لا يُعتمد إلا باختيارك.'))));
     }
 
     // the picture questions
@@ -287,7 +316,7 @@
           h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى')))));
   }
 
-  const api = { KIND_TITLE, OPTION, layerRows, layerItems, optionButtons, openBlocking, layerQuestions, otherQuestions };
+  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, optionButtons, openBlocking, layerQuestions, otherQuestions };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGTakeoff = Object.assign(api, { init(ctx) { C = ctx; }, viewStart, viewRun, viewQuestions, viewResult, onProgress });
 })(typeof window !== 'undefined' ? window : globalThis);

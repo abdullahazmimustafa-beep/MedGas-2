@@ -10,6 +10,9 @@ Evidence, strongest first:
   * touch: the layer's line ends stand at gas symbols (terminal units, plant, riser marks, valve boxes; boxes are not
     required). This makes a layer a candidate, it does not tell the gas;
   * colour: the layer has the colour of exactly one gas layer named by its name (weak).
+Strength of a proposal (``strength``): strong = the name tells the gas; medium = the colour and the confirmed pipes the
+lines continue tell the same gas; weak = the colour alone or the pipes alone; none = no gas proposed. Only strong and
+medium proposals are recommended; a weak one is shown and the engineer chooses.
 
 Answers: ``answers["layers"] = {layer name: {"gas": "O2", "diameter_mm": 22 or None} | None}`` (None = not a gas
 layer). ``answers["conflicts"] = {conflict id: gas | "layer"}`` settles colour conflicts.
@@ -155,6 +158,10 @@ def add_touch_evidence(props, touch, unit_m, joins=None):
             p["gas"] = p.get("colour_gas") or (only[0] if only else None)
             p["confidence"] = "low"
             p["evidence"].append("name gives no gas: the engineer says which gas, if any" + (" (colour suggests %s)" % p["gas"] if p["gas"] else ""))
+        # how strong the proposal is, for the layer table: the name tells the gas = strong; the layer colour and the
+        # confirmed pipes its lines continue tell the same one gas = medium; the colour alone, or the pipes alone, = weak
+        p["strength"] = ("strong" if p["from_name"] and p.get("gas") else "none" if not p.get("gas")
+                         else "medium" if p.get("colour_gas") and list(p["joins"]) == [p["colour_gas"]] else "weak")
     return props
 
 

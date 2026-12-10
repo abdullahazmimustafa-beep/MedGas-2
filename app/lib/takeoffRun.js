@@ -50,6 +50,19 @@ function applyAnswers(doc, questions, items) {
   return { ok: true, doc: out };
 }
 
+// what a layer question proposed and how strongly: an earlier answer on a name without a gas word is proposed again only
+// for the same proposal
+const proposalKey = (q) => { const p = (q.layer && q.layer.proposed) || null; return JSON.stringify([p ? p.gas : null, p ? p.diameter_mm : null, (q.layer && q.layer.confidence) || 'none']); };
+// the earlier answer that may be PROPOSED for a layer question (never confirmed by itself), or undefined
+function earlier(memory, q) {
+  const name = (q.layer && q.layer.name) || (q.targets || [])[0];
+  const m = memory && memory.layers && memory.layers[name];
+  if (!m || m.value === undefined) return undefined;
+  const nameGas = !!(q.layer && q.layer.confidence === 'strong');
+  if (nameGas) return m.name_gas === false ? undefined : m.value;
+  return m.value === 'not_gas' && m.proposal === proposalKey(q) ? m.value : undefined;
+}
+
 // the layer answers among items, kept per layer name (the next drawing proposes them as "your earlier answer")
 function remember(memory, questions, items, when) {
   const m = { format: MEMORY_FORMAT, layers: Object.assign({}, (memory && memory.format === MEMORY_FORMAT && memory.layers) || {}) };
@@ -57,7 +70,11 @@ function remember(memory, questions, items, when) {
   for (const it of items || []) {
     const q = byId.get(it.qid);
     if (!q || q.kind !== 'layer_gas') continue;
-    for (const name of q.targets || []) m.layers[name] = { value: normal(q, it.value), saved: when || null };
+    const nameGas = !!(q.layer && q.layer.confidence === 'strong');      // the layer NAME carries a gas word
+    const v = normal(q, it.value);
+    // a name with no gas word (walls, centre lines ...) is never remembered as a gas: on another drawing it is another thing
+    if (!nameGas && v !== 'not_gas') continue;
+    for (const name of q.targets || []) m.layers[name] = { value: v, saved: when || null, name_gas: nameGas, proposal: proposalKey(q) };
   }
   return m;
 }
@@ -83,4 +100,4 @@ function resultView(tk, questions) {
     answersNotApplied: ((tk.meta && tk.meta.answers_not_applied_list) || []).length };
 }
 
-module.exports = { FORMAT, MEMORY_FORMAT, UNKNOWN, emptyAnswers, emptyMemory, checkValue, applyAnswers, remember, resultView };
+module.exports = { FORMAT, MEMORY_FORMAT, UNKNOWN, emptyAnswers, emptyMemory, checkValue, applyAnswers, remember, earlier, proposalKey, resultView };

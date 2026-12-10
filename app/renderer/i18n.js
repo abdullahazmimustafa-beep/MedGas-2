@@ -4,6 +4,20 @@
 'use strict';
 (function (root) {
   const EN = {
+ "لم يُحدَّد": "Not decided",
+ "قوي: الاسم يذكر الغاز": "Strong: the name says the gas",
+ "متوسط: اللون والأنابيب الموصولة": "Medium: colour and connected pipes",
+ "ضعيف: اللون وحده": "Weak: colour alone",
+ "لا دليل على غاز": "No evidence of a gas",
+ "— لم يُحدَّد —": "— not decided —",
+ "قوة الاقتراح": "Strength",
+ "بقيت طبقة واحدة تحتاج اختيارك.": "One layer still needs your choice.",
+ "بقيت طبقتان تحتاجان اختيارك.": "Two layers still need your choice.",
+ "بقيت {0} طبقات تحتاج اختيارك.": "{0} layers still need your choice.",
+ "بقيت {0} طبقة تحتاج اختيارك.": "{0} layers still need your choice.",
+ "اعتمد الكل (الاقتراحات القوية وما اخترته)": "Confirm all (strong proposals and your own choices)",
+ "الاقتراح الضعيف لا يُعتمد إلا باختيارك.": "A weak proposal is confirmed only by your own choice.",
+ "كل طبقة أنابيب: الغاز والقطر المقترحان ودليلهما وقوة الاقتراح. عدّل ما يلزم ثم اعتمد. الطبقة التي لا تُعتمد لا تدخل الحساب.": "Each pipe layer: the proposed gas and diameter, their evidence and how strong the proposal is. Edit what is needed, then confirm. A layer that is not confirmed is not calculated.",
  "أمتار لكل وحدة رسم": "Metres per drawing unit",
  "أمتار لكل وحدة رسم (مثلًا 0.1 لرسمة بالديسيمتر)": "Metres per drawing unit (for example 0.1 for a drawing in decimetres)",
  "أخرى": "Other",
