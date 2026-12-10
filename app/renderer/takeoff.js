@@ -293,7 +293,9 @@
     const ok = v.result === 'COMPLETE';
     const rows = (v.gases || []).map((g) => h('tr', {},
       h('td', { class: 'mono' }, g.gas), h('td', { class: 'num' }, fmt(g.sourceFlow), g.sourceFlowPartial === true ? ' ' + tr('(جزئي)') : ''),
-      h('td', { class: 'num' }, g.limit === null ? tr('جريان فقط') : fmt(g.drop) + ' / ' + fmt(g.limit) + ' ' + fmt(g.unit)),
+      h('td', { class: 'num' }, g.limit === null ? tr('جريان فقط') : g.drop === 'not judged'
+        ? [tr('لم يُحكم'), ' · ', tr('الحد'), ' ', fmt(g.limit) + ' ' + fmt(g.unit), g.estimate !== null && g.estimate !== undefined ? h('small', { class: 'muted' }, ' (' + tr('تقدير {0} بالأقطار المحسوبة', [g.estimate]) + ')') : null]
+        : fmt(g.drop) + ' / ' + fmt(g.limit) + ' ' + fmt(g.unit)),
       h('td', {}, h('span', { class: 'badge ' + (g.verdict === 'within limit' ? 'ok' : 'warn'), dir: 'ltr' }, g.verdict)),
       h('td', { class: 'muted', dir: 'ltr' }, (g.notJudgedBecause || []).join('; '))));
     C.view.append(h('div', { class: 'wrap' },

@@ -54,7 +54,7 @@ def _summary(ws, calc, questions, meta):
     ws["A1"] = calc["status"]
     ws["A1"].font = Font(bold=True, size=20, color="006100" if calc["status"] == "COMPLETE" else "9C0006")
     ws["A2"] = ("Units excluded (counted per gas): %d | metres of pipe excluded: %.1f m | open questions: %d | terminal symbols without a pipe: %d"
-                % (sm["units_excluded"], sm["metres_excluded"], len([q for q in questions if q["blocks"]["level"] != "none"]),
+                % (sm["units_excluded"], sm["metres_excluded"], sm["questions_open"],
                    sm.get("terminal_symbols_without_pipe", 0)))
     ws["A3"] = "Drawing: %s | unit %s m per drawing unit | run status: %s" % (meta["drawing"], meta["unit_m"], meta["status"])
     r = _header(ws, 5, ["Gas", "Status", "Source flow (L/min)", "Source flow partial", "Excluded flow (L/min)", "Units counted",
@@ -66,7 +66,7 @@ def _summary(ws, calc, questions, meta):
         judged = sum(1 for t in g["terminals"] if t.get("within_limit") is not None)
         row = [gas, g["status"], v(g["source_flow_lpm"]), "yes" if g.get("source_flow_partial") else "no" if g.get("source_flow_partial") is False else UNKNOWN,
                v(g.get("excluded_flow_lpm")), units, g.get("units_on_network", 0),
-               v(idx["length_m"]) if idx else UNKNOWN, v(idx["total"]) if idx else UNKNOWN,
+               v(idx["length_m"]) if idx else UNKNOWN, _drop_cell(idx),
                v(g["limit"]) if g["pressure"] else "no pressure table (flow only)", v(g["unit"]) if g["pressure"] else "-",
                (idx["verdict"] if idx else "not judged") if g["pressure"] else "flow only",
                judged, len(g["terminals"]) - judged, "; ".join(g.get("not_judged_because") or []) or "none"]
@@ -152,17 +152,25 @@ def _pressure(ws, gas, g, calc):
     _widths(ws, [10, 26, 26, 20, 9, 8, 9, 10, 10, 11, 9, 11, 14, 10, 14, 70])
 
 
-def _items(ws, model, calc, questions, items, meta=None):
-    ws["A1"] = "Items to check: everything left out of the calculation, questions beyond the first %d, listed items" % len(questions)
-    ws["A1"].font = BOLD
-    r = _header(ws, 3, ["Kind", "Floor", "Place x (m)", "Place y (m)", "Gas", "Units", "Metres", "Reason", "Action for the engineer"])
+def _drop_cell(idx):
+    """The index path's drop: a number only when the path is judged. Not judged: words, with the estimate on the
+    computed sizes apart, so that no figure reads as a judged drop."""
+    if not idx:
+        return UNKNOWN
+    if idx.get("verdict") != "not judged":
+        return v(idx["total"])
+    est = idx.get("total_computed")
+    return "not judged (estimate %s with computed sizes)" % est if isinstance(est, (int, float)) else "not judged"
+
+
+def item_rows(model, calc, items, meta=None):
+    """The rows of the "Items to check" sheet, in order: everything left out, the gases not judged, the answers not
+    applied, the questions beyond the cap, the listed narrow sizes. run.py counts them for takeoff.json
+    (summary.items_to_check_rows), so the number the app shows is the sheet's own row count."""
+    rows = []
+    put = rows.append
     s = model["scale"]
     floor = {sh["id"]: sh["name"] for sh in model["sheets"]}
-    def put(vals):
-        nonlocal r
-        for c, val in enumerate(vals, 1):
-            ws.cell(r, c, val)
-        r += 1
     for x in calc["excluded"]:
         if x["kind"] == "terminal_symbol_without_pipe" and x.get("places"):      # one row per symbol, at its place
             for p in x["places"]:
@@ -173,7 +181,7 @@ def _items(ws, model, calc, questions, items, meta=None):
         sheet, at = _first_place(x)
         if sheet is None and at:
             sheet = _sheet_at(model, at)
-        put([x["kind"], floor.get(sheet, UNKNOWN), round(at[0] * s, 2) if at else UNKNOWN, round(at[1] * s, 2) if at else UNKNOWN,
+        put([x["kind"], x.get("floor") or floor.get(sheet, UNKNOWN), round(at[0] * s, 2) if at else UNKNOWN, round(at[1] * s, 2) if at else UNKNOWN,
              x.get("gas") or "any", x["units"], x["metres"], x["reason"], _action(x["kind"])])
     for nj in calc.get("not_judged", []):                 # every gas whose paths are not judged, with the reasons
         put(["paths not judged", "all", UNKNOWN, UNKNOWN, nj["gas"], 0, 0.0, "; ".join(nj["reasons"]) or "see the questions",
@@ -182,17 +190,23 @@ def _items(ws, model, calc, questions, items, meta=None):
         put(["answer not applied", "-", "-", "-", "any", 0, 0.0, "%s: %s" % (a["id"], a["reason"]), "check the answer; it changed nothing"])
     for q in items:
         p = q["places"][0] if q["places"] else {}
-        vals = ["question: " + q["kind"], p.get("floor") or UNKNOWN, p.get("xy_m", [UNKNOWN])[0], p.get("xy_m", [UNKNOWN, UNKNOWN])[1], q.get("gas") or "any",
-                q["blocks"].get("units", 0), 0, q["text"], "answer question %s (options: %s)" % (q["id"], ", ".join(map(str, q["options"][:6])))]
-        for c, val in enumerate(vals, 1):
-            ws.cell(r, c, val)
-        r += 1
+        put(["question: " + q["kind"], p.get("floor") or UNKNOWN, p.get("xy_m", [UNKNOWN])[0], p.get("xy_m", [UNKNOWN, UNKNOWN])[1], q.get("gas") or "any",
+             q["blocks"].get("units", 0), 0, q["text"], "answer question %s (options: %s)" % (q["id"], ", ".join(map(str, q["options"][:6])))])
     for gas, g in calc["gases"].items():
         for q in calc.get("questions", []):
             if q["kind"] == "narrow_written" and q.get("gas") == gas:
-                for c, val in enumerate(["listed: narrow written size", UNKNOWN, UNKNOWN, UNKNOWN, gas, 0, 0, q["text"], "check the size text of %s" % q["row"]], 1):
-                    ws.cell(r, c, val)
-                r += 1
+                put(["listed: narrow written size", UNKNOWN, UNKNOWN, UNKNOWN, gas, 0, 0, q["text"], "check the size text of %s" % q["row"]])
+    return rows
+
+
+def _items(ws, model, calc, questions, items, meta=None):
+    ws["A1"] = "Items to check: everything left out of the calculation, questions beyond the first %d, listed items" % len(questions)
+    ws["A1"].font = BOLD
+    r = _header(ws, 3, ["Kind", "Floor", "Place x (m)", "Place y (m)", "Gas", "Units", "Metres", "Reason", "Action for the engineer"])
+    for vals in item_rows(model, calc, items, meta):
+        for c, val in enumerate(vals, 1):
+            ws.cell(r, c, val)
+        r += 1
     _widths(ws, [30, 22, 11, 11, 7, 7, 9, 80, 50])
 
 

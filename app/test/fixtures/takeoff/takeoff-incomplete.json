@@ -108,8 +108,9 @@
    "gases_not_judged": [
     "O2"
    ],
+   "items_to_check_rows": 2,
    "metres_excluded": 3.5,
-   "questions_open": 0,
+   "questions_open": 1,
    "status": "INCOMPLETE",
    "terminal_symbols_without_pipe": 0,
    "unit_gas_pairs_excluded_note": "units are counted per gas: a unit missing for two gases counts twice",
@@ -119,7 +120,7 @@
  "format": "medgas-takeoff-result/1",
  "meta": {
   "answers_applied": 9,
-  "answers_file": "sans.json",
+  "answers_file": "answers.json",
   "answers_not_applied": 0,
   "answers_not_applied_list": [],
   "bundle_version": "MedGas-Takeoff 0.1",

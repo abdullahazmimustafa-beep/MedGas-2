@@ -109,3 +109,34 @@ def test_a_proposal_says_how_strong_it_is_and_a_weak_one_is_not_recommended(tmp_
     assert list(second) == ["PIPE-T"]
     assert second["PIPE-T"]["layer"].get("confidence") == "medium"
     assert second["PIPE-T"]["recommended"] == {"gas": "MA4", "diameter_mm": None}
+
+
+# ---------------------------------------------------------------- item 5: no number for an unjudged path; counts agree
+def test_an_unjudged_path_shows_no_drop_as_if_judged_and_the_counts_agree_with_the_workbook(tmp_path):
+    import openpyxl
+    dxf = tmp_path / "stubs.dxf"
+    synthetic.build_organised(str(dxf), variant="two_stubs")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    (tmp_path / "a.json").write_text(json.dumps(A.from_questions([x for x in q if x["kind"] == "layer_gas"])), encoding="utf-8")
+    res = api.run_takeoff(str(dxf), str(tmp_path / "o2"), 0.001, answers_file=str(tmp_path / "a.json"), log=lambda *a: None)
+    tk = json.loads((tmp_path / "o2" / "takeoff.json").read_text(encoding="utf-8"))
+    qd = json.loads((tmp_path / "o2" / "questions.json").read_text(encoding="utf-8"))
+    wb = openpyxl.load_workbook(next((tmp_path / "o2").glob("* - calculation.xlsx")))
+    sm = wb["Summary"]
+    head = next(r for r in range(1, sm.max_row + 1) if sm.cell(r, 1).value == "Gas")
+    col = {sm.cell(head, c).value: c for c in range(1, sm.max_column + 1)}
+    rows = {sm.cell(r, 1).value: r for r in range(head + 1, sm.max_row + 1) if sm.cell(r, 1).value in tk["calc"]["gases"]}
+    # O2 is not judged (two dead ends): its drop cell is words, with the estimate apart; a judged gas keeps its number
+    assert sm.cell(rows["O2"], col["Verdict"]).value == "not judged"
+    assert sm.cell(rows["O2"], col["Index path drop"]).value == "not judged (estimate 0.0092 with computed sizes)"
+    assert sm.cell(rows["VAC"], col["Index path drop"]).value == 1.6522
+    # the counts on screen come from takeoff.json and equal the workbook's
+    it = wb["Items to check"]
+    data_rows = sum(1 for r in range(4, it.max_row + 1) if it.cell(r, 1).value)
+    assert tk["calc"]["summary"].get("items_to_check_rows") == data_rows
+    assert res["summary"]["items_to_check_rows"] == data_rows
+    blocking = sum(1 for x in qd["questions"] + qd["items_to_check_questions"] if x["blocks"]["level"] != "none")
+    assert blocking == 1
+    assert tk["calc"]["summary"]["questions_open"] == blocking
+    assert "open questions: %d |" % blocking in sm["A2"].value

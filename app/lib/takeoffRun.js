@@ -91,12 +91,16 @@ function resultView(tk, questions) {
     const idx = g.index_path || null;
     const pressure = !!g.pressure;
     return { gas, status: g.status || UNKNOWN, sourceFlow: num(g.source_flow_lpm), sourceFlowPartial: g.source_flow_partial === true ? true : g.source_flow_partial === false ? false : UNKNOWN,
-      drop: pressure && idx ? num(idx.total) : UNKNOWN, limit: pressure ? num(g.limit) : null, unit: pressure ? (g.unit || UNKNOWN) : null,
+      // a number only for a judged path; not judged: the words, and the estimate with computed sizes kept apart
+      drop: !pressure || !idx ? UNKNOWN : idx.verdict === 'not judged' ? 'not judged' : num(idx.total),
+      estimate: pressure && idx && idx.verdict === 'not judged' && typeof idx.total_computed === 'number' ? idx.total_computed : null, limit: pressure ? num(g.limit) : null, unit: pressure ? (g.unit || UNKNOWN) : null,
       verdict: pressure ? (idx ? idx.verdict : 'not judged') : 'flow only', notJudgedBecause: (g.not_judged_because || []).slice() };
   });
-  const blocking = qs.concat(more).filter((q) => q.blocks && q.blocks.level !== 'none').length;
+  const sm = calc.summary || {};
+  // the workbook's own counts (run.py writes them): questions that still block, rows of the "Items to check" sheet
+  const blocking = typeof sm.questions_open === 'number' && sm.items_to_check_rows !== undefined ? sm.questions_open : qs.concat(more).filter((q) => q.blocks && q.blocks.level !== 'none').length;
   return { ok: true, status: tk.status, result: calc.status, summary: calc.summary || {}, gases,
-    blocking, itemsToCheck: (calc.summary && calc.summary.excluded_items) || 0, questions: qs.length, beyondCap: more.length,
+    blocking, itemsToCheck: num(sm.items_to_check_rows), questions: qs.length, beyondCap: more.length,
     answersNotApplied: ((tk.meta && tk.meta.answers_not_applied_list) || []).length };
 }
 

@@ -257,8 +257,16 @@ test('at most 25 questions are on screen; the rest are announced as "n more afte
 test('the result view takes every figure from takeoff.json', () => {
   const v = R.resultView(FX('takeoff-incomplete.json'), DEAD);
   assert.strictEqual(v.result, 'INCOMPLETE');
-  assert.deepStrictEqual(v.gases.map((g) => [g.gas, g.sourceFlow, g.drop, g.limit, g.unit, g.verdict]), [
-    ['MA4', 185, 0.0347, 3, 'psi', 'within limit'], ['O2', 32, 0.0005, 3, 'psi', 'not judged'], ['VAC', 120, 1.6522, 50, 'mmHg', 'within limit']]);
+  // round 6 item 5: a path that is not judged shows no drop as if judged; the estimate with computed sizes stands apart
+  assert.deepStrictEqual(v.gases.map((g) => [g.gas, g.sourceFlow, g.drop, g.estimate, g.limit, g.unit, g.verdict]), [
+    ['MA4', 185, 0.0347, null, 3, 'psi', 'within limit'], ['O2', 32, 'not judged', 0.0092, 3, 'psi', 'not judged'], ['VAC', 120, 1.6522, null, 50, 'mmHg', 'within limit']]);
+  // the counts are the workbook's own (takeoff.json summary): rows of "Items to check", questions that still block
+  const tkI = FX('takeoff-incomplete.json');
+  assert.strictEqual(v.itemsToCheck, tkI.calc.summary.items_to_check_rows);
+  assert.strictEqual(tkI.calc.summary.items_to_check_rows, 2);
+  assert.strictEqual(v.blocking, tkI.calc.summary.questions_open);
+  const old = FX('takeoff-incomplete.json'); delete old.calc.summary.items_to_check_rows;
+  assert.strictEqual(R.resultView(old, DEAD).itemsToCheck, 'unknown');            // a run of an earlier bundle: not guessed
   assert.deepStrictEqual(v.gases[1].notJudgedBecause, ['pipe of this gas is in no section (dead end or loop)']);
   assert.strictEqual(v.blocking, 1);
   // unknown stays unknown, never zero
@@ -278,8 +286,10 @@ test('the result screen shows the status line and the per-gas figures of the fix
   await P.win.MGTakeoff.viewResult({ runId: 'T1' });
   const t = allText(view);
   assert.ok(t.includes('INCOMPLETE'));
-  for (const x of ['185', '0.0347', '1.6522', 'mmHg', 'not judged', 'pipe of this gas is in no section (dead end or loop)']) assert.ok(t.includes(x), x);
+  for (const x of ['185', '0.0347', '1.6522', 'mmHg', 'pipe of this gas is in no section (dead end or loop)']) assert.ok(t.includes(x), x);
   assert.ok(!t.includes('0.4782'), 'a figure with the computed sizes shown in place of the drawn ones');
+  assert.ok(!t.includes('0.0005'), 'the drop of a path that is not judged is shown as if it were judged');
+  assert.ok(t.includes('تقدير 0.0092 بالأقطار المحسوبة'), 'the estimate stands apart, named as an estimate');
   findButton(view, 'افتح ملف Excel').dispatch('click'); await tick();
   findButton(view, 'أظهر المجلد').dispatch('click'); await tick();
   assert.deepStrictEqual(opened, [['T1', 'xlsx'], ['T1', 'folder']]);

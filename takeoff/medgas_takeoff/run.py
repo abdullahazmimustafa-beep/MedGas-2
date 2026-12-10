@@ -110,6 +110,10 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
     blocking = Q.blocking(top + rest)
     status = "questions" if blocking else "done"
     meta.update(status=status, answers_applied=len(accepted), answers_not_applied=len(unapplied), answers_not_applied_list=unapplied)
+    # the two counts the app shows are the workbook's own: the questions that still block (shown and beyond the cap)
+    # and the rows of the "Items to check" sheet
+    calc["summary"]["questions_open"] = len(blocking)
+    calc["summary"]["items_to_check_rows"] = len(excel_out.item_rows(model, calc, rest, meta))
     _dump(out / "questions.json", {"format": "medgas-takeoff-questions/1", "drawing": drawing.name, "sha256": sha,
                                    "questions": top, "items_to_check_questions": rest})
     pub = reader.public(model)

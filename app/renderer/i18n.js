@@ -4,6 +4,8 @@
 'use strict';
 (function (root) {
   const EN = {
+ "لم يُحكم": "not judged",
+ "تقدير {0} بالأقطار المحسوبة": "estimate {0} with computed sizes",
  "سؤال آخر بعد أن تجيب عن هذه": "1 more after you answer these",
  "سؤالان آخران بعد أن تجيب عن هذه": "2 more after you answer these",
  "{0} أسئلة أخرى بعد أن تجيب عن هذه": "{0} more after you answer these",
