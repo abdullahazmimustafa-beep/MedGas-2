@@ -93,9 +93,13 @@ def test_an_open_plan_bay_is_open_to_the_corridor_without_a_door():
     acc = A[fid]["access"][bay]
     assert bay != corr and acc["state"] == "open to corridor"
     o = A[fid]["openings"][acc["corridor_doors"][0]]
-    assert o["kind"] == "wide opening" and o["width_m"] >= 5.0
-    assert {x["region"]: x for x in A[fid]["corridors"]}[corr]["proposal"] == "corridor"
-    assert {x["region"]: x for x in A[fid]["corridors"]}.get(bay, {}).get("proposal") != "corridor"
+    assert o["kind"] == "wide opening" and o["evidence"] == "gap"
+    props = {x["region"]: x for x in A[fid]["corridors"]}
+    assert props[corr]["proposal"] == "corridor"
+    assert props[bay]["proposal"] == "possible" and "open bay" in props[bay]["evidence"][-1]   # the engineer decides
+    # the corridor is read in pieces beside a bay: every unnamed piece is proposed, none is left out
+    pieces = [r.id for r in S["spaces"][fid].regions.values() if r.kind != "outside" and not r.labels and r.area_m2 > 5]
+    assert pieces and all(props[p]["proposal"] == "corridor" for p in pieces)
 
 
 def test_the_engineer_s_answer_decides_which_regions_are_corridors():

@@ -218,7 +218,7 @@ def find_openings(d, sp, f):
                 bbox = (sp.origin[0] + c_.min() * sp.cell, sp.origin[1] + r_.min() * sp.cell,
                         sp.origin[0] + (c_.max() + 1) * sp.cell, sp.origin[1] + (r_.max() + 1) * sp.cell)
                 out.append({"a": f"R{a}", "b": f"R{b}", "xy": (round(float(xy[0]), 4), round(float(xy[1]), 4)),
-                            "width_m": round(float(width), 2), "kind": "door" if width <= cfg["max_door_m"] else "wide opening",
+                            "width_m": round(float(width), 2), "kind": "door" if round(float(width), 2) < cfg["max_door_m"] else "wide opening",
                             "evidence": ev, "bbox": tuple(round(float(x), 4) for x in bbox), "horizontal": bool(wid >= hgt)})
     out.sort(key=lambda o: (o["xy"][0], o["xy"][1], o["a"], o["b"]))
     for i, o in enumerate(out):
@@ -241,7 +241,7 @@ def propose_corridors(sp, openings, f):
     neigh = {}
     for o in openings:
         neigh.setdefault(o["a"], set()).add(o["b"]); neigh.setdefault(o["b"], set()).add(o["a"])
-    out = []
+    out, cand = [], {}
     for rid in sorted(sp.regions, key=lambda r: int(r[1:])):
         r = sp.regions[rid]
         if r.kind in ROOM_KINDS_OUT or r.area_m2 < cfg["min_region_m2"]:
@@ -271,11 +271,41 @@ def propose_corridors(sp, openings, f):
             if texts and maybe.search(joined):
                 ev.append("text: a lobby, hall or waiting word (not a corridor word)")
         else:
+            prop = None
+        cand[rid] = (r, named)
+        if prop is None:
             continue
         out.append({"region": rid, "proposal": prop, "evidence": ev, "area_m2": r.area_m2, "doors": doors,
                     "holds_rooms": sorted(rooms_named), "label": " ".join(sorted(t for _, t in r.labels)),
-                    "centroid": (round(r.centroid[0], 4), round(r.centroid[1], 4))})
-    return out
+                    "centroid": (round(float(r.centroid[0]), 4), round(float(r.centroid[1]), 4))})
+    # a corridor continues through openings without a door: an unnamed region joined to a proposed corridor by a plain
+    # opening at least join_min_m wide is the same corridor; a named room joined so is an open bay (possible)
+    by = {p["region"]: p for p in out}
+    join = shp["join_min_m"]
+    changed = True
+    while changed:
+        changed = False
+        for o in openings:
+            if o["evidence"] != "gap" or o["width_m"] < join:
+                continue
+            for x, y in ((o["a"], o["b"]), (o["b"], o["a"])):
+                if by.get(x, {}).get("proposal") != "corridor" or y not in cand:
+                    continue
+                r, named = cand[y]
+                want = "possible" if named else "corridor"
+                cur = by.get(y)
+                if cur is not None and (cur["proposal"] == "corridor" or cur["proposal"] == want):
+                    continue
+                ev = (f"open to corridor {x} through an opening {o['width_m']:.1f} m wide without a door"
+                      + (": an open bay; pipes pass only if it is confirmed" if named else ": the corridor continues"))
+                if cur is None:
+                    cur = by[y] = {"region": y, "proposal": want, "evidence": [ev], "area_m2": r.area_m2, "doors": 0, "holds_rooms": [],
+                                   "label": " ".join(sorted(t for _, t in r.labels)),
+                                   "centroid": (round(float(r.centroid[0]), 4), round(float(r.centroid[1]), 4))}
+                else:
+                    cur["proposal"] = want; cur["evidence"].append(ev)
+                changed = True
+    return sorted(by.values(), key=lambda p: int(p["region"][1:]))
 
 
 def room_access(sp, openings, corridors):
