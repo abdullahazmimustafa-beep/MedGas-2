@@ -1,0 +1,151 @@
+{
+ "note": "Spellings of gas names met in block names, description rows and block contents of the engineer's legend. Package gas ids on the right (surgical air 7 bar = SA7, drawn on layer MA7). A token of a gas list that is not here is reported by the build tool as unread, never dropped silently.",
+ "gas_tokens": {
+  "O2": "O2",
+  "OXYGEN": "O2",
+  "N2O": "N2O",
+  "MA4": "MA4",
+  "MAN4": "MA4",
+  "MA7": "SA7",
+  "SA7": "SA7",
+  "AIR7": "SA7",
+  "VAC": "VAC",
+  "VACUUM": "VAC",
+  "AGSS": "AGSS",
+  "AGS": "AGSS",
+  "CO2": "CO2"
+ },
+ "weak_content_tokens": {
+  "AIR": "MA4"
+ },
+ "note_weak": "A bare 'Air' inside a block is printed both on medical-air outlets and in a maker's product line; it supports MA4 but never adds it on its own.",
+ "generic_outlet_texts": [
+  "G"
+ ],
+ "generic_outlet_blocks": [
+  "PRESA GAS GENERICA"
+ ],
+ "outlet_block_gases": [
+  [
+   "OXYGEN\\s*OUTLET",
+   "O2"
+  ],
+  [
+   "VACUUM\\s*OUTLET",
+   "VAC"
+  ],
+  [
+   "OUTLET\\s*N2O",
+   "N2O"
+  ],
+  [
+   "OUTLET\\s*MA4",
+   "MA4"
+  ],
+  [
+   "OUTLET\\s*MA7",
+   "SA7"
+  ],
+  [
+   "OUTLET\\s*AGSS?",
+   "AGSS"
+  ],
+  [
+   "OUTLET\\s*CO2",
+   "CO2"
+  ]
+ ],
+ "roles": [
+  [
+   "valve_box",
+   "\\bAVSU\\b|VALVE\\s*BOX"
+  ],
+  [
+   "line_valve",
+   "LINE\\s*BALL\\s*VALVE|\\bLV\\s*\\d+\\s*MM\\b|LINE\\s*VALVE"
+  ],
+  [
+   "panel",
+   "CONTROL\\s*PAN+EL|ALARM\\s*PANEL"
+  ],
+  [
+   "shaft_mark",
+   "\\bSHAFT\\b"
+  ],
+  [
+   "plant",
+   "\\bPLANT\\b|MANIFOLD"
+  ],
+  [
+   "terminal_unit",
+   "\\bBHU\\b|BRIDGE|PENDANT|COLUMN|COLOMN|WALL\\s*TRUNK"
+  ]
+ ],
+ "unit_types": [
+  [
+   "bed_head",
+   "\\bBHU\\b|BED\\s*HEAD"
+  ],
+  [
+   "bridge",
+   "BRIDGE"
+  ],
+  [
+   "pendant",
+   "PENDANT"
+  ],
+  [
+   "column",
+   "COLUMN|COLOMN"
+  ],
+  [
+   "wall_trunk",
+   "WALL\\s*TRUNK"
+  ]
+ ],
+ "plant_supplies": [
+  [
+   "COMBINED\\s*AIR",
+   [
+    "MA4",
+    "SA7"
+   ]
+  ],
+  [
+   "AIR\\s*PLANT\\s*4",
+   [
+    "MA4"
+   ]
+  ],
+  [
+   "AIR\\s*PLANT\\s*7",
+   [
+    "SA7"
+   ]
+  ],
+  [
+   "VACUUM",
+   [
+    "VAC"
+   ]
+  ],
+  [
+   "\\bO2\\b|OXYGEN",
+   [
+    "O2"
+   ]
+  ],
+  [
+   "NITROUS",
+   [
+    "N2O"
+   ]
+  ],
+  [
+   "CARBON\\s*DIOXIDE|\\bCO2\\b",
+   [
+    "CO2"
+   ]
+  ]
+ ]
+}

@@ -1,0 +1,2226 @@
+{
+ "format": "medgas-legend/1.0",
+ "source": {
+  "file": "MGPS-LEGEND-2026-12-10.dxf",
+  "sha256": "26a60caf8f47e5f47b8bcdd1b5691e74ce1c5e6e4851a4661f766b2b745de073"
+ },
+ "units": {
+  "metres_per_unit": 0.001,
+  "note": "fingerprint sizes: 'size' in the legend drawing's units, 'size_m' in metres"
+ },
+ "blocks": [
+  {
+   "name": "Patient BHU 3 GASES",
+   "row": 2,
+   "description": "Daily Patient use BHU 3 GASES (O2, MA4 and VAC)",
+   "role": "terminal_unit",
+   "unit_type": "bed_head",
+   "services": {
+    "O2": 1,
+    "MA4": 1,
+    "VAC": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "rooms_text": [
+    "Daily Patient use"
+   ],
+   "room_kinds": [
+    "ward"
+   ],
+   "fingerprint": {
+    "types": {
+     "CIRCLE": 57,
+     "HATCH": 27,
+     "LINE": 3,
+     "LWPOLYLINE": 178,
+     "MTEXT": 30,
+     "SOLID": 64
+    },
+    "texts": [
+     "2450",
+     "2450",
+     "2450",
+     "ABX3",
+     "AIR",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "CE",
+     "CE",
+     "CE",
+     "DIRECT LIGHT (1X12W LED)",
+     "HA",
+     "HV",
+     "INDIRECT LIGHT (2X17W LED)",
+     "MA4",
+     "N",
+     "O2",
+     "O2",
+     "R",
+     "R",
+     "R",
+     "SP",
+     "SP",
+     "SP",
+     "VAC",
+     "VAC",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS"
+    ],
+    "nested": [
+     "BEACONMEDAES LOGO",
+     "Nurse Call hole",
+     "Oxygen Outlet BeaconMedaes",
+     "Vacuum Outlet BeaconMedaes"
+    ],
+    "size": [
+     1500.0,
+     251.6494
+    ],
+    "aspect": 5.9607,
+    "n_geometry": 318,
+    "size_m": [
+     1.5,
+     0.2516
+    ]
+   }
+  },
+  {
+   "name": "LDR BHU 4 GASES",
+   "row": 3,
+   "description": "LABOR DELIVERY ROOM BHU 4 GASES (O2, MA4 and 2X VAC)",
+   "role": "terminal_unit",
+   "unit_type": "bed_head",
+   "services": {
+    "O2": 1,
+    "MA4": 1,
+    "VAC": 2
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "rooms_text": [
+    "LABOR DELIVERY"
+   ],
+   "room_kinds": [
+    "ldr"
+   ],
+   "fingerprint": {
+    "types": {
+     "CIRCLE": 78,
+     "HATCH": 35,
+     "LINE": 3,
+     "LWPOLYLINE": 180,
+     "MTEXT": 38,
+     "SOLID": 64
+    },
+    "texts": [
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "ABX3",
+     "AIR",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "DIRECT LIGHT (1X12W LED)",
+     "HA",
+     "HV",
+     "INDIRECT LIGHT (2X17W LED)",
+     "MA4",
+     "N",
+     "O2",
+     "O2",
+     "R",
+     "R",
+     "R",
+     "R",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "VAC",
+     "VAC",
+     "VAC",
+     "VAC",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS"
+    ],
+    "nested": [
+     "BEACONMEDAES LOGO",
+     "Nurse Call hole",
+     "Oxygen Outlet BeaconMedaes",
+     "Vacuum Outlet BeaconMedaes"
+    ],
+    "size": [
+     1500.0,
+     251.6494
+    ],
+    "aspect": 5.9607,
+    "n_geometry": 345,
+    "size_m": [
+     1.5,
+     0.2516
+    ]
+   }
+  },
+  {
+   "name": "Recovery BHU 6 GASES",
+   "row": 4,
+   "description": "OT RECOVERY ROOM BHU 6 GASES  (2XO2, 2XMA4 and 2XVAC)",
+   "role": "terminal_unit",
+   "unit_type": "bed_head",
+   "services": {
+    "O2": 2,
+    "MA4": 2,
+    "VAC": 2
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "rooms_text": [
+    "OT RECOVERY"
+   ],
+   "room_kinds": [
+    "ot_recovery"
+   ],
+   "fingerprint": {
+    "types": {
+     "CIRCLE": 114,
+     "ELLIPSE": 2,
+     "HATCH": 54,
+     "LWPOLYLINE": 329,
+     "MTEXT": 54,
+     "SOLID": 6
+    },
+    "texts": [
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "AIR",
+     "AIR",
+     "BDB",
+     "BDB",
+     "BDB EX2 BDB",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "DIRECT LIGHT (1X12W LED)",
+     "HV",
+     "MA4",
+     "MA4",
+     "N",
+     "O2",
+     "O2",
+     "O2",
+     "O2",
+     "R",
+     "R",
+     "R",
+     "R",
+     "R",
+     "R",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "VAC",
+     "VAC",
+     "VAC",
+     "VAC",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS"
+    ],
+    "nested": [
+     "BEACONMEDAES LOGO",
+     "Oxygen Outlet BeaconMedaes",
+     "Vacuum Outlet BeaconMedaes"
+    ],
+    "size": [
+     1500.0,
+     381.3023
+    ],
+    "aspect": 3.9339,
+    "n_geometry": 481,
+    "size_m": [
+     1.5,
+     0.3813
+    ]
+   }
+  },
+  {
+   "name": "Anesthetic room BHU 5 GASES",
+   "row": 5,
+   "description": "ANESTHETIC ROOM BHU 5 GASES (O2, N2O, MA4, VAC and AGSS)",
+   "role": "terminal_unit",
+   "unit_type": "bed_head",
+   "services": {
+    "O2": 1,
+    "N2O": 1,
+    "MA4": 1,
+    "VAC": 1,
+    "AGSS": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "rooms_text": [
+    "ANESTHETIC"
+   ],
+   "room_kinds": [
+    "anaesthetic_room"
+   ],
+   "fingerprint": {
+    "types": {
+     "CIRCLE": 95,
+     "ELLIPSE": 2,
+     "HATCH": 46,
+     "LWPOLYLINE": 327,
+     "MTEXT": 46,
+     "SOLID": 6
+    },
+    "texts": [
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "AGSS",
+     "AGSS",
+     "AIR",
+     "BDB",
+     "BDB",
+     "BDB EX2 BDB",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "DIRECT LIGHT (1X12W LED)",
+     "HV",
+     "MA4",
+     "N",
+     "N2O",
+     "N2O",
+     "O2",
+     "O2",
+     "R",
+     "R",
+     "R",
+     "R",
+     "R",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "VAC",
+     "VAC",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS"
+    ],
+    "nested": [
+     "BEACONMEDAES LOGO",
+     "Oxygen Outlet BeaconMedaes",
+     "Vacuum Outlet BeaconMedaes"
+    ],
+    "size": [
+     1500.0,
+     381.3023
+    ],
+    "aspect": 3.9339,
+    "n_geometry": 456,
+    "size_m": [
+     1.5,
+     0.3813
+    ]
+   }
+  },
+  {
+   "name": "Bridge 12 GASES O2. MA4. VAC",
+   "row": 6,
+   "description": "BRIDGE 12 GASES (4XO2, 4XMA4 and 4XVAC) USED IN (CCU, ICU, PICU, NCU, RCU and HDU) ROOMS",
+   "role": "terminal_unit",
+   "unit_type": "bridge",
+   "services": {
+    "O2": 4,
+    "MA4": 4,
+    "VAC": 4
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "rooms_text": [
+    "CCU",
+    "ICU",
+    "PICU",
+    "NCU",
+    "RCU",
+    "HDU"
+   ],
+   "room_kinds": [
+    "critical"
+   ],
+   "fingerprint": {
+    "types": {
+     "ARC": 160,
+     "CIRCLE": 42,
+     "ELLIPSE": 8,
+     "HATCH": 6,
+     "LINE": 356,
+     "LWPOLYLINE": 12,
+     "MTEXT": 12,
+     "POINT": 35,
+     "SPLINE": 13,
+     "TEXT": 10
+    },
+    "texts": [
+     "D6",
+     "DIRECT LIGHT (1X8W LED)",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "M",
+     "MA4",
+     "MA4",
+     "O2",
+     "O2",
+     "VAC",
+     "VAC",
+     "X2"
+    ],
+    "nested": [
+     "A$C10592B87",
+     "A$C6D4B2D7D",
+     "EQUI"
+    ],
+    "size": [
+     2500.0,
+     183.9623
+    ],
+    "aspect": 13.5897,
+    "n_geometry": 632,
+    "size_m": [
+     2.5,
+     0.184
+    ]
+   }
+  },
+  {
+   "name": "Bridge 10 GASES O2. N2O. MA4. VAC. AGSS",
+   "row": 7,
+   "description": "RESUSCITATION AND TRAUMA ROOM BRIDGE 10 GASES (2XO2, 2XN2O, 2XMA4, 2XVAC and 2XAGSS)",
+   "role": "terminal_unit",
+   "unit_type": "bridge",
+   "services": {
+    "O2": 2,
+    "N2O": 2,
+    "MA4": 2,
+    "VAC": 2,
+    "AGSS": 2
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "rooms_text": [
+    "RESUSCITATION AND TRAUMA"
+   ],
+   "room_kinds": [
+    "resuscitation"
+   ],
+   "fingerprint": {
+    "types": {
+     "ARC": 160,
+     "CIRCLE": 40,
+     "ELLIPSE": 8,
+     "HATCH": 6,
+     "LINE": 350,
+     "LWPOLYLINE": 15,
+     "MTEXT": 19,
+     "POINT": 35,
+     "SPLINE": 13
+    },
+    "texts": [
+     "AGS",
+     "D6 X2",
+     "DIRECT LIGHT (1X8W LED)",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "INDIRECT LIGHT (2X12W LED)",
+     "M",
+     "MA4",
+     "N2O",
+     "O2",
+     "VAC"
+    ],
+    "nested": [
+     "A$C10592B87",
+     "A$C6D4B2D7D",
+     "EQUI",
+     "Equipotenziale",
+     "PEHA FRANCESCE BIANCA",
+     "PEHA INTERRUTTORE DOPPIO",
+     "Presa Gas generica",
+     "RJ vertical",
+     "SUPPORTO DIN PEHA",
+     "Supporto din 2m Mosaic"
+    ],
+    "size": [
+     2500.0,
+     183.9623
+    ],
+    "aspect": 13.5897,
+    "n_geometry": 615,
+    "size_m": [
+     2.5,
+     0.184
+    ]
+   }
+  },
+  {
+   "name": "Pendant",
+   "row": 8,
+   "description": "PENDANT USE IN THE OT ROOMS",
+   "role": "terminal_unit",
+   "unit_type": "pendant",
+   "services": null,
+   "services_basis": "no service is stated in the name or the description: unknown",
+   "gases": [],
+   "rooms_text": [
+    "OT"
+   ],
+   "room_kinds": [
+    "theatre"
+   ],
+   "fingerprint": {
+    "types": {
+     "ARC": 163,
+     "CIRCLE": 11,
+     "ELLIPSE": 19,
+     "HATCH": 12,
+     "LINE": 141,
+     "SPLINE": 84
+    },
+    "texts": [],
+    "nested": [],
+    "size": [
+     2101.6285,
+     669.0173
+    ],
+    "aspect": 3.1414,
+    "n_geometry": 429,
+    "size_m": [
+     2.1016,
+     0.669
+    ]
+   }
+  },
+  {
+   "name": "3-6 GASES COlomn O2. MA4. VAC",
+   "row": 9,
+   "description": "COLUMN 6 GASES (2XO2, 2XMAN4 AND 2XVAC) USE IN NICU ROOM",
+   "role": "terminal_unit",
+   "unit_type": "column",
+   "services": {
+    "O2": 2,
+    "MA4": 2,
+    "VAC": 2
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "rooms_text": [
+    "NICU"
+   ],
+   "room_kinds": [
+    "nicu"
+   ],
+   "fingerprint": {
+    "types": {
+     "ARC": 156,
+     "CIRCLE": 47,
+     "ELLIPSE": 19,
+     "LINE": 367,
+     "LWPOLYLINE": 22,
+     "MTEXT": 12,
+     "SPLINE": 62
+    },
+    "texts": [
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G",
+     "G"
+    ],
+    "nested": [
+     "Colomn",
+     "Presa Gas generica"
+    ],
+    "size": [
+     807.3257,
+     424.0846
+    ],
+    "aspect": 1.9037,
+    "n_geometry": 673,
+    "size_m": [
+     0.8073,
+     0.4241
+    ]
+   },
+   "content_notes": [
+    "the block shows 12 generic outlet symbols; name and description give 6 outlets"
+   ]
+  },
+  {
+   "name": "AVSU 1 GAS O2",
+   "row": 10,
+   "description": "AVSU 1 GAS (O2)",
+   "role": "valve_box",
+   "unit_type": null,
+   "services": {
+    "O2": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2"
+   ],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "ARC": 2,
+     "CIRCLE": 2,
+     "HATCH": 3,
+     "LWPOLYLINE": 5,
+     "MTEXT": 2,
+     "SOLID": 3
+    },
+    "texts": [
+     "AVSU WITH ALARM 1 GASES",
+     "O2"
+    ],
+    "nested": [],
+    "size": [
+     479.3817,
+     112.6858
+    ],
+    "aspect": 4.2541,
+    "n_geometry": 15,
+    "size_m": [
+     0.4794,
+     0.1127
+    ]
+   }
+  },
+  {
+   "name": "AVSU 2 GASES O2 and VAC",
+   "row": 11,
+   "description": "AVSU 2 GAS (O2 AND VAC)",
+   "role": "valve_box",
+   "unit_type": null,
+   "services": {
+    "O2": 1,
+    "VAC": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "VAC"
+   ],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "ARC": 2,
+     "CIRCLE": 4,
+     "HATCH": 3,
+     "LWPOLYLINE": 5,
+     "MTEXT": 3,
+     "SOLID": 3
+    },
+    "texts": [
+     "AVSU WITH ALARM 2 GASES",
+     "O2",
+     "VAC"
+    ],
+    "nested": [],
+    "size": [
+     479.3817,
+     112.6858
+    ],
+    "aspect": 4.2541,
+    "n_geometry": 17,
+    "size_m": [
+     0.4794,
+     0.1127
+    ]
+   }
+  },
+  {
+   "name": "AVSu 3 GASES O2. MA4. VAC",
+   "row": 12,
+   "description": "AVSU 3 GASES (O2, MA4, VAC)",
+   "role": "valve_box",
+   "unit_type": null,
+   "services": {
+    "O2": 1,
+    "MA4": 1,
+    "VAC": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "ARC": 2,
+     "CIRCLE": 6,
+     "HATCH": 3,
+     "LWPOLYLINE": 5,
+     "MTEXT": 4,
+     "SOLID": 3
+    },
+    "texts": [
+     "AVSU WITH ALARM 3 GASES",
+     "MA4",
+     "O2",
+     "VAC"
+    ],
+    "nested": [],
+    "size": [
+     479.3817,
+     112.6858
+    ],
+    "aspect": 4.2541,
+    "n_geometry": 19,
+    "size_m": [
+     0.4794,
+     0.1127
+    ]
+   }
+  },
+  {
+   "name": "AVSU 4 GASES O2. N2O. MA4. VAC",
+   "row": 13,
+   "description": "AVSU 4 GASES (O2, N2O, MA4, VAC)",
+   "role": "valve_box",
+   "unit_type": null,
+   "services": {
+    "O2": 1,
+    "N2O": 1,
+    "MA4": 1,
+    "VAC": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC"
+   ],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "ARC": 2,
+     "CIRCLE": 8,
+     "HATCH": 3,
+     "LINE": 4,
+     "LWPOLYLINE": 4,
+     "MTEXT": 5,
+     "SOLID": 3
+    },
+    "texts": [
+     "AVSU WITH ALARM 4 GASES",
+     "MA4",
+     "N2O",
+     "O2",
+     "VAC"
+    ],
+    "nested": [],
+    "size": [
+     580.0,
+     112.6929
+    ],
+    "aspect": 5.1467,
+    "n_geometry": 24,
+    "size_m": [
+     0.58,
+     0.1127
+    ]
+   }
+  },
+  {
+   "name": "AVSU 5 GASES O2. N2O. MA4. VAC. CO2",
+   "row": 14,
+   "description": "AVSU 5 GASES (O2, N2O, MA4, VAC AND CO2)",
+   "role": "valve_box",
+   "unit_type": null,
+   "services": {
+    "O2": 1,
+    "N2O": 1,
+    "MA4": 1,
+    "VAC": 1,
+    "CO2": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "CO2"
+   ],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "ARC": 2,
+     "CIRCLE": 10,
+     "HATCH": 3,
+     "LINE": 4,
+     "LWPOLYLINE": 4,
+     "MTEXT": 6,
+     "SOLID": 4
+    },
+    "texts": [
+     "AVSU WITH ALARM 5 GASES",
+     "CO2",
+     "MA4",
+     "N2O",
+     "O2",
+     "VAC"
+    ],
+    "nested": [],
+    "size": [
+     770.4926,
+     128.1656
+    ],
+    "aspect": 6.0117,
+    "n_geometry": 27,
+    "size_m": [
+     0.7705,
+     0.1282
+    ]
+   }
+  },
+  {
+   "name": "AVSU 5 GASES O2. N2O. MA4. MA7. VAC",
+   "row": 15,
+   "description": "AVSU 5 GASES (O2, N2O, MA4, MA7 AND VAC)",
+   "role": "valve_box",
+   "unit_type": null,
+   "services": {
+    "O2": 1,
+    "N2O": 1,
+    "MA4": 1,
+    "SA7": 1,
+    "VAC": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "N2O",
+    "MA4",
+    "SA7",
+    "VAC"
+   ],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "ARC": 2,
+     "CIRCLE": 10,
+     "HATCH": 3,
+     "LINE": 4,
+     "LWPOLYLINE": 4,
+     "MTEXT": 6,
+     "SOLID": 3
+    },
+    "texts": [
+     "AVSU WITH ALARM 5 GASES",
+     "MA4",
+     "N2O",
+     "O2",
+     "SA7",
+     "VAC"
+    ],
+    "nested": [],
+    "size": [
+     770.4926,
+     112.6929
+    ],
+    "aspect": 6.8371,
+    "n_geometry": 26,
+    "size_m": [
+     0.7705,
+     0.1127
+    ]
+   }
+  },
+  {
+   "name": "AVSU 6 GASES O2. N2O. MA4. MA7. VAC. CO2",
+   "row": 16,
+   "description": "AVSU 5 GASES (O2, N2O, MA4, MA7, VAC AND CO2)",
+   "role": "valve_box",
+   "unit_type": null,
+   "services": {
+    "O2": 1,
+    "N2O": 1,
+    "MA4": 1,
+    "SA7": 1,
+    "VAC": 1,
+    "CO2": 1
+   },
+   "services_basis": "name, supported by the block's content (the description disagrees)",
+   "gases": [
+    "O2",
+    "N2O",
+    "MA4",
+    "SA7",
+    "VAC",
+    "CO2"
+   ],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "ARC": 2,
+     "CIRCLE": 12,
+     "HATCH": 3,
+     "LINE": 4,
+     "LWPOLYLINE": 4,
+     "MTEXT": 7,
+     "SOLID": 3
+    },
+    "texts": [
+     "AVSU WITH ALARM 6 GASES",
+     "CO2",
+     "MA4",
+     "N2O",
+     "O2",
+     "SA7",
+     "VAC"
+    ],
+    "nested": [],
+    "size": [
+     770.4926,
+     112.6929
+    ],
+    "aspect": 6.8371,
+    "n_geometry": 28,
+    "size_m": [
+     0.7705,
+     0.1127
+    ]
+   },
+   "description_conflict": {
+    "description": "the description says 5 gases and lists 6",
+    "name_kinds": [
+     "O2",
+     "N2O",
+     "MA4",
+     "SA7",
+     "VAC",
+     "CO2"
+    ],
+    "name_total": 6,
+    "description_kinds": [
+     "O2",
+     "N2O",
+     "MA4",
+     "SA7",
+     "VAC",
+     "CO2"
+    ],
+    "description_stated_total": 5,
+    "content_kinds": [
+     "O2",
+     "N2O",
+     "MA4",
+     "SA7",
+     "VAC",
+     "CO2"
+    ],
+    "content_supports_name": true,
+    "used": "name and content",
+    "settled": true
+   }
+  },
+  {
+   "name": "VIE CONTROL PANNEL 1",
+   "row": 17,
+   "description": "VIE CONTROL PANEL",
+   "role": "panel",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "ARC": 2,
+     "CIRCLE": 7,
+     "HATCH": 3,
+     "LINE": 4,
+     "LWPOLYLINE": 4,
+     "MTEXT": 1,
+     "SOLID": 3
+    },
+    "texts": [
+     "VIE CONTROL PANEL"
+    ],
+    "nested": [],
+    "size": [
+     770.4926,
+     112.6929
+    ],
+    "aspect": 6.8371,
+    "n_geometry": 23,
+    "size_m": [
+     0.7705,
+     0.1127
+    ]
+   }
+  },
+  {
+   "name": "Wall Trunk 2 GASES O2. VAC",
+   "row": 18,
+   "description": "WALL TRUNK 2 GASES (O2 AND VAC) USE IN (X-RAY, ULTRASOUND, CT-SCAN, EXAMINATION, Urography, Fluoroscopy, Tomography AND General purpose rooms ) ROOMS",
+   "role": "terminal_unit",
+   "unit_type": "wall_trunk",
+   "services": {
+    "O2": 1,
+    "VAC": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "VAC"
+   ],
+   "rooms_text": [
+    "X-RAY",
+    "ULTRASOUND",
+    "CT-SCAN",
+    "EXAMINATION",
+    "Urography",
+    "Fluoroscopy",
+    "Tomography",
+    "General purpose"
+   ],
+   "room_kinds": [
+    "imaging",
+    "examination",
+    "general_purpose"
+   ],
+   "fingerprint": {
+    "types": {
+     "CIRCLE": 38,
+     "HATCH": 16,
+     "LWPOLYLINE": 5,
+     "MTEXT": 14,
+     "TEXT": 1
+    },
+    "texts": [
+     "2450",
+     "2450",
+     "ALUMINUM BOX 2 GASES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "CE",
+     "CE",
+     "O2",
+     "R",
+     "R",
+     "SP",
+     "SP",
+     "VAC",
+     "ZEUS",
+     "ZEUS"
+    ],
+    "nested": [
+     "BEACONMEDAES LOGO",
+     "Oxygen Outlet BeaconMedaes",
+     "Vacuum Outlet BeaconMedaes"
+    ],
+    "size": [
+     300.0,
+     175.0
+    ],
+    "aspect": 1.7143,
+    "n_geometry": 51,
+    "size_m": [
+     0.3,
+     0.175
+    ]
+   }
+  },
+  {
+   "name": "Wall trunk 3 GASES O2. MA4. VAC",
+   "row": 19,
+   "description": "WALL TRUNK 3 GASES (O2, MA4 AND VAC) USE IN THE Holding and recovery IN Diagnostics departments",
+   "role": "terminal_unit",
+   "unit_type": "wall_trunk",
+   "services": {
+    "O2": 1,
+    "MA4": 1,
+    "VAC": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "MA4",
+    "VAC"
+   ],
+   "rooms_text": [
+    "Holding and recovery IN Diagnostics departments"
+   ],
+   "room_kinds": [
+    "ot_recovery"
+   ],
+   "fingerprint": {
+    "types": {
+     "ARC": 4,
+     "CIRCLE": 55,
+     "HATCH": 27,
+     "LINE": 4,
+     "LWPOLYLINE": 6,
+     "MTEXT": 21,
+     "TEXT": 1
+    },
+    "texts": [
+     "2450",
+     "2450",
+     "2450",
+     "AIR",
+     "ALUMINUM BOX 3 GASES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "CE",
+     "CE",
+     "CE",
+     "O2",
+     "R",
+     "R",
+     "R",
+     "SP",
+     "SP",
+     "SP",
+     "VAC",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS"
+    ],
+    "nested": [
+     "BEACONMEDAES LOGO",
+     "Oxygen Outlet BeaconMedaes",
+     "Vacuum Outlet BeaconMedaes",
+     "outlet MA4"
+    ],
+    "size": [
+     570.0,
+     175.0
+    ],
+    "aspect": 3.2571,
+    "n_geometry": 85,
+    "size_m": [
+     0.57,
+     0.175
+    ]
+   }
+  },
+  {
+   "name": "Wall trunk 5 Gaeses O2. N2O. MA4. VAC. AGSS",
+   "row": 20,
+   "description": "WALL TRUNK 5 GASES (O2, N2O, MA4, VAC AND AGSS) USE IN THE (Special procedures room, Anaesthetic room, Magnetic resonance imaging (MRI) suite, CAT room, Angiography, Lineac bunkers) ROOMS",
+   "role": "terminal_unit",
+   "unit_type": "wall_trunk",
+   "services": {
+    "O2": 1,
+    "N2O": 1,
+    "MA4": 1,
+    "VAC": 1,
+    "AGSS": 1
+   },
+   "services_basis": "description, agreeing with the name",
+   "gases": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS"
+   ],
+   "rooms_text": [
+    "Special procedures",
+    "Anaesthetic",
+    "Magnetic resonance imaging (MRI) suite",
+    "CAT",
+    "Angiography",
+    "Lineac bunkers"
+   ],
+   "room_kinds": [
+    "special_procedures",
+    "anaesthetic_room",
+    "mri",
+    "cat_room",
+    "angiography",
+    "linac"
+   ],
+   "fingerprint": {
+    "types": {
+     "ARC": 6,
+     "CIRCLE": 94,
+     "HATCH": 46,
+     "LINE": 4,
+     "LWPOLYLINE": 10,
+     "MTEXT": 35,
+     "TEXT": 1
+    },
+    "texts": [
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "AGSS",
+     "AIR",
+     "ALUMINUM BOX 5 GASES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "N2O",
+     "O2",
+     "R",
+     "R",
+     "R",
+     "R",
+     "R",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "VAC",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS"
+    ],
+    "nested": [
+     "BEACONMEDAES LOGO",
+     "Oxygen Outlet BeaconMedaes",
+     "Vacuum Outlet BeaconMedaes",
+     "outlet AGSS",
+     "outlet MA4",
+     "outlet N2O"
+    ],
+    "size": [
+     840.0,
+     175.0
+    ],
+    "aspect": 4.8,
+    "n_geometry": 142,
+    "size_m": [
+     0.84,
+     0.175
+    ]
+   }
+  },
+  {
+   "name": "Wall trunk 6 gases O2. N2O. MA4. VAC. CO2. AGSS",
+   "row": 21,
+   "description": "WALL TRUNK 5 GASES (O2, N2O, MA4, VAC, AGSS AND CO2) USE IN THE (Endoscopy) ROOMS",
+   "role": "terminal_unit",
+   "unit_type": "wall_trunk",
+   "services": {
+    "O2": 1,
+    "N2O": 1,
+    "MA4": 1,
+    "VAC": 1,
+    "AGSS": 1,
+    "CO2": 1
+   },
+   "services_basis": "name, supported by the block's content (the description disagrees)",
+   "gases": [
+    "O2",
+    "N2O",
+    "MA4",
+    "VAC",
+    "AGSS",
+    "CO2"
+   ],
+   "rooms_text": [
+    "Endoscopy"
+   ],
+   "room_kinds": [
+    "endoscopy"
+   ],
+   "fingerprint": {
+    "types": {
+     "ARC": 4,
+     "CIRCLE": 116,
+     "HATCH": 54,
+     "LINE": 4,
+     "LWPOLYLINE": 12,
+     "MTEXT": 41,
+     "TEXT": 1
+    },
+    "texts": [
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "AGSS",
+     "AIR",
+     "ALUMINUM BOX 6 GASES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "CO2",
+     "N2O",
+     "O2",
+     "R",
+     "R",
+     "R",
+     "R",
+     "R",
+     "R",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "VAC",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS"
+    ],
+    "nested": [
+     "BEACONMEDAES LOGO",
+     "Oxygen Outlet BeaconMedaes",
+     "Vacuum Outlet BeaconMedaes",
+     "outlet AGSS",
+     "outlet CO2",
+     "outlet MA4",
+     "outlet N2O"
+    ],
+    "size": [
+     975.0,
+     175.0
+    ],
+    "aspect": 5.5714,
+    "n_geometry": 168,
+    "size_m": [
+     0.975,
+     0.175
+    ]
+   },
+   "description_conflict": {
+    "description": "the description says 5 gases and lists 6",
+    "name_kinds": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS",
+     "CO2"
+    ],
+    "name_total": 6,
+    "description_kinds": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS",
+     "CO2"
+    ],
+    "description_stated_total": 5,
+    "content_kinds": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS",
+     "CO2"
+    ],
+    "content_supports_name": true,
+    "used": "name and content",
+    "settled": true
+   }
+  },
+  {
+   "name": "Wall trunk 6 GASES O2. N2O. MA4. MA7. VAC. AGSS",
+   "row": 22,
+   "description": "WALL TRUNK 5 GASES (O2, N2O, MA4, VAC AND AGSS) USE IN THE (PLASTER PROCEDURE ROOM ) ROOMS",
+   "role": "terminal_unit",
+   "unit_type": "wall_trunk",
+   "services": {
+    "O2": 1,
+    "N2O": 1,
+    "MA4": 1,
+    "SA7": 1,
+    "VAC": 1,
+    "AGSS": 1
+   },
+   "services_basis": "name, supported by the block's content (the description disagrees)",
+   "gases": [
+    "O2",
+    "N2O",
+    "MA4",
+    "SA7",
+    "VAC",
+    "AGSS"
+   ],
+   "rooms_text": [
+    "PLASTER PROCEDURE"
+   ],
+   "room_kinds": [
+    "plaster"
+   ],
+   "fingerprint": {
+    "types": {
+     "ARC": 4,
+     "CIRCLE": 111,
+     "HATCH": 57,
+     "LINE": 4,
+     "LWPOLYLINE": 12,
+     "MTEXT": 42,
+     "TEXT": 1
+    },
+    "texts": [
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "2450",
+     "AGSS",
+     "AIR",
+     "AIR7",
+     "ALUMINUM BOX 6 GASES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "BECON MEDAES",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "CE",
+     "N2O",
+     "O2",
+     "R",
+     "R",
+     "R",
+     "R",
+     "R",
+     "R",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "SP",
+     "VAC",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS",
+     "ZEUS"
+    ],
+    "nested": [
+     "BEACONMEDAES LOGO",
+     "Oxygen Outlet BeaconMedaes",
+     "Vacuum Outlet BeaconMedaes",
+     "Wall out let",
+     "outlet AGSS",
+     "outlet MA4",
+     "outlet MA7",
+     "outlet N2O"
+    ],
+    "size": [
+     975.0,
+     175.0
+    ],
+    "aspect": 5.5714,
+    "n_geometry": 167,
+    "size_m": [
+     0.975,
+     0.175
+    ]
+   },
+   "description_conflict": {
+    "description": "the description lists O2, N2O, MA4, VAC, AGSS; the name lists O2, N2O, MA4, SA7, VAC, AGSS",
+    "name_kinds": [
+     "O2",
+     "N2O",
+     "MA4",
+     "SA7",
+     "VAC",
+     "AGSS"
+    ],
+    "name_total": 6,
+    "description_kinds": [
+     "O2",
+     "N2O",
+     "MA4",
+     "VAC",
+     "AGSS"
+    ],
+    "description_stated_total": 5,
+    "content_kinds": [
+     "O2",
+     "N2O",
+     "MA4",
+     "SA7",
+     "VAC",
+     "AGSS"
+    ],
+    "content_supports_name": true,
+    "used": "name and content",
+    "settled": true
+   }
+  },
+  {
+   "name": "LV 108 mm",
+   "row": 23,
+   "description": "LINE BALL VALVE FORM 15 MM - 108 MM SIZE",
+   "role": "line_valve",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 50,
+     "LWPOLYLINE": 3,
+     "MTEXT": 1,
+     "SPLINE": 1
+    },
+    "texts": [
+     "Ø 108"
+    ],
+    "nested": [
+     "M_Ball Valve - 50-150 mm - 22mm-2595981-SECOND FLOOR PLAN MEDICAL GAS LAYOUT",
+     "VANA"
+    ],
+    "size": [
+     110.5483,
+     34.233
+    ],
+    "aspect": 3.2293,
+    "n_geometry": 54,
+    "size_m": [
+     0.1105,
+     0.0342
+    ]
+   },
+   "size_mm": 108
+  },
+  {
+   "name": "LV 15 mm",
+   "row": 23,
+   "description": "LINE BALL VALVE FORM 15 MM - 108 MM SIZE",
+   "role": "line_valve",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 50,
+     "LWPOLYLINE": 3,
+     "MTEXT": 1,
+     "SPLINE": 1
+    },
+    "texts": [
+     "Ø 15"
+    ],
+    "nested": [
+     "M_Ball Valve - 50-150 mm - 22mm-2595981-SECOND FLOOR PLAN MEDICAL GAS LAYOUT",
+     "VANA"
+    ],
+    "size": [
+     110.5483,
+     34.233
+    ],
+    "aspect": 3.2293,
+    "n_geometry": 54,
+    "size_m": [
+     0.1105,
+     0.0342
+    ]
+   },
+   "size_mm": 15
+  },
+  {
+   "name": "LV 22 mm",
+   "row": 23,
+   "description": "LINE BALL VALVE FORM 15 MM - 108 MM SIZE",
+   "role": "line_valve",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 50,
+     "LWPOLYLINE": 3,
+     "MTEXT": 1,
+     "SPLINE": 1
+    },
+    "texts": [
+     "Ø 22"
+    ],
+    "nested": [
+     "M_Ball Valve - 50-150 mm - 22mm-2595981-SECOND FLOOR PLAN MEDICAL GAS LAYOUT",
+     "VANA"
+    ],
+    "size": [
+     110.5483,
+     34.233
+    ],
+    "aspect": 3.2293,
+    "n_geometry": 54,
+    "size_m": [
+     0.1105,
+     0.0342
+    ]
+   },
+   "size_mm": 22
+  },
+  {
+   "name": "LV 28 mm",
+   "row": 23,
+   "description": "LINE BALL VALVE FORM 15 MM - 108 MM SIZE",
+   "role": "line_valve",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 50,
+     "LWPOLYLINE": 3,
+     "MTEXT": 1,
+     "SPLINE": 1
+    },
+    "texts": [
+     "∅ 2828"
+    ],
+    "nested": [
+     "M_Ball Valve - 50-150 mm - 22mm-2595981-SECOND FLOOR PLAN MEDICAL GAS LAYOUT",
+     "VANA"
+    ],
+    "size": [
+     110.5483,
+     34.233
+    ],
+    "aspect": 3.2293,
+    "n_geometry": 54,
+    "size_m": [
+     0.1105,
+     0.0342
+    ]
+   },
+   "size_mm": 28
+  },
+  {
+   "name": "LV 35 MM",
+   "row": 23,
+   "description": "LINE BALL VALVE FORM 15 MM - 108 MM SIZE",
+   "role": "line_valve",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 50,
+     "LWPOLYLINE": 3,
+     "MTEXT": 1,
+     "SPLINE": 1
+    },
+    "texts": [
+     "Ø 35"
+    ],
+    "nested": [
+     "M_Ball Valve - 50-150 mm - 22mm-2595981-SECOND FLOOR PLAN MEDICAL GAS LAYOUT",
+     "VANA"
+    ],
+    "size": [
+     110.5483,
+     34.233
+    ],
+    "aspect": 3.2293,
+    "n_geometry": 54,
+    "size_m": [
+     0.1105,
+     0.0342
+    ]
+   },
+   "size_mm": 35
+  },
+  {
+   "name": "LV 42 mm",
+   "row": 23,
+   "description": "LINE BALL VALVE FORM 15 MM - 108 MM SIZE",
+   "role": "line_valve",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 50,
+     "LWPOLYLINE": 3,
+     "MTEXT": 1,
+     "SPLINE": 1
+    },
+    "texts": [
+     "Ø 42"
+    ],
+    "nested": [
+     "M_Ball Valve - 50-150 mm - 22mm-2595981-SECOND FLOOR PLAN MEDICAL GAS LAYOUT",
+     "VANA"
+    ],
+    "size": [
+     110.5483,
+     34.233
+    ],
+    "aspect": 3.2293,
+    "n_geometry": 54,
+    "size_m": [
+     0.1105,
+     0.0342
+    ]
+   },
+   "size_mm": 42
+  },
+  {
+   "name": "LV 54 mm",
+   "row": 23,
+   "description": "LINE BALL VALVE FORM 15 MM - 108 MM SIZE",
+   "role": "line_valve",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 50,
+     "LWPOLYLINE": 3,
+     "MTEXT": 1,
+     "SPLINE": 1
+    },
+    "texts": [
+     "Ø 54"
+    ],
+    "nested": [
+     "M_Ball Valve - 50-150 mm - 22mm-2595981-SECOND FLOOR PLAN MEDICAL GAS LAYOUT",
+     "VANA"
+    ],
+    "size": [
+     110.5483,
+     34.233
+    ],
+    "aspect": 3.2293,
+    "n_geometry": 54,
+    "size_m": [
+     0.1105,
+     0.0342
+    ]
+   },
+   "size_mm": 54
+  },
+  {
+   "name": "LV 76 mm",
+   "row": 23,
+   "description": "LINE BALL VALVE FORM 15 MM - 108 MM SIZE",
+   "role": "line_valve",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 50,
+     "LWPOLYLINE": 3,
+     "MTEXT": 1,
+     "SPLINE": 1
+    },
+    "texts": [
+     "Ø 76"
+    ],
+    "nested": [
+     "M_Ball Valve - 50-150 mm - 22mm-2595981-SECOND FLOOR PLAN MEDICAL GAS LAYOUT",
+     "VANA"
+    ],
+    "size": [
+     110.5483,
+     34.233
+    ],
+    "aspect": 3.2293,
+    "n_geometry": 54,
+    "size_m": [
+     0.1105,
+     0.0342
+    ]
+   },
+   "size_mm": 76
+  },
+  {
+   "name": "MEDICAL COMBINED AIR PLANT 4 AND 7 BAR",
+   "row": 24,
+   "description": "MEDICAL COMBINED AIR PLANT 4 AND 7 BAR",
+   "role": "plant",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LWPOLYLINE": 1,
+     "MTEXT": 1
+    },
+    "texts": [
+     "MEDICAL COMBINED AIR PLANT 4 AND 7 BAR"
+    ],
+    "nested": [],
+    "size": [
+     2170.3809,
+     727.015
+    ],
+    "aspect": 2.9853,
+    "n_geometry": 1,
+    "size_m": [
+     2.1704,
+     0.727
+    ]
+   },
+   "supplies": [
+    "MA4",
+    "SA7"
+   ]
+  },
+  {
+   "name": "MEDICAL AIR PLANT 4BAR",
+   "row": 25,
+   "description": "MEDICAL AIR PLANT 4BAR",
+   "role": "plant",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LWPOLYLINE": 1,
+     "MTEXT": 1
+    },
+    "texts": [
+     "MEDICAL AIR PLANT 4 BAR"
+    ],
+    "nested": [],
+    "size": [
+     2142.7986,
+     611.9463
+    ],
+    "aspect": 3.5016,
+    "n_geometry": 1,
+    "size_m": [
+     2.1428,
+     0.6119
+    ]
+   },
+   "supplies": [
+    "MA4"
+   ]
+  },
+  {
+   "name": "MEDICAL AIR PLANT 7BAR",
+   "row": 26,
+   "description": "MEDICAL AIR PLANT 7BAR",
+   "role": "plant",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LWPOLYLINE": 1,
+     "MTEXT": 1
+    },
+    "texts": [
+     "MEDICAL AIR PLANT 7 BAR"
+    ],
+    "nested": [],
+    "size": [
+     2142.7986,
+     611.9463
+    ],
+    "aspect": 3.5016,
+    "n_geometry": 1,
+    "size_m": [
+     2.1428,
+     0.6119
+    ]
+   },
+   "supplies": [
+    "SA7"
+   ]
+  },
+  {
+   "name": "MEDICAL VACUUM PLANT",
+   "row": 27,
+   "description": "MEDICAL VACUUM PLANT",
+   "role": "plant",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LWPOLYLINE": 1,
+     "MTEXT": 1
+    },
+    "texts": [
+     "MEDICAL VACUUM PLANT"
+    ],
+    "nested": [],
+    "size": [
+     2142.7986,
+     611.9463
+    ],
+    "aspect": 3.5016,
+    "n_geometry": 1,
+    "size_m": [
+     2.1428,
+     0.6119
+    ]
+   },
+   "supplies": [
+    "VAC"
+   ]
+  },
+  {
+   "name": "O2 MANIFOLD",
+   "row": 28,
+   "description": "OXYGEN MANIFOLD",
+   "role": "plant",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 2932,
+     "LWPOLYLINE": 717,
+     "MTEXT": 1
+    },
+    "texts": [
+     "OXYGEN MANIFOLD"
+    ],
+    "nested": [],
+    "size": [
+     3382.262,
+     318.0436
+    ],
+    "aspect": 10.6346,
+    "n_geometry": 3649,
+    "size_m": [
+     3.3823,
+     0.318
+    ]
+   },
+   "supplies": [
+    "O2"
+   ]
+  },
+  {
+   "name": "NITROUS OXIDE MANIFOLD",
+   "row": 29,
+   "description": "NITROUS OXIDE MANIFOLD",
+   "role": "plant",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 2932,
+     "LWPOLYLINE": 717,
+     "MTEXT": 1
+    },
+    "texts": [
+     "NITROUS OXIDE MANIFOLD"
+    ],
+    "nested": [],
+    "size": [
+     3382.262,
+     318.0436
+    ],
+    "aspect": 10.6346,
+    "n_geometry": 3649,
+    "size_m": [
+     3.3823,
+     0.318
+    ]
+   },
+   "supplies": [
+    "N2O"
+   ]
+  },
+  {
+   "name": "CARBON DIOXIDE MANIFOLD",
+   "row": 30,
+   "description": "CARBON DIOXIDE MANIFOLD",
+   "role": "plant",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 2932,
+     "LWPOLYLINE": 717,
+     "MTEXT": 1
+    },
+    "texts": [
+     "CARBON DIOXIDE MANIFOLD"
+    ],
+    "nested": [],
+    "size": [
+     3382.262,
+     318.0436
+    ],
+    "aspect": 10.6346,
+    "n_geometry": 3649,
+    "size_m": [
+     3.3823,
+     0.318
+    ]
+   },
+   "supplies": [
+    "CO2"
+   ]
+  },
+  {
+   "name": "SHAFT UP STREAM",
+   "row": 31,
+   "description": "SHAFT UP STREAM",
+   "role": "shaft_mark",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 9,
+     "LWPOLYLINE": 1,
+     "MTEXT": 1
+    },
+    "texts": [
+     "SHAFT UP STREAM"
+    ],
+    "nested": [],
+    "size": [
+     1798.421,
+     663.4639
+    ],
+    "aspect": 2.7107,
+    "n_geometry": 10,
+    "size_m": [
+     1.7984,
+     0.6635
+    ]
+   },
+   "direction": "up"
+  },
+  {
+   "name": "SHAFT DOWN STREAM",
+   "row": 32,
+   "description": "SHAFT DOWN STREAM",
+   "role": "shaft_mark",
+   "unit_type": null,
+   "services": null,
+   "services_basis": "not a unit that takes services",
+   "gases": [],
+   "rooms_text": [],
+   "room_kinds": [],
+   "fingerprint": {
+    "types": {
+     "LINE": 9,
+     "LWPOLYLINE": 1,
+     "MTEXT": 1
+    },
+    "texts": [
+     "SHAFT DOWN STREAM"
+    ],
+    "nested": [],
+    "size": [
+     1798.421,
+     663.4639
+    ],
+    "aspect": 2.7107,
+    "n_geometry": 10,
+    "size_m": [
+     1.7984,
+     0.6635
+    ]
+   },
+   "direction": "down"
+  }
+ ],
+ "fingerprint_twins": [],
+ "problems": []
+}
