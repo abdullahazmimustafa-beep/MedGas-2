@@ -564,7 +564,19 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
     if units and any(u["id"] not in grouped for u in units) and not any(c["kind"] in ("valve_box", "riser", "corridors") for c in cards):
         why.append("some accepted units have no accepted valve box")
     cards.sort(key=lambda c: (CARD_ORDER.index(c["kind"]), -c["impact"], c["floor"] or "", c["id"]))
-    ready = bool(units) and bool(grouped) and not any(c["kind"] in ("corridors", "riser", "valve_box") for c in cards)
+    # what is settled is routed; a floor still waiting for its corridors, riser or valve boxes keeps its units, unrouted
+    # and listed with the reason, and the run says INCOMPLETE (it never waits for every floor to route one)
+    for u in units:
+        if u["id"] in grouped:
+            continue
+        fname = u["floor_name"]
+        if A[u["floor"]]["confirmed"] is None:
+            u["not_routed_reason"] = f"the corridors of {fname} are not confirmed"
+        elif u["floor"] not in risers:
+            u["not_routed_reason"] = f"no riser is settled on {fname} (a riser is never invented)"
+        else:
+            u["not_routed_reason"] = "its valve box is not accepted, or none could be proposed"
+    ready = bool(grouped)
     return {"cards": cards, "rooms": rooms, "units": units, "proposed_units": proposed, "valve_boxes": boxes, "risers": risers,
             "items": items, "ready": ready, "why_not_ready": sorted(set(why)) if not ready else [], "analysis": A,
             "found": found, "kept_handles": sorted(kept_ids),

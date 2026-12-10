@@ -58,6 +58,8 @@ def check(units, net, f, access=None, room_names=None, open_items=(), open_cards
         rows.append(dict(base, state="COMPLETE" if not missing else "INCOMPLETE", connected=got, missing=missing))
         if missing:
             why = _reason(u, fails.get(u["id"]) or floor_fail.get(fid), access, room_names)
+            if not got and u.get("not_routed_reason"):
+                why = u["not_routed_reason"]
             if why is None:
                 why = ("its valve box was not accepted or not reached" if not got else
                        f"{', '.join(missing)} is not on the run that reaches the unit")

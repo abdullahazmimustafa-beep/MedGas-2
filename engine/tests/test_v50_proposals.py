@@ -144,3 +144,17 @@ def test_proposals_are_deterministic():
     truth, S, rec, _ = read()
     a = PR.propose(S, rec, {}); b = PR.propose(S, rec, {})
     assert json.dumps(a["cards"], sort_keys=True, default=str) == json.dumps(b["cards"], sort_keys=True, default=str)
+
+
+def test_a_floor_that_is_settled_is_routed_while_another_still_waits():
+    two = [dict(WARD_FLOOR), dict(WARD_FLOOR, title="SECOND FLOOR PLAN")]
+    truth, S, rec, _ = read(two)
+    R, ans = settle(S, rec)
+    first = S["floors"][0].name
+    ans2 = dict(ans, risers={k: v for k, v in ans["risers"].items() if k == first},
+                valve_boxes={k: v for k, v in ans["valve_boxes"].items() if k.startswith(first)})
+    R2 = PR.propose(S, rec, ans2)
+    assert R2["ready"] is True and "riser" in {c["kind"] for c in R2["cards"]}
+    waiting = [u for u in R2["units"] if u["floor_name"] != first]
+    assert waiting and all("no riser is settled" in u["not_routed_reason"] for u in waiting)
+    assert all("not_routed_reason" not in u for u in R2["units"] if u["floor_name"] == first)
