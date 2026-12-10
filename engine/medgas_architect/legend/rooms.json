@@ -2,24 +2,259 @@
  "note": "Room kinds the legend's description rows name, with the words that name such a room in a drawing (several languages; case, accents and spacing ignored). 'department' is the calculation department of the approved flow formulas the kind is calculated with (the calculation rules are unchanged in 5.0). Order matters: the first kind whose pattern matches wins, so specific kinds come before general ones.",
  "basis": "kinds: the legend rows of 2026-12-10; words: general hospital vocabulary, provisional until checked on drawings prepared with the legend",
  "kinds": [
-  {"id": "nicu", "department": "nicu", "words": ["\\bNICU\\b", "NEONATAL\\s*(ICU|INTENSIVE)", "PREMATURE", "\\bSCBU\\b", "الخدج", "YENİDOĞAN\\s*YOĞUN", "NEONATOLOGIE"]},
-  {"id": "critical", "department": "critical", "words": ["\\bICU\\b", "\\bCCU\\b", "\\bPICU\\b", "\\bNCU\\b", "\\bRCU\\b", "\\bHDU\\b", "\\bITU\\b", "INTENSIVE\\s*CARE", "CRITICAL\\s*CARE", "HIGH\\s*DEPENDENCY", "العناية", "الانعاش\\s*المركز", "YOĞUN\\s*BAKIM", "SOINS\\s*INTENSIFS", "REANIMATION"]},
-  {"id": "anaesthetic_room", "department": "theatre", "words": ["AN(A)?ESTHETIC", "AN(A)?ESTHESIA", "INDUCTION", "التخدير", "ANESTEZ", "ANESTHESIE"]},
-  {"id": "ot_recovery", "department": "recovery", "words": ["RECOVERY", "\\bPACU\\b", "POST\\s*OP", "POST[-\\s]*ANAESTH", "الافاقة", "الإفاقة", "DERLENME", "UYANMA", "SALLE\\s*DE\\s*REVEIL"]},
-  {"id": "theatre", "department": "theatre", "words": ["^\\s*O\\.?T\\.?\\b", "\\bO\\.?T\\.?\\s*[-#.]?\\s*\\d", "\\bO\\.?R\\.?\\s*[-#.]?\\s*\\d", "^\\s*O\\.?R\\.?\\s*$", "OPERATING", "OPERATION\\s*(ROOM|THEAT)", "THEATRE", "THEATER", "العمليات", "AMELİYAT", "AMELIYAT", "BLOC\\s*OPERATOIRE", "SALLE\\s*D.?OPERATION"]},
-  {"id": "resuscitation", "department": "emergency", "words": ["RESUS", "TRAUMA", "\\bSHOCK\\s*ROOM", "الانعاش", "الإنعاش", "الصدمات", "RESÜSİTASYON", "TRAVMA", "DECHOCAGE"]},
-  {"id": "ldr", "department": "ldr", "words": ["\\bLDR", "DELIVERY", "LABOU?R", "BIRTH", "الولادة", "DOĞUM", "ACCOUCHEMENT"]},
-  {"id": "endoscopy", "department": "treatment", "words": ["ENDOSCOP", "التنظير", "ENDOSKOP"]},
-  {"id": "plaster", "department": "treatment", "words": ["PLASTER", "\\bCAST\\s*ROOM", "الجبس", "ALÇI", "PLATRE"]},
-  {"id": "mri", "department": "radiology", "words": ["\\bMRI\\b", "MAGNETIC\\s*RESONANCE", "الرنين", "\\bMR\\s*ROOM", "\\bIRM\\b"]},
-  {"id": "angiography", "department": "radiology", "words": ["ANGIO", "CATH\\s*LAB", "القسطرة", "ANJİYO"]},
-  {"id": "linac", "department": "radiology", "words": ["LINEAC", "LINAC", "LINEAR\\s*ACCELERATOR", "\\bBUNKER", "المعجل"]},
-  {"id": "cat_room", "department": "radiology", "words": ["\\bCAT\\s*ROOM", "\\bCAT\\s*SCAN", "^\\s*CAT\\s*$"]},
-  {"id": "special_procedures", "department": "treatment", "words": ["SPECIAL\\s*PROCEDURE", "PROCEDURE\\s*ROOM", "MINOR\\s*(OP|SURG|PROCEDURE)", "الاجراءات"]},
-  {"id": "diagnostic_recovery", "department": "recovery", "words": ["HOLDING", "DIAGNOSTIC\\w*\\s*RECOVERY"]},
-  {"id": "imaging", "department": "radiology", "words": ["X\\s*-?\\s*RAY", "ULTRA\\s*SOUND", "\\bCT\\b", "CT\\s*-?\\s*SCAN", "UROGRAPH", "FLUOROSCOP", "TOMOGRAPH", "RADIOLOG", "RADIOGRAPH", "MAMMO", "الاشعة", "الأشعة", "السونار", "RÖNTGEN", "RONTGEN", "RADIOLOGIE", "ECHOGRAPH"]},
-  {"id": "examination", "department": "treatment", "words": ["EXAM", "CONSULT", "\\bCLINIC\\b", "TREATMENT", "الفحص", "العلاج", "MUAYENE", "CONSULTATION"]},
-  {"id": "general_purpose", "department": "treatment", "words": ["GENERAL\\s*PURPOSE"]},
-  {"id": "ward", "department": "ward", "words": ["DAILY\\s*PATIENT", "PATIENT\\s*(ROOM|BED)", "\\bWARD\\b", "SINGLE\\s*ROOM", "DOUBLE\\s*ROOM", "\\bBED\\s*ROOM", "\\b\\d+\\s*BEDS?\\b", "ISOLATION", "\\bVIP\\b", "\\bSUITE\\b", "IN\\s*-?\\s*PATIENT", "الردهة", "رقود", "غرفة\\s*مريض", "HASTA\\s*ODASI", "CHAMBRE"]}
+  {
+   "id": "nicu",
+   "department": "nicu",
+   "words": [
+    "\\bNICU\\b",
+    "NEONATAL\\s*(ICU|INTENSIVE)",
+    "PREMATURE",
+    "\\bSCBU\\b",
+    "الخدج",
+    "YENİDOĞAN\\s*YOĞUN",
+    "NEONATOLOGIE"
+   ]
+  },
+  {
+   "id": "critical",
+   "department": "critical",
+   "words": [
+    "\\bICU\\b",
+    "\\bCCU\\b",
+    "\\bPICU\\b",
+    "\\bNCU\\b",
+    "\\bRCU\\b",
+    "\\bHDU\\b",
+    "\\bITU\\b",
+    "INTENSIVE\\s*CARE",
+    "CRITICAL\\s*CARE",
+    "HIGH\\s*DEPENDENCY",
+    "العناية",
+    "الانعاش\\s*المركز",
+    "YOĞUN\\s*BAKIM",
+    "SOINS\\s*INTENSIFS",
+    "REANIMATION"
+   ]
+  },
+  {
+   "id": "anaesthetic_room",
+   "department": "theatre",
+   "words": [
+    "AN(A)?ESTHETIC",
+    "AN(A)?ESTHESIA",
+    "INDUCTION",
+    "التخدير",
+    "ANESTEZ",
+    "ANESTHESIE"
+   ]
+  },
+  {
+   "id": "diagnostic_recovery",
+   "department": "recovery",
+   "words": [
+    "HOLDING",
+    "DIAGNOSTIC\\w*\\s*RECOVERY",
+    "RECOVERY\\s+IN\\s+DIAGNOSTIC"
+   ]
+  },
+  {
+   "id": "ot_recovery",
+   "department": "recovery",
+   "words": [
+    "RECOVERY",
+    "\\bPACU\\b",
+    "POST\\s*OP",
+    "POST[-\\s]*ANAESTH",
+    "الافاقة",
+    "الإفاقة",
+    "DERLENME",
+    "UYANMA",
+    "SALLE\\s*DE\\s*REVEIL"
+   ]
+  },
+  {
+   "id": "theatre",
+   "department": "theatre",
+   "words": [
+    "^\\s*O\\.?T\\.?\\b",
+    "\\bO\\.?T\\.?\\s*[-#.]?\\s*\\d",
+    "\\bO\\.?R\\.?\\s*[-#.]?\\s*\\d",
+    "^\\s*O\\.?R\\.?\\s*$",
+    "OPERATING",
+    "OPERATION\\s*(ROOM|THEAT)",
+    "THEATRE",
+    "THEATER",
+    "العمليات",
+    "AMELİYAT",
+    "AMELIYAT",
+    "BLOC\\s*OPERATOIRE",
+    "SALLE\\s*D.?OPERATION"
+   ]
+  },
+  {
+   "id": "resuscitation",
+   "department": "emergency",
+   "words": [
+    "RESUS",
+    "TRAUMA",
+    "\\bSHOCK\\s*ROOM",
+    "الانعاش",
+    "الإنعاش",
+    "الصدمات",
+    "RESÜSİTASYON",
+    "TRAVMA",
+    "DECHOCAGE"
+   ]
+  },
+  {
+   "id": "ldr",
+   "department": "ldr",
+   "words": [
+    "\\bLDR",
+    "DELIVERY",
+    "LABOU?R",
+    "BIRTH",
+    "الولادة",
+    "DOĞUM",
+    "ACCOUCHEMENT"
+   ]
+  },
+  {
+   "id": "endoscopy",
+   "department": "treatment",
+   "words": [
+    "ENDOSCOP",
+    "التنظير",
+    "ENDOSKOP"
+   ]
+  },
+  {
+   "id": "plaster",
+   "department": "treatment",
+   "words": [
+    "PLASTER",
+    "\\bCAST\\s*ROOM",
+    "الجبس",
+    "ALÇI",
+    "PLATRE"
+   ]
+  },
+  {
+   "id": "mri",
+   "department": "radiology",
+   "words": [
+    "\\bMRI\\b",
+    "MAGNETIC\\s*RESONANCE",
+    "الرنين",
+    "\\bMR\\s*ROOM",
+    "\\bIRM\\b"
+   ]
+  },
+  {
+   "id": "angiography",
+   "department": "radiology",
+   "words": [
+    "ANGIO",
+    "CATH\\s*LAB",
+    "القسطرة",
+    "ANJİYO"
+   ]
+  },
+  {
+   "id": "linac",
+   "department": "radiology",
+   "words": [
+    "LINEAC",
+    "LINAC",
+    "LINEAR\\s*ACCELERATOR",
+    "\\bBUNKER",
+    "المعجل"
+   ]
+  },
+  {
+   "id": "cat_room",
+   "department": "radiology",
+   "words": [
+    "\\bCAT\\s*ROOM",
+    "\\bCAT\\s*SCAN",
+    "^\\s*CAT\\s*$"
+   ]
+  },
+  {
+   "id": "special_procedures",
+   "department": "treatment",
+   "words": [
+    "SPECIAL\\s*PROCEDURE",
+    "PROCEDURE\\s*ROOM",
+    "MINOR\\s*(OP|SURG|PROCEDURE)",
+    "الاجراءات"
+   ]
+  },
+  {
+   "id": "imaging",
+   "department": "radiology",
+   "words": [
+    "X\\s*-?\\s*RAY",
+    "ULTRA\\s*SOUND",
+    "\\bCT\\b",
+    "CT\\s*-?\\s*SCAN",
+    "UROGRAPH",
+    "FLUOROSCOP",
+    "TOMOGRAPH",
+    "RADIOLOG",
+    "RADIOGRAPH",
+    "MAMMO",
+    "الاشعة",
+    "الأشعة",
+    "السونار",
+    "RÖNTGEN",
+    "RONTGEN",
+    "RADIOLOGIE",
+    "ECHOGRAPH"
+   ]
+  },
+  {
+   "id": "examination",
+   "department": "treatment",
+   "words": [
+    "EXAM",
+    "CONSULT",
+    "\\bCLINIC\\b",
+    "TREATMENT",
+    "الفحص",
+    "العلاج",
+    "MUAYENE",
+    "CONSULTATION"
+   ]
+  },
+  {
+   "id": "general_purpose",
+   "department": "treatment",
+   "words": [
+    "GENERAL\\s*PURPOSE"
+   ]
+  },
+  {
+   "id": "ward",
+   "department": "ward",
+   "words": [
+    "DAILY\\s*PATIENT",
+    "PATIENT\\s*(ROOM|BED)",
+    "\\bWARD\\b",
+    "SINGLE\\s*ROOM",
+    "DOUBLE\\s*ROOM",
+    "\\bBED\\s*ROOM",
+    "\\b\\d+\\s*BEDS?\\b",
+    "ISOLATION",
+    "\\bVIP\\b",
+    "\\bSUITE\\b",
+    "IN\\s*-?\\s*PATIENT",
+    "الردهة",
+    "رقود",
+    "غرفة\\s*مريض",
+    "HASTA\\s*ODASI",
+    "CHAMBRE"
+   ]
+  }
  ]
 }

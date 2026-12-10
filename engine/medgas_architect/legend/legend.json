@@ -1167,7 +1167,7 @@
     "Holding and recovery IN Diagnostics departments"
    ],
    "room_kinds": [
-    "ot_recovery"
+    "diagnostic_recovery"
    ],
    "fingerprint": {
     "types": {

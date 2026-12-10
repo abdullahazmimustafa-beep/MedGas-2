@@ -1,0 +1,570 @@
+"""Block proposals of the legend mode (engine 5.0, design items 2, 3 and 5): what the engine proposes and asks.
+
+    R = propose(state, recognised, answers)          # answers: the "legend" section of the answers file ({} = none)
+    answers2 = recommended(R["cards"], answers)      # every card answered as suggested (tests and reports only)
+
+Nothing proposed is used without an answer: ``R["units"]``, accepted valve boxes and risers hold only what the engineer
+(or an exactly matching learned answer, engine ``learning.py``) settled. ``R["cards"]`` are the picture questions still
+open, in order: sheet frames, look-alike legend blocks, corridors per floor, the block of each room kind, capacity of
+bridges and columns, the places per room kind, risers, valve boxes. Later questions depend on earlier answers (a valve
+box needs confirmed corridors and accepted units), so the cards are asked in rounds.
+
+Rules (general; settings in ``SETTINGS`` with their bases, all provisional):
+  room kind       the first room text a legend room word reads (legend/rooms.json, several languages)
+  block           the legend terminal units whose description row names that kind; several candidates = no suggestion
+  count / place   one unit per drawn patient position, at its head wall ("bed head"); no position drawn: one unit on
+                  the wall facing the room's corridor door, ASSUMED. Bridges and columns: positions / capacity (asked).
+                  Pendants: one per drawn table, else one at the room's middle, ASSUMED.
+  drawn blocks    a room that already holds recognised legend units keeps them and gets no proposal
+  riser           candidates: legend shaft marks and shaft regions, taken at the nearest confirmed-corridor point
+  valve box       units grouped by calculation department and floor (single linkage ``zone_link_m`` between room doors,
+                  at most ``max_zone_units``); the box stands in the corridor beside the door, of the group, nearest
+                  the riser; block: the legend valve box with exactly the group's gases, else the smallest that holds them
+Answers keys are stable for one drawing (floor names, centroids in metres, labels), not region numbers alone.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+
+import numpy as np
+
+from ..legend import library
+from ..understand import corridors as CO
+from .. import answers as AN
+
+SETTINGS = {
+    "zone_link_m": 30.0, "max_zone_units": 16,          # the engine's existing zone rule (planner v1.0), unchanged
+    "riser_reach_m": 3.0,                               # provisional: a shaft serves the corridor it touches
+    "box_search_m": 1.5, "box_wall_m": 0.5,             # provisional: where a valve box stands beside a door
+    "wall_search_m": 1.0,                               # the head wall is within this of a head point (demand.py)
+    "example_rooms": 6,
+}
+GAS_ORDER = library.GAS_ORDER
+SKIP_KINDS = ("outside", "exterior", "shaft")
+CARD_ORDER = ["sheet_frame", "legend_block", "corridors", "room_block", "unit_capacity", "unit_place", "riser", "valve_box"]
+TITLES = {"sheet_frame": "Is this outline a sheet frame or the building?",
+          "legend_block": "Is this block one of the standard blocks?",
+          "corridors": "Which of the marked areas are corridors?",
+          "room_block": "Which standard block serves these rooms?",
+          "unit_capacity": "How many patients does one unit serve?",
+          "unit_place": "Place the units as shown?",
+          "riser": "Where does the riser serve this floor?",
+          "valve_box": "Place the valve boxes as shown?"}
+WRITES = {"sheet_frame": "frames", "legend_block": "legend_blocks", "corridors": "corridors", "room_block": "room_blocks",
+          "unit_capacity": "unit_capacity", "unit_place": "unit_places", "riser": "risers", "valve_box": "valve_boxes"}
+REUSABLE = ("legend_block", "room_block", "unit_capacity", "unit_place")     # evidence that does not belong to one drawing
+
+
+def _hash(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str).encode()).hexdigest()[:16]
+
+
+def _m(xy, f):
+    return [round(float(xy[0]) * f, 2), round(float(xy[1]) * f, 2)]
+
+
+def _card(kind, floor, subjects, picture, answers, suggestion, default, evidence, impact):
+    cid = _hash([kind, floor, sorted(s["key"] for s in subjects)])
+    return {"id": cid, "kind": kind, "stage": "legend", "title": TITLES[kind], "floor": floor, "subjects": subjects, "picture": picture,
+            "image": f"questions/{cid}.png", "answers": answers,
+            "suggestion": {"by": "engine", "answers": suggestion} if suggestion else None, "default": default,
+            "writes": WRITES[kind], "impact": impact,
+            "signature": {"kind": kind, "evidence": evidence, "reusable": kind in REUSABLE}}
+
+
+def _bbox_of(boxes, pad):
+    return [round(min(b[0] for b in boxes) - pad, 3), round(min(b[1] for b in boxes) - pad, 3),
+            round(max(b[2] for b in boxes) + pad, 3), round(max(b[3] for b in boxes) + pad, 3)]
+
+
+def _region_sig(reg, floor_name, f):
+    return AN.signature_of(reg, floor_name, f)
+
+
+def _wall_normal(sp, xy, f):
+    """Unit vector from the point to the nearest wall within wall_search_m (4 directions), or None."""
+    r0, c0 = sp.cell_of(*xy)
+    n = int(SETTINGS["wall_search_m"] / (sp.cell * f)) + 1
+    best = None
+    for dr, dc in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        for k in range(0, n + 1):
+            r, c = r0 + dr * k, c0 + dc * k
+            if not (0 <= r < sp.shape[0] and 0 <= c < sp.shape[1]):
+                break
+            if sp.barrier[r, c]:
+                if best is None or k < best[0]:
+                    best = (k, (dc, dr))
+                break
+    return best[1] if best else None
+
+
+def _unit_geometry(xy, normal, block, f):
+    """(angle of the long axis in degrees, bbox, obb) of a unit of the legend's size standing at ``xy`` along its wall."""
+    lo, sh = (v / f for v in block["fingerprint"]["size_m"])
+    ax = (-normal[1], normal[0]) if normal else (1.0, 0.0)
+    ang = math.degrees(math.atan2(ax[1], ax[0])) % 180.0
+    hx, hy = (abs(ax[0]) * lo + abs(ax[1]) * sh) / 2, (abs(ax[1]) * lo + abs(ax[0]) * sh) / 2
+    return ang, (xy[0] - hx, xy[1] - hy, xy[0] + hx, xy[1] + hy), (xy[0], xy[1], lo, sh, ang)
+
+
+def _facing_wall(sp, opening, rid, f):
+    """The point on the wall facing a door: from the opening's middle straight into the room to the first wall."""
+    reg = sp.regions[rid]
+    ox, oy = opening["xy"]
+    if opening["horizontal"]:
+        d = (0, 1 if reg.centroid[1] > oy else -1)
+    else:
+        d = (1 if reg.centroid[0] > ox else -1, 0)
+    r, c = sp.cell_of(ox, oy)
+    k = int(rid[1:])
+    last, entered = None, False
+    for _ in range(max(sp.shape)):
+        r += d[1]; c += d[0]
+        if not (0 <= r < sp.shape[0] and 0 <= c < sp.shape[1]):
+            break
+        if sp.barrier[r, c]:
+            if entered:
+                break
+            continue
+        if sp.labels[r, c] == k:
+            entered, last = True, (r, c)
+        elif entered:
+            break
+    if last is None:
+        return None, None
+    return sp.xy_of(*last), d
+
+
+def _positions(state, fid, rid):
+    from ..understand.classify import PATIENT_ROLES
+    out = [x for x in state["demands"] if x.floor == fid and x.region == rid and x.position_type in PATIENT_ROLES and x.status != "unresolved"]
+    return sorted(out, key=lambda x: (round(x.xy[0], 4), round(x.xy[1], 4), x.id))
+
+
+def _confirmed(state, answers, names):
+    """({floor: [region ids]} for floors with a corridor answer, orphans)."""
+    f = state["f"]
+    conf, orphans = {}, []
+    for a in answers.get("corridors") or []:
+        fid = next((k for k, n in names.items() if n == a["signature"].get("floor_name")), None)
+        sp = state["spaces"].get(fid) if fid else None
+        hit = None
+        if sp is not None:
+            for rid, reg in sp.regions.items():
+                if AN._orphan_reason(reg, a["signature"], f, names[fid]) is None:
+                    hit = rid
+                    break
+        if hit is None:
+            orphans.append({"what": "corridor answer", "label": a["signature"].get("label", ""), "where_m": a["signature"].get("centroid_m"),
+                            "why": "no region of this drawing matches the answered signature"})
+            if fid:
+                conf.setdefault(fid, [])
+            continue
+        conf.setdefault(fid, [])
+        if a.get("corridor"):
+            conf[fid].append(hit)
+    return conf, orphans
+
+
+def propose(state, recognised, answers, legend=None, frames=None):
+    lib = legend or library.load()
+    answers = answers or {}
+    f = state["f"]
+    floors = [fl for fl in state["floors"] if not fl.auxiliary and fl.id in state["spaces"]]
+    names = {fl.id: fl.name for fl in floors}
+    cards, items, why = [], [], []
+
+    # ---- sheet frames the reading could not settle
+    for q in (frames or {}).get("questions") or []:
+        fid = next((fl.id for fl in floors if not (q["bbox"][2] < fl.bbox[0] or q["bbox"][0] > fl.bbox[2] or q["bbox"][3] < fl.bbox[1] or q["bbox"][1] > fl.bbox[3])), None)
+        if fid is None:
+            continue
+        key = "|".join(str(v) for v in q["bbox_m"])
+        cards.append(_card("sheet_frame", fid, [{"key": key, "bbox_m": q["bbox_m"], "reason": q["reason"]}],
+                           {"floor": fid, "bbox": _bbox_of([q["bbox"]], 2.0 / f), "marks": [], "regions": [], "outline": list(q["bbox"])},
+                           [{"value": "frame", "text": "sheet frame"}, {"value": "building", "text": "part of the building"}], None,
+                           {"answer": "kept", "note": "kept as drawn and listed"}, {"bbox_m": q["bbox_m"], "reason": q["reason"]}, 1))
+
+    # ---- legend blocks in the drawing
+    lb = answers.get("legend_blocks") or {}
+    found = []
+    asked = {}
+    for r in recognised:
+        block, ev = r["block"], r["evidence"]
+        if r["question"]:
+            a = lb.get(r["name"])
+            if a is None:
+                asked.setdefault(r["name"], []).append(r)
+                continue
+            if a == "none" or a not in lib.by_name:
+                continue
+            block, ev = a, "engineer"
+        if block:
+            found.append(dict(r, block=block, evidence=ev))
+    for name in sorted(asked):
+        rs = asked[name]
+        r0 = rs[0]
+        fid = next((fl.id for fl in floors if fl.bbox[0] <= r0["xy"][0] <= fl.bbox[2] and fl.bbox[1] <= r0["xy"][1] <= fl.bbox[3]), floors[0].id if floors else None)
+        cands = r0["question"]["candidates"]
+        cards.append(_card("legend_block", fid, [{"key": name, "inserts": len(rs), "reason": r0["question"]["reason"]}],
+                           {"floor": fid, "bbox": _bbox_of([r0["bbox"]], 1.5 / f), "marks": [[round(r0["xy"][0], 3), round(r0["xy"][1], 3), name]], "regions": []},
+                           [{"value": c, "text": c} for c in cands] + [{"value": "none", "text": "not a standard block"}], None,
+                           {"answer": "none", "note": "not read as a standard block; listed"},
+                           {"candidates": cands, "reason": r0["question"]["reason"], "block_name": library.norm_name(name)}, len(rs)))
+
+    def floor_of(xy):
+        return next((fl.id for fl in floors if fl.bbox[0] <= xy[0] <= fl.bbox[2] and fl.bbox[1] <= xy[1] <= fl.bbox[3]), None)
+
+    # ---- corridors
+    confirmed, orphans = _confirmed(state, answers, names)
+    items += [{"code": "L-ANSWER-ORPHAN", "level": "fix", "message": f"A corridor answer ({o['label'] or 'unnamed'}) matches no region of this drawing: not applied.",
+               "where_m": o["where_m"]} for o in orphans]
+    A = CO.analyse(state, confirmed)
+    for fl in floors:
+        a = A[fl.id]
+        if a["confirmed"] is not None:
+            continue
+        sp = state["spaces"][fl.id]
+        subs = [{"key": f"{fl.id}|{p['region']}", "floor": fl.id, "region": p["region"], "label": p["label"], "proposal": p["proposal"],
+                 "evidence": p["evidence"], "area_m2": p["area_m2"], "signature": _region_sig(sp.regions[p["region"]], fl.name, f)}
+                for p in a["corridors"]]
+        if not subs:
+            why.append(f"{fl.name}: no corridor could be proposed")
+            items.append({"code": "L-NO-CORRIDOR", "level": "fix", "floor": fl.name,
+                          "message": f"{fl.name}: no region reads as a corridor (no corridor word, no long narrow space with doors): nothing can be routed on this floor."})
+            continue
+        why.append(f"{fl.name}: corridors not confirmed")
+        cards.append(_card("corridors", fl.id, subs,
+                           {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox], "regions": [s["region"] for s in subs],
+                            "marks": [[*sp.regions[s["region"]].centroid, s["region"]] for s in subs]},
+                           [{"value": "corridor", "text": "corridor"}, {"value": "not corridor", "text": "not a corridor"}],
+                           {s["key"]: ("corridor" if s["proposal"] == "corridor" else "not corridor") for s in subs},
+                           {"answer": "not confirmed", "note": "nothing is routed on this floor until the corridors are confirmed"},
+                           {"floor": fl.name, "regions": [s["signature"] for s in subs]}, len(subs) + 1000))
+
+    # ---- rooms and their blocks
+    rb = answers.get("room_blocks") or {}
+    cap = answers.get("unit_capacity") or {}
+    places = answers.get("unit_places") or {}
+    terminals_found = [r for r in found if lib.by_name[r["block"]]["role"] == "terminal_unit"]
+    rooms, by_kind = [], {}
+    for fl in floors:
+        sp = state["spaces"][fl.id]
+        corr = set(A[fl.id]["confirmed"] or [])
+        for rid in sorted(sp.regions, key=lambda r: int(r[1:])):
+            reg = sp.regions[rid]
+            if reg.kind in SKIP_KINDS or rid in corr:
+                continue
+            kind = next((k for k in (library.kind_of_text(t) for _, t in reg.labels) if k), None)
+            if kind is None:
+                continue
+            cands = [b["name"] for b in lib.units_for_room_kind(kind)]
+            if not cands:
+                continue
+            label = next(t for _, t in reg.labels if library.kind_of_text(t) == kind)
+            room = {"floor": fl.id, "floor_name": fl.name, "region": rid, "label": label, "room_kind": kind, "candidates": cands,
+                    "block": None, "access": A[fl.id]["access"].get(rid, {}).get("state"), "centroid": tuple(reg.centroid), "bbox": tuple(reg.bbox),
+                    "positions": len(_positions(state, fl.id, rid))}
+            rooms.append(room)
+            by_kind.setdefault(kind, []).append(room)
+    for kind in sorted(by_kind):
+        rs = by_kind[kind]
+        a = rb.get(kind)
+        if a is not None:
+            for r in rs:
+                r["block"] = a if a in lib.by_name else None
+                r["answered"] = a
+            continue
+        cands = rs[0]["candidates"]
+        ex = [r for r in rs if r["floor"] == rs[0]["floor"]][:SETTINGS["example_rooms"]]
+        cards.append(_card("room_block", rs[0]["floor"],
+                           [{"key": kind, "rooms": len(rs), "labels": sorted({r["label"] for r in rs})[:12],
+                             "positions_drawn": sum(r["positions"] for r in rs)}],
+                           {"floor": rs[0]["floor"], "bbox": _bbox_of([r["bbox"] for r in ex], 1.5 / f), "regions": [r["region"] for r in ex],
+                            "marks": [[*r["centroid"], r["label"]] for r in ex]},
+                           [{"value": c, "text": c, "description": lib.by_name[c]["description"]} for c in cands]
+                           + [{"value": "none", "text": "no medical gas unit in these rooms"}],
+                           {kind: cands[0]} if len(cands) == 1 else None,
+                           {"answer": "none", "note": "no unit is placed in these rooms; they are listed"},
+                           {"room_kind": kind, "candidates": cands}, len(rs)))
+
+    # ---- units
+    proposed, kept_ids = [], set()
+    pending_cap = {}
+    for room in rooms:
+        if not room["block"]:
+            continue
+        fid, rid = room["floor"], room["region"]
+        sp = state["spaces"][fid]
+        block = lib.by_name[room["block"]]
+        base = {"floor": fid, "floor_name": room["floor_name"], "region": rid, "room_label": room["label"], "room_kind": room["room_kind"],
+                "department": library.department_of_kind(room["room_kind"]), "access": room["access"]}
+        drawn = [r for r in terminals_found if floor_of(r["xy"]) == fid and (lambda g: g is not None and g.id == rid)(
+            sp.region_at((r["bbox"][0] + r["bbox"][2]) / 2, (r["bbox"][1] + r["bbox"][3]) / 2))]
+        if drawn:
+            for i, r in enumerate(sorted(drawn, key=lambda r: (r["xy"], r["handle"]))):
+                b = lib.by_name[r["block"]]
+                c = ((r["bbox"][0] + r["bbox"][2]) / 2, (r["bbox"][1] + r["bbox"][3]) / 2)
+                proposed.append(dict(base, id=f"U-{fid}-{rid}-D{i + 1}", block=b["name"], xy=c, angle=(r["obb"][4] if r["obb"] else 0.0),
+                                     bbox=tuple(r["bbox"]), obb=r["obb"], basis="drawn legend block", assumed=False, evidence=r["evidence"],
+                                     services=b["services"], gases=list(b["gases"]), unit_type=b["unit_type"], serves_positions=None,
+                                     place_key=None, drawn=True, handle=r["handle"]))
+                kept_ids.add(r["handle"])
+            continue
+        pos = _positions(state, fid, rid)
+        ut = block["unit_type"]
+        groups = None
+        if ut in ("bridge", "column"):
+            c = cap.get(block["name"])
+            if c is None:
+                pending_cap.setdefault(block["name"], []).append(room)
+                continue
+            c = max(1, int(c))
+            groups = [pos[i:i + c] for i in range(0, len(pos), c)] if pos else None
+        elif pos:
+            groups = [[p] for p in pos]
+        pts = []
+        if groups:
+            for g in groups:
+                xy = (sum(p.xy[0] for p in g) / len(g), sum(p.xy[1] for p in g) / len(g))
+                pts.append((xy, _wall_normal(sp, xy, f), "bed head", False, len(g)))
+        elif ut == "pendant":
+            pts.append((tuple(sp.regions[rid].centroid), None, "ASSUMED: the middle of the room (no table is drawn)", True, None))
+        else:
+            acc = A[fid]["access"].get(rid, {})
+            ops = [A[fid]["openings"][i] for i in acc.get("corridor_doors", [])]
+            door = next((o for o in ops if o["kind"] == "door"), ops[0] if ops else None)
+            xy, d = _facing_wall(sp, door, rid, f) if door else (None, None)
+            if xy is None:
+                items.append({"code": "L-NO-PLACE", "level": "fix", "floor": room["floor_name"], "where_m": _m(room["centroid"], f),
+                              "message": f"{room['floor_name']}, {room['label']}: no patient position is drawn and the room has no door onto a "
+                                         f"confirmed corridor ({room['access'] or 'access unknown'}): no place is proposed for its {block['name']}."})
+                continue
+            pts.append((xy, d, "ASSUMED: the wall facing the door (no patient position is drawn)", True, None))
+        for i, (xy, normal, basis, assumed, serves) in enumerate(pts):
+            ang, bbox, obb = _unit_geometry(xy, normal, block, f)
+            proposed.append(dict(base, id=f"U-{fid}-{rid}-{i + 1}", block=block["name"], xy=(float(xy[0]), float(xy[1])), angle=ang, bbox=bbox, obb=obb,
+                                 basis=basis, assumed=assumed, evidence="proposal", services=block["services"], gases=list(block["gases"]),
+                                 unit_type=ut, serves_positions=serves, place_key=f"{room['room_kind']}|{'assumed' if assumed else 'bed head'}",
+                                 drawn=False, handle=None))
+    for name in sorted(pending_cap):
+        rs = pending_cap[name]
+        b = lib.by_name[name]
+        ex = [r for r in rs if r["floor"] == rs[0]["floor"]][:SETTINGS["example_rooms"]]
+        cards.append(_card("unit_capacity", rs[0]["floor"],
+                           [{"key": name, "unit_type": b["unit_type"], "rooms": len(rs), "positions_drawn": sum(r["positions"] for r in rs),
+                             "services": b["services"]}],
+                           {"floor": rs[0]["floor"], "bbox": _bbox_of([r["bbox"] for r in ex], 1.5 / f), "regions": [r["region"] for r in ex],
+                            "marks": [[*r["centroid"], r["label"]] for r in ex]},
+                           [{"value": n, "text": f"{n} patient{'s' if n > 1 else ''} per unit"} for n in (1, 2, 3, 4)], {name: 1},
+                           {"answer": "not placed", "note": "no unit of this kind is placed until the capacity is given"},
+                           {"block": name, "services": b["services"]}, len(rs)))
+        why.append(f"capacity of {name} not given")
+    units = []
+    by_place = {}
+    for u in proposed:
+        if u["drawn"]:
+            units.append(u)
+        else:
+            by_place.setdefault(u["place_key"], []).append(u)
+    for key in sorted(by_place):
+        us = by_place[key]
+        a = places.get(key)
+        if a == "accept":
+            units += us
+            continue
+        if a == "skip":
+            items.append({"code": "L-PLACE-SKIPPED", "level": "confirm", "message": f"{len(us)} proposed unit(s) of {key.split('|')[0]} rooms were declined: none placed."})
+            continue
+        fid = us[0]["floor"]
+        ex = [u for u in us if u["floor"] == fid][:4 * SETTINGS["example_rooms"]]
+        kind, basis = key.split("|")
+        cards.append(_card("unit_place", fid,
+                           [{"key": key, "room_kind": kind, "basis": us[0]["basis"], "units": len(us), "rooms": len({(u["floor"], u["region"]) for u in us}),
+                             "block": us[0]["block"], "assumed": us[0]["assumed"]}],
+                           {"floor": fid, "bbox": _bbox_of([u["bbox"] for u in ex], 3.0 / f), "regions": sorted({u["region"] for u in ex}),
+                            "marks": [[round(u["xy"][0], 3), round(u["xy"][1], 3), "unit"] for u in ex], "units": [list(u["bbox"]) for u in ex]},
+                           [{"value": "accept", "text": "place them"}, {"value": "skip", "text": "do not place"}], {key: "accept"},
+                           {"answer": "not placed", "note": "the units are not placed and are listed"},
+                           {"room_kind": kind, "basis": "assumed" if us[0]["assumed"] else "bed head", "block": us[0]["block"]}, len(us)))
+    units.sort(key=lambda u: (u["floor"], int(u["region"][1:]), u["id"]))
+    if not units and not any(c["kind"] in ("room_block", "unit_place", "unit_capacity", "corridors") for c in cards):
+        why.append("no room of this drawing reads as a room kind of the legend: no unit is proposed")
+
+    # ---- risers
+    ra = answers.get("risers") or {}
+    risers = {}
+    unit_floors = sorted({u["floor"] for u in units})
+    for fl in floors:
+        conf = A[fl.id]["confirmed"]
+        if not conf or fl.id not in unit_floors:
+            continue
+        sp = state["spaces"][fl.id]
+        a = ra.get(fl.name)
+        if isinstance(a, dict) and a.get("xy_m"):
+            risers[fl.id] = {"xy": (a["xy_m"][0] / f, a["xy_m"][1] / f), "basis": a.get("basis", "answered by the engineer"), "accepted": True}
+            continue
+        if a == "none":
+            why.append(f"{fl.name}: the engineer gave no riser")
+            continue
+        cmask = CO.corridor_mask(sp, conf)
+        rr, cc = np.nonzero(cmask)
+        cands = []
+        if len(rr):
+            cx = sp.origin[0] + (cc + 0.5) * sp.cell; cy = sp.origin[1] + (rr + 0.5) * sp.cell
+            src = [("legend shaft mark " + r["block"], ((r["bbox"][0] + r["bbox"][2]) / 2, (r["bbox"][1] + r["bbox"][3]) / 2), r["bbox"])
+                   for r in found if lib.by_name[r["block"]]["role"] == "shaft_mark" and floor_of(r["xy"]) == fl.id]
+            src += [(f"shaft {rid}" + (f" ({g.labels[0][1]})" if g.labels else ""), tuple(g.centroid), g.bbox)
+                    for rid, g in sorted(sp.regions.items(), key=lambda kv: int(kv[0][1:])) if g.kind == "shaft"]
+            for xm in sorted(getattr(sp, "xmarks", None) or []):       # a box with both diagonals too small to be a region
+                c = ((xm[0] + xm[2]) / 2, (xm[1] + xm[3]) / 2)
+                g = sp.region_at(*c)
+                if g is None or g.kind != "shaft":
+                    src.append(("shaft (a box drawn with both diagonals)", c, xm))
+            for text, c, bb in src:
+                dx = np.maximum(np.maximum(bb[0] - cx, cx - bb[2]), 0); dy = np.maximum(np.maximum(bb[1] - cy, cy - bb[3]), 0)
+                dist = np.hypot(dx, dy)
+                near = dist <= SETTINGS["riser_reach_m"] / f
+                if not near.any():
+                    continue
+                d2 = np.where(near, np.hypot(cx - c[0], cy - c[1]), np.inf)
+                i = int(np.lexsort((cc, rr, np.round(d2, 6)))[0])
+                cands.append({"text": text, "xy": (float(cx[i]), float(cy[i])), "xy_m": _m((cx[i], cy[i]), f)})
+        seen, uniq = set(), []
+        for c in cands:
+            if tuple(c["xy_m"]) not in seen:
+                seen.add(tuple(c["xy_m"])); uniq.append(c)
+        opts = [{"value": f"c{i}", "text": f"{c['text']}: the corridor point beside it", "xy_m": c["xy_m"]} for i, c in enumerate(uniq)]
+        why.append(f"{fl.name}: riser not settled")
+        cards.append(_card("riser", fl.id, [{"key": fl.name, "candidates": len(uniq)}],
+                           {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox], "regions": [],
+                            "marks": [[round(c["xy"][0], 3), round(c["xy"][1], 3), f"c{i}"] for i, c in enumerate(uniq)]},
+                           opts + [{"value": "none", "text": "none of these (give the point in the answers file)"}],
+                           {fl.name: "c0"} if len(uniq) == 1 else None,
+                           {"answer": "no riser", "note": "nothing is routed on this floor: a riser is never invented"},
+                           {"floor": fl.name, "candidates": [c["xy_m"] for c in uniq]}, 900))
+        if not uniq:
+            items.append({"code": "L-NO-RISER", "level": "fix", "floor": fl.name,
+                          "message": f"{fl.name}: no shaft mark or shaft touches a confirmed corridor: give the riser point in the answers file "
+                                     "(legend.risers); nothing is routed on this floor until then."})
+
+    # ---- valve boxes
+    va = answers.get("valve_boxes") or {}
+    boxes = []
+    for fl in floors:
+        if fl.id not in risers:
+            continue
+        sp = state["spaces"][fl.id]
+        conf = A[fl.id]["confirmed"]
+        cmask = CO.corridor_mask(sp, conf)
+        from scipy import ndimage
+        clear = ndimage.distance_transform_edt(cmask) * sp.cell * f
+        ops = A[fl.id]["openings"]
+        mine = [u for u in units if u["floor"] == fl.id]
+
+        def anchor(u):
+            acc = A[fl.id]["access"].get(u["region"], {})
+            ids = acc.get("corridor_doors") or []
+            if ids:
+                rx = risers[fl.id]["xy"]
+                o = min((ops[i] for i in ids), key=lambda o: (round(math.dist(o["xy"], rx), 6), o["id"]))
+                return o["xy"], True
+            return tuple(sp.regions[u["region"]].centroid), False
+        by_dep = {}
+        for u in mine:
+            by_dep.setdefault(u["department"], []).append(u)
+        new = []
+        for dep in sorted(by_dep, key=str):
+            us = sorted(by_dep[dep], key=lambda u: (round(anchor(u)[0][0], 4), round(anchor(u)[0][1], 4), u["id"]))
+            link = SETTINGS["zone_link_m"] / f
+            groups = []
+            for u in us:                                    # single linkage in sorted order, then the cap
+                g = next((g for g in groups if any(math.dist(anchor(u)[0], anchor(v)[0]) <= link for v in g)), None)
+                if g is None:
+                    groups.append([u])
+                else:
+                    g.append(u)
+            for g in groups:
+                for k in range(0, len(g), SETTINGS["max_zone_units"]):
+                    new.append((dep, g[k:k + SETTINGS["max_zone_units"]]))
+        for gi, (dep, g) in enumerate(new):
+            gases = [x for x in GAS_ORDER if any(x in u["gases"] for u in g)]
+            unknown = [u["id"] for u in g if not u["gases"]]
+            rx = risers[fl.id]["xy"]
+            with_door = [u for u in g if anchor(u)[1]]
+            a_xy = min((anchor(u)[0] for u in (with_door or g)), key=lambda p: (round(math.dist(p, rx), 6), p))
+            r0, c0 = sp.cell_of(*a_xy)
+            n = int(SETTINGS["box_search_m"] / (sp.cell * f)) + 1
+            best = None
+            for r in range(max(0, r0 - n), min(sp.shape[0], r0 + n + 1)):
+                for c in range(max(0, c0 - n), min(sp.shape[1], c0 + n + 1)):
+                    if not cmask[r, c]:
+                        continue
+                    p = sp.xy_of(r, c)
+                    key = (clear[r, c] < SETTINGS["box_wall_m"], round(math.dist(p, rx), 6), r, c)
+                    if best is None or key < best[0]:
+                        best = (key, p)
+            sig = _hash([fl.name, dep, sorted(_m(u["xy"], f) for u in g)])
+            exact, larger = lib.valve_boxes_for(gases) if gases else ([], [])
+            pick = (exact or larger or [None])[0]
+            rec = {"key": f"{fl.name}|{sig}", "floor": fl.id, "floor_name": fl.name, "department": dep, "units": [u["id"] for u in g],
+                   "rooms": sorted({u["room_label"] for u in g}), "gases": gases, "block": pick["name"] if pick else None,
+                   "block_basis": "the box with exactly these gases" if exact else ("the smallest box that holds these gases" if larger else "no box of the legend holds these gases"),
+                   "xy": best[1] if best else None, "id": f"V-{fl.id}-{gi + 1}", "accepted": False, "units_without_services": unknown}
+            if pick is None or best is None:
+                items.append({"code": "L-NO-VALVE-BOX", "level": "fix", "floor": fl.name,
+                              "message": f"{fl.name}: no valve box can be proposed for {', '.join(rec['rooms'])} ("
+                                         + ("no corridor cell beside their door" if best is None else
+                                            ("their units state no services" if not gases else f"no legend box holds {', '.join(gases)}")) + ")."})
+            boxes.append(rec)
+        ask = [b for b in boxes if b["floor"] == fl.id and b["block"] and b["xy"] and va.get(b["key"]) is None]
+        for b in boxes:
+            if b["floor"] == fl.id and b["block"] and b["xy"] and va.get(b["key"]) == "accept":
+                b["accepted"] = True
+        if ask:
+            why.append(f"{fl.name}: valve boxes not confirmed")
+            cards.append(_card("valve_box", fl.id,
+                               [{"key": b["key"], "block": b["block"], "block_basis": b["block_basis"], "gases": b["gases"], "rooms": b["rooms"],
+                                 "units": len(b["units"]), "xy_m": _m(b["xy"], f)} for b in ask],
+                               {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox], "regions": [],
+                                "marks": [[round(b["xy"][0], 3), round(b["xy"][1], 3), b["id"]] for b in ask]},
+                               [{"value": "accept", "text": "place it"}, {"value": "skip", "text": "do not place"}],
+                               {b["key"]: "accept" for b in ask},
+                               {"answer": "not placed", "note": "the rooms of a box that is not placed are not connected and are listed"},
+                               {"floor": fl.name, "boxes": [[b["block"], _m(b["xy"], f)] for b in ask]}, 800))
+    grouped = {i for b in boxes if b["accepted"] for i in b["units"]}
+    if units and any(u["id"] not in grouped for u in units) and not any(c["kind"] in ("valve_box", "riser", "corridors") for c in cards):
+        why.append("some accepted units have no accepted valve box")
+    cards.sort(key=lambda c: (CARD_ORDER.index(c["kind"]), -c["impact"], c["floor"] or "", c["id"]))
+    ready = bool(units) and bool(grouped) and not any(c["kind"] in ("corridors", "riser", "valve_box") for c in cards)
+    return {"cards": cards, "rooms": rooms, "units": units, "proposed_units": proposed, "valve_boxes": boxes, "risers": risers,
+            "items": items, "ready": ready, "why_not_ready": sorted(set(why)) if not ready else [], "analysis": A,
+            "found": found, "kept_handles": sorted(kept_ids),
+            "summary": {"cards_by_kind": {k: sum(1 for c in cards if c["kind"] == k) for k in CARD_ORDER if any(c["kind"] == k for c in cards)},
+                        "units": len(units), "valve_boxes": sum(1 for b in boxes if b["accepted"])}}
+
+
+def recommended(cards, answers=None):
+    """A copy of ``answers`` with every card answered as the engine suggests (cards without a suggestion stay open).
+    For tests and reports: these are not the engineer's answers and every output of such a run says so."""
+    out = json.loads(json.dumps(answers or {}))
+    for c in cards:
+        sug = (c.get("suggestion") or {}).get("answers")
+        if not sug:
+            continue
+        w = c["writes"]
+        if c["kind"] == "corridors":
+            lst = out.setdefault(w, [])
+            for s in c["subjects"]:
+                lst.append({"floor": s["floor"], "region": s["region"], "signature": s["signature"], "corridor": sug.get(s["key"]) == "corridor"})
+        elif c["kind"] == "riser":
+            for k, v in sug.items():
+                opt = next(a for a in c["answers"] if a["value"] == v)
+                out.setdefault(w, {})[k] = {"xy_m": opt["xy_m"], "basis": opt["text"]}
+        elif c["kind"] == "sheet_frame":
+            continue
+        else:
+            out.setdefault(w, {}).update(sug)
+    return out

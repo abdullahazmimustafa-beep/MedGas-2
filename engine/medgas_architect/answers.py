@@ -65,6 +65,10 @@ def to_project(answers, project=None):
     if answers.get("labels"):
         project["room_label_departments"] = dict(project.get("room_label_departments", {}),
                                                          **{k: ("circulation" if v == "corridor" else v) for k, v in answers["labels"].items()})
+    if answers.get("legend") is not None:                 # engine 5.0: the legend stage's answers (plan/proposals.py)
+        project["legend_answers"] = dict(project.get("legend_answers") or {}, **answers["legend"])
+        if answers["legend"].get("frames"):
+            project["frame_answers"] = list(answers["legend"]["frames"])
     ov = []
     for r in answers.get("regions", []):
         ov.append({"floor": r["floor"], "region": r["region"], **_entry(r, r["kind"])})
