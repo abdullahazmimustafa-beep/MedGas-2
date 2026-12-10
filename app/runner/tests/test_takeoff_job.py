@@ -40,7 +40,7 @@ def test_the_bundle_zip_is_reproducible_and_matches_the_feed(tmp_path):
     shipped = REPO / "bundles" / "medgas-takeoff-0.1.zip"
     feed = json.loads((REPO / "updates.json").read_text(encoding="utf-8"))
     entry = next(x for x in feed["more_bundles"] if x["name"] == "medgas-takeoff" and x["version"] == "0.1")
-    assert entry["file"] == "bundles/medgas-takeoff-0.1.zip" and entry["needs"] == "medgas-architect 4.1" and entry["min_app"] == "2.0.0-alpha.5"
+    assert entry["file"] == "bundles/medgas-takeoff-0.1.zip" and entry["needs"] == "medgas-architect 4.1" and entry["min_app"] == "2.0.0-alpha.6"
     assert entry["sha256"] == hashlib.sha256(shipped.read_bytes()).hexdigest() == hashlib.sha256(a.read_bytes()).hexdigest()
     assert entry["bytes"] == shipped.stat().st_size
 

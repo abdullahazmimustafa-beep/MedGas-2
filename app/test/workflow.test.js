@@ -379,7 +379,8 @@ test('error texts name a step, not a stage', () => {
 });
 
 test('the feed note names the stamps as written', () => {
-  // 2.0.0-alpha.5: the note says only what is new, the stamp of the calculation-only workbook (alpha.4 named "5 edit file / 5 recalculate")
+  // 2.0.0-alpha.6: the note says only what is new for the engineer, the "Calculation only" button by its name
   const feed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'updates.json'), 'utf8'));
-  assert.match(feed.app.notes, /stamped "Calculation only"/);
+  assert.match(feed.app.notes, /"Calculation only" button/);
+  assert.ok(!/helper package|medgas-takeoff|engine side/.test(feed.app.notes), 'the note speaks of packages, not of what is new for the engineer');
 });

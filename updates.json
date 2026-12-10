@@ -1,8 +1,8 @@
 {
   "format": "medgas-updates/1",
   "app": {
-    "latest": "2.0.0-alpha.5",
-    "notes": "MedGas 2, fifth alpha (engine 4.1 unchanged): the engine side of the calculation-only button. The app can run the new helper package medgas-takeoff 0.1, which calculates flow and pressure drop on a drawing whose pipes are already drawn and writes one workbook stamped \"Calculation only\" (outside the five project steps). The button itself follows in a later release; nothing else changes."
+    "latest": "2.0.0-alpha.6",
+    "notes": "MedGas 2, sixth alpha (engine 4.1 unchanged): a new \"Calculation only\" button on the home page. Load a drawing whose medical-gas pipes are already drawn, confirm the gas and diameter of each pipe layer, answer the picture questions, and get a workbook with the flow and pressure drop of each gas. It stays outside the five project steps; nothing else changes."
   },
   "bundles": [
     {
@@ -93,7 +93,7 @@
       "file": "bundles/medgas-takeoff-0.1.zip",
       "sha256": "4825dc680452458c97ac9570192df5d3ff30b4066ea51e20c7e6dbcc2025a79b",
       "bytes": 124995,
-      "min_app": "2.0.0-alpha.5",
+      "min_app": "2.0.0-alpha.6",
       "needs": "medgas-architect 4.1",
       "notes": "Calculation only (outside the five steps): reads a drawing whose medical-gas pipes are already drawn, one layer per gas and diameter, and calculates flow and pressure drop with the engine's approved formulas and tables. Draws nothing; asks the engineer what it cannot settle (layer table, conflicts, sources, units beside pipe ends) and says COMPLETE or INCOMPLETE. Experiment."
     }

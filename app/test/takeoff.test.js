@@ -55,10 +55,11 @@ test('the five steps stay five; the takeoff is a separate entry outside them', (
   assert.strictEqual(JSON.parse(JSON.stringify(steps)).length, 5);
 });
 
-test('the app version is 2.0.0-alpha.5 and the feed says what is new', () => {
+test('the app version is 2.0.0-alpha.6, the takeoff needs it, and the feed says what is new', () => {
   const pkg = require('../package.json');
   const feed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'updates.json'), 'utf8'));
-  assert.strictEqual(pkg.version, '2.0.0-alpha.5');
-  assert.strictEqual(feed.app.latest, '2.0.0-alpha.5');
-  assert.match(feed.app.notes, /calculation-only/i);
+  assert.strictEqual(pkg.version, '2.0.0-alpha.6');
+  assert.strictEqual(feed.app.latest, '2.0.0-alpha.6');
+  assert.strictEqual(feed.bundles.concat(feed.more_bundles || []).find((b) => b.name === 'medgas-takeoff').min_app, '2.0.0-alpha.6');
+  for (const x of [/"Calculation only" button/, /already drawn/, /confirm the gas and diameter of each pipe layer/, /picture questions/, /flow and pressure drop/]) assert.match(feed.app.notes, x);
 });
