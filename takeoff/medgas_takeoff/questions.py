@@ -248,11 +248,15 @@ def build(model, networks, calc):
             total = sum(pc["length_m"] for pc in pcs)
             add({"id": "dead_end|%s|%s" % (gas, floor), "kind": "dead_end", "gas": gas,
                  "places": [_place(model, pc["sheet"], pc["at"], {"points": [pc["at"]], "candidates": [
-                     {"tag": i + 1, "option": None, "label": "%.1f m" % pc["length_m"], "segments": pc.get("segments", [])}]},
+                     {"tag": i + 1, "option": None, "label": "%.1f m" % pc["length_m"], "segments": pc.get("segments", []),
+                      "key": "%d,%d" % (round(pc["at"][0]), round(pc["at"][1]))}]},
                      "%s: %d dead end(s), %.1f m in all, numbered: ignore them (or remove them from the drawing)?" % (gas, len(pcs), total))
                             for i, pc in enumerate(pcs)],
                  "text": "%s, %s: %d piece(s) of pipe, %.1f m in all, connected to the source end at no unit (dead ends): ignore them?" % (gas, floor, len(pcs), total),
                  "options": ["ignore", "remove"], "recommended": None, "targets": sorted({h for pc in pcs for h in pc["handles"]}), "tier": 3,
+                 # besides the options: places (by their key) may be answered as units without a symbol, with the unit type
+                 # (answers.check_value); never proposed, never automatic
+                 "declare_units": {"unit_types": list(C.DECLARED_UNIT_TYPES)},
                  "blocks": {"level": "verdict", "gases": [gas], "units": 0, "flow_lpm": 0.0,
                             "text": "paths of %s are not judged while a dead end is unanswered" % gas}})
     # ---- written differs from computed (information)

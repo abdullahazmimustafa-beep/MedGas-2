@@ -159,3 +159,78 @@ def test_items_and_the_attachment_note_name_the_floor_and_the_place(tmp_path):
     notes = [str(r[0]) for r in wb["Summary"].iter_rows(values_only=True) if r[0] and "units attached" in str(r[0])]
     assert sorted(notes)[0] == "5 units attached 0.10-0.10 m from their MA4 pipe end on GROUND FLOOR PLAN"
     assert sum(1 for n in notes if n.endswith(" on FIRST FLOOR PLAN")) == 3
+
+
+# ---------------------------------------------------------------- round 7: dead ends the engineer declares as units
+def _stubs(tmp, extra=None, tag="r"):
+    dxf = tmp / "stubs.dxf"
+    if not dxf.exists():
+        synthetic.build_organised(str(dxf), variant="two_stubs")
+        api.run_takeoff(str(dxf), str(tmp / "first"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp / "first" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    doc = A.from_questions([x for x in q if x["kind"] == "layer_gas"])
+    for qid, (val, targets) in (extra or {}).items():
+        doc["answers"][qid] = {"value": val, "targets": targets}
+    (tmp / ("a_%s.json" % tag)).write_text(json.dumps(doc), encoding="utf-8")
+    res = api.run_takeoff(str(dxf), str(tmp / tag), 0.001, answers_file=str(tmp / ("a_%s.json" % tag)), log=lambda *a: None)
+    tk = json.loads((tmp / tag / "takeoff.json").read_text(encoding="utf-8"))
+    qd = json.loads((tmp / tag / "questions.json").read_text(encoding="utf-8"))
+    return res, tk, [x for x in qd["questions"] + qd["items_to_check_questions"] if x["kind"] == "dead_end"]
+
+
+def test_dead_ends_may_be_declared_units_per_place_with_the_unit_type_and_never_by_themselves(tmp_path):
+    res, tk, dead = _stubs(tmp_path)
+    q = dead[0]
+    # never automatic: the two open ends are dead ends, six O2 units
+    assert tk["calc"]["gases"]["O2"]["units_on_network"] == 6
+    assert q["declare_units"]["unit_types"] == ["bedhead", "wall_outlet", "pendant"]
+    keys = [p["marks"]["candidates"][0]["key"] for p in q["places"]]
+    assert keys == ["16000,7000", "20000,6500"]
+    assert q["options"] == ["ignore", "remove"]                 # the plain answers stay; units need their type
+    # one place declared a wall outlet: seven units, the other place is still asked
+    one = {"units": [keys[0]], "unit_type": "wall_outlet", "rest": None}
+    res, tk, dead = _stubs(tmp_path, {q["id"]: (one, q["targets"])}, tag="one")
+    o2 = tk["calc"]["gases"]["O2"]
+    assert o2["units_on_network"] == 7
+    assert [len(d["places"]) for d in dead] == [1]
+    assert dead[0]["places"][0]["marks"]["candidates"][0]["key"] == keys[1]
+    assert tk["calc"]["status"] == "INCOMPLETE"
+    assert tk["meta"]["answers_not_applied"] == 0
+    # both declared pendants: eight units, no dead end left, the unit rows take the declared type, provenance engineer
+    both = {"units": keys, "unit_type": "pendant", "rest": None}
+    res, tk, dead = _stubs(tmp_path, {q["id"]: (both, q["targets"])}, tag="both")
+    o2 = tk["calc"]["gases"]["O2"]
+    assert dead == [] and o2["units_on_network"] == 8
+    assert [e for e in tk["calc"]["excluded"] if e["kind"] == "pipe_in_no_section"] == []
+    declared = sorted(t["demand"] for t in o2["terminals"] if str(t["demand"]).startswith("declared@"))
+    assert declared == ["declared@16000,7000", "declared@20000,6500"]
+    kinds = {r["terminal"]: r["unit_kind"] for r in o2["rows"] if r.get("terminal")}
+    assert [kinds[d] for d in declared] == ["pendant", "pendant"]
+    assert sorted(set(kinds.values())) == ["bedhead", "pendant"]
+    notes = [n for n in tk["calc"]["notes"] if n["kind"] == "unit_declared_by_engineer"]
+    assert [(n["gas"], n["units"], n["unit_type"], n["provenance"]) for n in notes] == [("O2", 2, "pendant", "engineer")]
+    # a unit type the takeoff does not know is not applied, and nothing becomes a unit
+    bad = {"units": keys, "unit_type": "sofa", "rest": None}
+    res, tk, dead = _stubs(tmp_path, {q["id"]: (bad, q["targets"])}, tag="bad")
+    assert tk["calc"]["gases"]["O2"]["units_on_network"] == 6 and tk["meta"]["answers_not_applied"] == 1
+
+
+# ---------------------------------------------------------------- round 7: floor and place for units off the network and unjudged paths
+def test_units_off_the_network_and_unjudged_paths_carry_floor_and_place(tmp_path):
+    import openpyxl
+    dxf = tmp_path / "dev.dxf"
+    synthetic.build_organised(str(dxf), variant="deviation")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    doc = A.from_questions([x for x in q if x["kind"] == "layer_gas" and x["layer"]["confidence"] == "strong"])
+    (tmp_path / "a.json").write_text(json.dumps(doc), encoding="utf-8")
+    api.run_takeoff(str(dxf), str(tmp_path / "o2"), 0.001, answers_file=str(tmp_path / "a.json"), log=lambda *a: None)
+    wb = openpyxl.load_workbook(next((tmp_path / "o2").glob("* - calculation.xlsx")))
+    rows = [r for r in wb["Items to check"].iter_rows(min_row=4, values_only=True) if r[0]]
+    off = [r for r in rows if r[0] == "unit_not_on_network"]
+    assert [(r[1], r[2], r[3], r[5]) for r in off] == [("FIRST FLOOR PLAN", 74.15, 2.75, 1), ("FIRST FLOOR PLAN", 78.15, 2.75, 1), ("FIRST FLOOR PLAN", 82.15, 2.75, 1)]
+    nj = [r for r in rows if r[0] == "paths not judged" and r[4] == "O2"]
+    assert len(nj) == 1 and nj[0][1] == "GROUND FLOOR PLAN" and isinstance(nj[0][2], (int, float))
+    assert "(3 places; all in the Audit sheet)" in nj[0][7]
+    audit = [r for r in wb["Audit"].iter_rows(values_only=True) if r[0] == "place: paths not judged O2"]
+    assert len(audit) == 3 and all(str(r[1]).startswith("GROUND FLOOR PLAN, x ") for r in audit)

@@ -43,7 +43,7 @@ def export(path, model, networks, calc, questions, items, meta):
         if g["pressure"]:
             _pressure(wb.create_sheet("Pressure %s" % gas), gas, g, calc)
     _items(wb.create_sheet("Items to check"), model, calc, questions, items, meta)
-    _audit(wb.create_sheet("Audit"), calc, meta)
+    _audit(wb.create_sheet("Audit"), calc, meta, model)
     wb.save(path)
     return path
 
@@ -172,6 +172,12 @@ def item_rows(model, calc, items, meta=None):
     s = model["scale"]
     floor = {sh["id"]: sh["name"] for sh in model["sheets"]}
     for x in calc["excluded"]:
+        if x["kind"] == "unit_not_on_network" and x.get("places") and len(x["places"]) == x["units"]:   # one row per unit, at its place
+            for p in x["places"]:
+                at = p.get("at")
+                put([x["kind"], floor.get(p.get("sheet"), UNKNOWN), round(at[0] * s, 2), round(at[1] * s, 2), x.get("gas") or "any", 1, 0.0,
+                     "%s: %s" % (p.get("symbol"), x["reason"]), _action(x["kind"])])
+            continue
         if x["kind"] == "terminal_symbol_without_pipe" and x.get("places"):      # one row per symbol, at its place
             for p in x["places"]:
                 at = p.get("at")
@@ -184,7 +190,10 @@ def item_rows(model, calc, items, meta=None):
         put([x["kind"], x.get("floor") or floor.get(sheet, UNKNOWN), round(at[0] * s, 2) if at else UNKNOWN, round(at[1] * s, 2) if at else UNKNOWN,
              x.get("gas") or "any", x["units"], x["metres"], x["reason"], _action(x["kind"])])
     for nj in calc.get("not_judged", []):                 # every gas whose paths are not judged, with the reasons
-        put(["paths not judged", "all", UNKNOWN, UNKNOWN, nj["gas"], 0, 0.0, "; ".join(nj["reasons"]) or "see the questions",
+        pl = nj.get("places") or []               # the first place and the count; every place is in the Audit sheet
+        at = pl[0]["at"] if pl else None
+        put(["paths not judged", floor.get(pl[0].get("sheet"), UNKNOWN) if pl else "all", round(at[0] * s, 2) if at else UNKNOWN, round(at[1] * s, 2) if at else UNKNOWN,
+             nj["gas"], 0, 0.0, ("; ".join(nj["reasons"]) or "see the questions") + (" (%d places; all in the Audit sheet)" % len(pl) if pl else ""),
              "settle the reasons listed; the verdict follows"])
     for a in (meta or {}).get("answers_not_applied_list", []):
         put(["answer not applied", "-", "-", "-", "any", 0, 0.0, "%s: %s" % (a["id"], a["reason"]), "check the answer; it changed nothing"])
@@ -243,7 +252,7 @@ def _action(kind):
     return ACTIONS.get(kind, "check")
 
 
-def _audit(ws, calc, meta):
+def _audit(ws, calc, meta, model=None):
     ws["A1"] = "Audit"
     ws["A1"].font = BOLD
     rows = [("Drawing file", meta["drawing"]), ("Drawing SHA-256", meta["sha256"]), ("Drawing unit (m per unit)", meta["unit_m"]),
@@ -264,6 +273,14 @@ def _audit(ws, calc, meta):
         r += 1
         ws.cell(r, 1, "%s = %s" % (k, getattr(C, k, "")))
         ws.cell(r, 2, C.EVIDENCE[k])
+    if model is not None:                           # every place of the paths not judged (Items to check gives the first and the count)
+        s = model["scale"]
+        floor = {sh["id"]: sh["name"] for sh in model["sheets"]}
+        for nj in calc.get("not_judged", []):
+            for p in nj.get("places") or []:
+                r += 1
+                ws.cell(r, 1, "place: paths not judged %s" % nj["gas"])
+                ws.cell(r, 2, "%s, x %.2f m, y %.2f m (%s)" % (floor.get(p.get("sheet"), UNKNOWN), p["at"][0] * s, p["at"][1] * s, p.get("symbol")))
     for c in ws["B"]:
         c.alignment = Alignment(wrap_text=False)
     _widths(ws, [48, 120])

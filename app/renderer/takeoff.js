@@ -23,6 +23,7 @@
     bed: tr('سرير'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'),
   };
   const VERDICT = { 'within limit': tr('ضمن الحد'), 'over limit': tr('يتجاوز الحد'), 'not judged': tr('لم يُحكم'), 'flow only': tr('جريان فقط') };
+  const UNIT_TYPE = { bedhead: tr('وحدة رأس السرير'), wall_outlet: tr('مخرج جداري'), pendant: tr('وحدة سقفية (pendant)') };
   const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح'), undecided: tr('لم يُحدَّد') };
   const CONFIDENCE = { strong: tr('قوي: الاسم يذكر الغاز'), medium: tr('متوسط: اللون والأنابيب الموصولة'), weak: tr('ضعيف: اللون وحده'), none: tr('لا دليل على غاز') };
 
@@ -84,7 +85,25 @@
     return { shown: top.slice(0, CAP), more: rest.length + Math.max(0, top.length - CAP) };
   }
   // the questions that still block (a gas, units or a verdict) and have no saved answer in this run's answers file
-  const openBlocking = (qs, doc) => (qs || []).filter((q) => q.blocks && q.blocks.level !== 'none' && !((doc && doc.answers) || {})[q.id]).length;
+  // answered: a saved answer; for dead ends answered place by place, every place now asked is a declared unit or the
+  // rest is ignored or removed
+  function settled(q, saved) {
+    if (!saved) return false;
+    const v = saved.value;
+    if (q.kind !== 'dead_end' || !v || typeof v !== 'object') return true;
+    return !!v.rest || deadPlaces(q).every((p) => (v.units || []).includes(p.key));
+  }
+  const openBlocking = (qs, doc) => (qs || []).filter((q) => q.blocks && q.blocks.level !== 'none' && !settled(q, ((doc && doc.answers) || {})[q.id])).length;
+  // the numbered places of a dead-end question (each may be declared a unit without a symbol)
+  const deadPlaces = (q) => (q.places || []).flatMap((p) => ((p.marks && p.marks.candidates) || []).filter((c) => c.key).map((c) => ({ tag: c.tag, key: c.key, label: c.label })));
+  // the answer "these places are units without a symbol": the ticked places (with those declared before), the unit type
+  // and what happens to the rest (null = still asked). No place or no type: no answer.
+  function declareValue(q, ticked, unitType, rest, before) {
+    const types = (q.declare_units && q.declare_units.unit_types) || [];
+    if (!ticked || !ticked.length || !types.includes(unitType)) return null;
+    const kept = before && typeof before === 'object' && Array.isArray(before.units) ? before.units : [];
+    return { units: Array.from(new Set(kept.concat(ticked))).sort(), unit_type: unitType, rest: rest || null };
+  }
   const unitText = (u) => (typeof u === 'number' ? u + ' m' : String(u === undefined || u === null ? '' : u));
   const fmt = (x) => (x === null || x === undefined ? '—' : x === UNKNOWN ? tr('غير معروف') : String(x));
 
@@ -228,7 +247,9 @@
     const list = h('nav', { class: 'qs-list', 'aria-label': tr('الأسئلة') });
     const stage = h('div', { class: 'qs-stage' });
     const side = h('div', { class: 'qs-side' });
-    const answered = (q) => !!((doc && doc.answers) || {})[q.id];
+    const answered = (q) => settled(q, ((doc && doc.answers) || {})[q.id]);
+    const ticks = {};                                // dead ends: question id -> {place key: true}, and the chosen unit type
+    const unitType = {};
     function paintOthers() {
       if (!others.length) return;
       list.replaceChildren(...others.map((q, k) => h('button', { class: 'qs-li ' + (answered(q) ? 'answered' : 'open') + (k === state.idx ? ' on' : ''), onclick: () => show(k) },
@@ -247,10 +268,36 @@
           style: 'white-space:normal;height:auto;overflow-wrap:anywhere;text-align:start',       // a long option wraps inside its button
         }, OPTION[o.value] ? [OPTION[o.value], o.label !== String(o.value) ? [' ', lr('(' + o.label + ')')] : null] : lr(o.label),
         o.recommended ? h('span', { class: 'qs-sug' }, tr('المقترح')) : null))),
+        declareBox(q, saved),
         h('div', { class: 'row qs-nav' },
           h('button', { disabled: state.idx === 0, onclick: () => show(state.idx - 1) }, tr('السابق')),
           h('span', { class: 'muted small' }, tr('{0} من {1}', [state.idx + 1, others.length])),
           h('button', { disabled: state.idx >= others.length - 1, onclick: () => show(state.idx + 1) }, tr('التالي'))));
+    }
+    // dead ends only: tick the numbered places that are units without a symbol, say the unit type once, confirm.
+    // Nothing is ticked and no type is chosen by the page: a pipe end becomes a unit only by the engineer's own answer.
+    function declareBox(q, saved) {
+      const places = deadPlaces(q);
+      const types = (q.declare_units && q.declare_units.unit_types) || [];
+      if (q.kind !== 'dead_end' || !places.length || !types.length) return null;
+      const mine = ticks[q.id] = ticks[q.id] || {};
+      const before = saved && saved.value && typeof saved.value === 'object' ? saved.value : null;
+      const chosen = () => places.filter((p) => mine[p.key]).map((p) => p.key);
+      const go = h('button', { disabled: true, onclick: () => { const v = declareValue(q, chosen(), unitType[q.id], before && before.rest, before); if (v) save([{ qid: q.id, value: v }]); } }, tr('هذه وحدات بلا رمز'));
+      const paint = () => setOff(go, !declareValue(q, chosen(), unitType[q.id], null, before));
+      const sel = h('select', { 'aria-label': tr('نوع الوحدة'), onchange: (ev) => { unitType[q.id] = ev.currentTarget.value; paint(); } },
+        h('option', { value: '', selected: !unitType[q.id] }, tr('— نوع الوحدة —')), types.map((t) => h('option', { value: t, selected: unitType[q.id] === t }, UNIT_TYPE[t] || t)));
+      const rows = places.map((p) => {
+        const done = !!before && (before.units || []).includes(p.key);
+        const box = h('input', { type: 'checkbox', id: 'du-' + p.key, checked: !!mine[p.key], disabled: done, onchange: (ev) => { mine[p.key] = !!ev.currentTarget.checked; paint(); } });
+        return h('label', { class: 'check', for: 'du-' + p.key }, box, ' ', lr(p.tag + ' · ' + p.label), done ? [' ', h('span', { class: 'badge ok' }, tr('وحدة بإعلانك'))] : null);
+      });
+      const all = h('button', { class: 'quiet', onclick: () => { places.forEach((p) => { mine[p.key] = true; }); paintOthers(); } }, tr('كل المواضع'));
+      const box = h('div', { class: 'qs-declare' }, h('b', {}, tr('أو: مواضع منها وحدات بلا رمز')),
+        h('p', { class: 'muted small' }, tr('علّم المواضع المرقّمة التي هي وحدات فعلًا، واختر نوع الوحدة (يتوقف عليه طول التصميم). تُحسب وحدات «بإعلان المهندس».')),
+        rows, h('div', { class: 'row' }, all, sel, go));
+      paint();
+      return box;
     }
     let token = 0;
     async function picture(rel) {
@@ -338,7 +385,7 @@
           h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى')))));
   }
 
-  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, onScreen, CAP, optionButtons, openBlocking, layerQuestions, otherQuestions };
+  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, onScreen, CAP, deadPlaces, declareValue, settled, optionButtons, openBlocking, layerQuestions, otherQuestions };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGTakeoff = Object.assign(api, { init(ctx) { C = ctx; }, viewStart, viewRun, viewQuestions, viewResult, onProgress });
 })(typeof window !== 'undefined' ? window : globalThis);

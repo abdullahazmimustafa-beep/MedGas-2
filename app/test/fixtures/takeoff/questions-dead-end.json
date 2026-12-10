@@ -13,6 +13,13 @@
     "text": "paths of O2 are not judged while a dead end is unanswered",
     "units": 0
    },
+   "declare_units": {
+    "unit_types": [
+     "bedhead",
+     "wall_outlet",
+     "pendant"
+    ]
+   },
    "gas": "O2",
    "id": "dead_end|O2|GROUND FLOOR PLAN",
    "kind": "dead_end",
@@ -26,6 +33,7 @@
      "marks": {
       "candidates": [
        {
+        "key": "16000,7000",
         "label": "2.0 m",
         "option": null,
         "segments": [
@@ -64,6 +72,7 @@
      "marks": {
       "candidates": [
        {
+        "key": "20000,6500",
         "label": "1.5 m",
         "option": null,
         "segments": [

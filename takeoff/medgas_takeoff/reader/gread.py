@@ -328,6 +328,7 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
     model["attachments"], model["near_ends"] = [], []
     attach = {h for h, v in (answers.get("attach") or {}).items() if v}
     model["_attach"] = attach
+    model["_declared"] = dict(answers.get("declared_units") or {})
     graphs = {}                                    # (sheet, gas) -> (graph, port_of, risers): in memory, for pipes.py
     unknown_at = defaultdict(lambda: {"ends": 0, "sheets": set(), "at": None, "gases": set(), "handles": set()})
     others_by_sheet = defaultdict(list)
@@ -678,7 +679,24 @@ def _zones(model, vocab):
             u["n"] = "outlet set (%d single outlets)" % len(grp); u["kind"] = "outlet-set"
     # unmarked units: open pipe ends of a zone standing together
     # (config.OPEN_END_IS_UNIT False: an open end is never a unit by itself; calc lists it as a dead end and asks)
-    opens = [(ci, e) for ci, c in enumerate(comps) for e in c["ends"] if e["kind"] == "open" and c["role"] == "zone"] if C.OPEN_END_IS_UNIT else []
+    # ... unless the engineer answered that the end is a unit without a symbol (answers["declared_units"]: {"x,y": type})
+    said = []
+    for key, utype in sorted((model.get("_declared") or {}).items()):
+        try:
+            x, y = (float(t) for t in key.split(","))
+        except ValueError:
+            continue
+        said.append((x, y, utype))
+    tol = C.DECLARED_END_M / s + 1.0                 # the key is rounded to a drawing unit
+
+    def declared(p):
+        hit = min(said, key=lambda d: (math.hypot(d[0] - p[0], d[1] - p[1]), d[2]), default=None)
+        return hit[2] if hit and math.hypot(hit[0] - p[0], hit[1] - p[1]) <= tol else None
+    model["declared_units"] = {}
+    if C.OPEN_END_IS_UNIT:
+        opens = [(ci, e) for ci, c in enumerate(comps) for e in c["ends"] if e["kind"] == "open" and c["role"] == "zone"]
+    else:
+        opens = [(ci, e) for ci, c in enumerate(comps) for e in c["ends"] if e["kind"] == "open" and declared(e["p"])]
     taken = set()
     for i, (ci, e) in enumerate(opens):
         if i in taken:
@@ -686,9 +704,13 @@ def _zones(model, vocab):
         grp = [j for j, (cj, f) in enumerate(opens) if j not in taken and comps[cj]["sheet"] == comps[ci]["sheet"] and math.hypot(f["p"][0] - e["p"][0], f["p"][1] - e["p"][1]) * s <= C.UNIT_MERGE_M]
         taken.update(grp)
         cx = sum(opens[j][1]["p"][0] for j in grp) / len(grp); cy = sum(opens[j][1]["p"][1] for j in grp) / len(grp)
-        key = "bare@%d,%d" % (round(cx), round(cy))
+        utype = next((t for t in (declared(opens[j][1]["p"]) for j in grp) if t), None)
+        key = ("declared@%d,%d" if utype else "bare@%d,%d") % (round(cx), round(cy))
         for j in grp:
-            add(key, C.UNMARKED_UNIT_NAME, "bare", comps[opens[j][0]]["sheet"], (cx, cy), comps[opens[j][0]]["gas"], opens[j][0])
+            add(key, C.DECLARED_UNIT_NAME if utype else C.UNMARKED_UNIT_NAME, "declared" if utype else "bare", comps[opens[j][0]]["sheet"], (cx, cy), comps[opens[j][0]]["gas"], opens[j][0])
+        if utype:
+            model["declared_units"][key] = {"unit_type": utype, "provenance": "engineer", "sheet": comps[ci]["sheet"], "c": [cx, cy],
+                                            "gases": sorted({comps[opens[j][0]]["gas"] for j in grp}, key=C.GAS_ORDER.index)}
     model["units"] = list(units.values())
 
 

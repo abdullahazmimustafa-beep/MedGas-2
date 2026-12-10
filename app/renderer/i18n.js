@@ -4,6 +4,13 @@
 'use strict';
 (function (root) {
   const EN = {
+ "هذه وحدات بلا رمز": "These are units without a symbol",
+ "نوع الوحدة": "Unit type",
+ "— نوع الوحدة —": "— unit type —",
+ "وحدة بإعلانك": "Unit by your answer",
+ "كل المواضع": "All places",
+ "أو: مواضع منها وحدات بلا رمز": "Or: some of these places are units without a symbol",
+ "علّم المواضع المرقّمة التي هي وحدات فعلًا، واختر نوع الوحدة (يتوقف عليه طول التصميم). تُحسب وحدات «بإعلان المهندس».": "Tick the numbered places that really are units and choose the unit type (the design length depends on it). They are counted as “engineer-declared” units.",
  "حسابات سابقة": "Earlier calculations",
  "الرسمة": "Drawing",
  "وحدة الرسم": "Drawing unit",

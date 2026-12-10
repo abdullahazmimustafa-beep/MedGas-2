@@ -37,7 +37,7 @@ def from_questions(questions, choose="recommended"):
 def apply(doc):
     """{question id: answer} -> the answers dict reader.read / pipes.networks / calc.calculate take."""
     a = {"layers": {}, "conflicts": {}, "line_gas": {}, "label_use": {}, "attach": {}, "sources": {}, "symbols": {},
-         "departments_by_box": {}, "diameters": {}, "ignore_pipes": []}
+         "departments_by_box": {}, "diameters": {}, "ignore_pipes": [], "declared_units": {}}
     for qid, ans in sorted(doc.get("answers", {}).items()):
         kind, _, key = qid.partition("|")
         v, targets = ans.get("value"), ans.get("targets") or []
@@ -73,7 +73,13 @@ def apply(doc):
                 a["departments_by_box"][box] = v
         elif kind == "dead_end":
             a.setdefault("ignore_pipes", [])
-            a["ignore_pipes"].extend(targets)
+            if isinstance(v, dict):                    # places declared units without a symbol; the rest ignored only if said
+                for key in v.get("units") or []:
+                    a["declared_units"][key] = v["unit_type"]
+                if v.get("rest"):
+                    a["ignore_pipes"].extend(targets)
+            else:
+                a["ignore_pipes"].extend(targets)
         elif kind == "size_differs":
             if v == "use_computed":
                 for t in targets:
@@ -91,6 +97,21 @@ def check_value(question, value):
         if isinstance(value, dict) and value.get("gas") in C.GAS_ORDER and (value.get("diameter_mm") is None or value.get("diameter_mm") in C.TUBE_MM):
             return None
         return "the value is not a gas of %s with a tube diameter of %s, nor \"not_gas\"" % ("/".join(C.GAS_ORDER), "/".join(map(str, C.TUBE_MM)))
+    if question["kind"] == "dead_end" and isinstance(value, dict):
+        # {"units": [place keys], "unit_type": type, "rest": None | "ignore" | "remove"}: those places are units without
+        # a symbol (engineer-declared); the unit type is part of the answer
+        from . import config as C
+        keys = {c.get("key") for p in question["places"] for c in p.get("marks", {}).get("candidates", [])}
+        units = value.get("units")
+        if not isinstance(units, list) or not units or not set(units) <= keys:
+            return "\"units\" must list places of this question (%s)" % ", ".join(sorted(k for k in keys if k))
+        if value.get("unit_type") not in C.DECLARED_UNIT_TYPES:
+            return "the unit type %r is not one of %s" % (value.get("unit_type"), "/".join(C.DECLARED_UNIT_TYPES))
+        if value.get("rest") not in (None, "ignore", "remove"):
+            return "\"rest\" must be ignore, remove or nothing"
+        return None
+    if isinstance(value, (dict, list)):
+        return "the value %r is not one of the offered options %s" % (value, question["options"])
     if value in question["options"]:
         return None
     return "the value %r is not one of the offered options %s" % (value, question["options"])

@@ -358,6 +358,52 @@ test('the finished calculation-only runs are listed newest first, with their res
   assert.match(src('preload.js'), /takeoffList:\s*call\('takeoff:list'\)/);
 });
 
+// ---------- round 7: dead ends declared as units without a symbol ----------
+test('a dead-end place may be answered "a unit without a symbol", per place or all, with the unit type; never by itself', async () => {
+  const q = DEAD.questions.find((x) => x.kind === 'dead_end');
+  assert.deepStrictEqual(T.deadPlaces(q), [{ tag: 1, key: '16000,7000', label: '2.0 m' }, { tag: 2, key: '20000,6500', label: '1.5 m' }]);
+  // the value the page builds: the chosen places and the type; nothing chosen or no type = no answer
+  assert.deepStrictEqual(T.declareValue(q, ['20000,6500'], 'wall_outlet', null), { units: ['20000,6500'], unit_type: 'wall_outlet', rest: null });
+  assert.deepStrictEqual(T.declareValue(q, ['20000,6500', '16000,7000'], 'pendant', 'ignore'), { units: ['16000,7000', '20000,6500'], unit_type: 'pendant', rest: 'ignore' });
+  assert.strictEqual(T.declareValue(q, [], 'pendant', null), null);
+  assert.strictEqual(T.declareValue(q, ['16000,7000'], '', null), null);
+  // the main process accepts it against the question, and refuses a place or a type the question does not offer
+  const ok = R.applyAnswers(R.emptyAnswers(), DEAD.questions, [{ qid: q.id, value: { units: ['16000,7000'], unit_type: 'bedhead', rest: null } }]);
+  assert.deepStrictEqual(ok.doc.answers[q.id], { value: { units: ['16000,7000'], unit_type: 'bedhead', rest: null }, targets: q.targets });
+  for (const bad of [{ units: ['1,1'], unit_type: 'bedhead', rest: null }, { units: ['16000,7000'], unit_type: 'sofa', rest: null }, { units: [], unit_type: 'bedhead', rest: null }, { units: ['16000,7000'], unit_type: 'bedhead', rest: 'keep' }]) {
+    assert.strictEqual(R.applyAnswers(R.emptyAnswers(), DEAD.questions, [{ qid: q.id, value: bad }]).ok, false, JSON.stringify(bad));
+  }
+  // after a re-run the question holds the remaining places only: the places declared before stay in the answer
+  const later = JSON.parse(JSON.stringify(q)); later.places = later.places.slice(1);
+  const before = { units: ['16000,7000'], unit_type: 'pendant', rest: null };
+  assert.deepStrictEqual(T.declareValue(later, ['20000,6500'], 'pendant', null, before), { units: ['16000,7000', '20000,6500'], unit_type: 'pendant', rest: null });
+  const kept = R.applyAnswers({ format: R.FORMAT, answers: { [q.id]: { value: before, targets: q.targets } } }, [later], [{ qid: q.id, value: { units: ['16000,7000', '20000,6500'], unit_type: 'pendant', rest: null } }]);
+  assert.strictEqual(kept.ok, true);
+  // one place declared, the other not settled: the question still blocks; with the rest ignored it does not
+  assert.strictEqual(T.openBlocking(DEAD.questions, ok.doc), 1);
+  const all = R.applyAnswers(R.emptyAnswers(), DEAD.questions, [{ qid: q.id, value: { units: ['16000,7000'], unit_type: 'bedhead', rest: 'ignore' } }]).doc;
+  assert.strictEqual(T.openBlocking(DEAD.questions, all), 0);
+  // the page: tick place 2, choose "wall outlet", press the button
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const saved = [];
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: DEAD, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(null, DEAD) }),
+    takeoffAnswer: async (runId, items) => { saved.push(items); const r = R.applyAnswers(R.emptyAnswers(), DEAD.questions, items); return { ok: r.ok, doc: r.doc }; }, takeoffImage: async () => ({ ok: false }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' });
+  const go = findButton(view, 'هذه وحدات بلا رمز');
+  assert.strictEqual(go.getAttribute('disabled'), '');                  // nothing ticked, no type: never by itself
+  const boxes = view.byTag('input').filter((i) => i.getAttribute('type') === 'checkbox');
+  assert.strictEqual(boxes.length, 2);
+  boxes[1].checked = true; boxes[1].dispatch('change');
+  assert.strictEqual(go.getAttribute('disabled'), '');                  // the unit type is still not chosen
+  const type = view.byTag('select').find((x) => x.getAttribute('aria-label') === 'نوع الوحدة');
+  type.value = 'wall_outlet'; type.dispatch('change');
+  assert.strictEqual(go.getAttribute('disabled'), null);
+  go.dispatch('click'); await tick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(saved)), [[{ qid: q.id, value: { units: ['20000,6500'], unit_type: 'wall_outlet', rest: null } }]]);
+});
+
 // ---------- the bridge, main and the steps ----------
 test('the bridge offers the calculation-only pages only named actions, and main checks picture names', () => {
   const pre = src('preload.js');

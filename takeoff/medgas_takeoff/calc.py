@@ -73,6 +73,13 @@ def calculate(model, networks, answers=None, sizing=None):
     beds = out["hospital_beds"]["value"]
     _symbol_exclusions(out, model, answers)
     _model_exclusions(out, model)
+    said = defaultdict(list)                        # units the engineer declared at open pipe ends: said, never silent
+    for h, d in sorted((model.get("declared_units") or {}).items()):
+        for gas in d["gases"]:
+            said[(gas, d["unit_type"])].append(h)
+    for (gas, utype), hs in sorted(said.items()):
+        out["notes"].append({"kind": "unit_declared_by_engineer", "gas": gas, "units": len(hs), "unit_type": utype, "provenance": "engineer", "unit_ids": hs,
+                             "text": "%d open %s pipe end(s) are units without a symbol by the engineer's answer (%s)" % (len(hs), gas, utype)})
     unknown = {}                                    # (group, gas) -> reason
 
     for gas in [g for g in C.GAS_ORDER if g in networks] + sorted(set(networks) - set(C.GAS_ORDER)):
@@ -89,18 +96,18 @@ def calculate(model, networks, answers=None, sizing=None):
         if net.get("blocked"):
             g_out["status"] = "blocked"
             note("BLOCKED by %s: nothing along the pipes is calculated until the engineer answers; group and floor flows are given" % ", ".join(net["blocked"]))
-            _not_calculated(out, g_out, gas, "the gas is blocked by an unanswered conflict (%s)" % ", ".join(net["blocked"]))
+            _not_calculated(out, g_out, gas, "the gas is blocked by an unanswered conflict (%s)" % ", ".join(net["blocked"]), model)
             continue
         if net.get("source") is None:
             g_out["status"] = "no_source"
             note("no source proven; nothing along the pipes is calculated (%d unit(s) listed as not on the network, %d source candidate(s) listed); group and floor flows are given"
                  % (len(g_out["unconnected"]), len(g_out["source_candidates"])))
-            _not_calculated(out, g_out, gas, "no source proven: no pipe end touches a plant symbol")
+            _not_calculated(out, g_out, gas, "no source proven: no pipe end touches a plant symbol", model)
             continue
         if not net.get("terminals"):
             g_out["status"] = "no_units"
             note("no terminal unit is connected to the source; nothing of this gas is calculated")
-            _not_calculated(out, g_out, gas, "no terminal unit is connected to the source")
+            _not_calculated(out, g_out, gas, "no terminal unit is connected to the source", model)
             # its pipe is all pipe in no section: listed with its metres and its open ends (an open end is not a unit)
             rest = [e for e in net["edges"] if e.get("reached") and e["kind"] in ("pipe", "assumed")]
             deg = defaultdict(int)
@@ -223,6 +230,8 @@ def calculate(model, networks, answers=None, sizing=None):
             else:
                 r["flow_basis"] = "sum of group flows: " + " + ".join("%s(%s,n=%d)=%g" % (p["group"], p["department"], p["n"], p["flow_lpm"]) for p in parts)
             unit = groups[next(t["group"] for t in net["terminals"] if t["unit"] == r["terminal"])].get("unit_type") if r["terminal"] else None
+            if r["terminal"] in (model.get("declared_units") or {}):      # a unit the engineer declared: the type he gave
+                unit = model["declared_units"][r["terminal"]]["unit_type"]
             r["unit_kind"] = unit
             r["design_m"] = (AP.design_length(max(r["drawn_m"], 0.0), floors_crossed=r["floors_crossed"], unit=unit)
                              if (r["drawn_m"] > 0 or r["floors_crossed"] or unit) else 0.0)
@@ -433,11 +442,13 @@ def calculate(model, networks, answers=None, sizing=None):
             judged = [t for t in g_out["terminals"] if t["within_limit"] is not None]
             if len(judged) < len(g_out["terminals"]):          # every reason a path of this gas is not judged, at gas level too
                 g_out["not_judged_because"] = sorted(set(gas_blockers) | {w for t in g_out["terminals"] for w in t["not_judged_because"]})
+            open_paths = _unit_places(model, [t["demand"] for t in g_out["terminals"] if t["within_limit"] is None])
             if g_out["terminals"] and not judged:
-                out["not_judged"].append({"gas": gas, "paths": len(g_out["terminals"]), "reasons": sorted({w for t in g_out["terminals"] for w in t["not_judged_because"]})})
+                out["not_judged"].append({"gas": gas, "paths": len(g_out["terminals"]), "reasons": sorted({w for t in g_out["terminals"] for w in t["not_judged_because"]}),
+                                          "places": open_paths})
             elif len(judged) < len(g_out["terminals"]):
                 out["not_judged"].append({"gas": gas, "paths": len(g_out["terminals"]) - len(judged),
-                                          "reasons": sorted({w for t in g_out["terminals"] for w in t["not_judged_because"]})})
+                                          "reasons": sorted({w for t in g_out["terminals"] for w in t["not_judged_because"]}), "places": open_paths})
             if g_out["terminals"]:
                 g_out["index_path"] = max(g_out["terminals"], key=lambda t: (t["length_m"], t["total"] or 0, t["demand"]))
                 g_out["worst_path"] = max(g_out["terminals"], key=lambda t: ((t["total"] or 0), t["demand"]))
@@ -487,11 +498,21 @@ def _exclusions(out, gas, net, model):
     for u in net.get("unconnected", []):
         by[u.get("reason", "not on the network")].append(u["unit"])
     for why, units in sorted(by.items()):
-        out["excluded"].append({"kind": "unit_not_on_network", "gas": gas, "units": len(units), "metres": 0.0, "reason": why, "unit_ids": sorted(units)})
+        out["excluded"].append({"kind": "unit_not_on_network", "gas": gas, "units": len(units), "metres": 0.0, "reason": why, "unit_ids": sorted(units),
+                                "places": _unit_places(model, sorted(units))})
     iso = net.get("isolated", [])
     if iso and net.get("source") is not None:
         out["excluded"].append({"kind": "isolated_pipe", "gas": gas, "units": 0, "metres": round(sum(i["length_m"] for i in iso), 2),
                                 "reason": "%d piece(s) of pipe not connected to the source" % len(iso), "at": [i["at"] for i in iso]})
+
+
+def _unit_places(model, unit_ids):
+    """Where the given units stand: [{"symbol", "sheet", "at"}], in the order given; a unit no group holds is left out."""
+    where = {}
+    for g in model.get("groups", []):
+        for h, at in (g.get("unit_at") or {}).items():
+            where.setdefault(h, {"symbol": h, "sheet": (g.get("unit_sheet") or {}).get(h), "at": list(at)})
+    return [where[h] for h in unit_ids if h in where]
 
 
 def _model_exclusions(out, model):
@@ -596,11 +617,12 @@ def _symbol_exclusions(out, model, answers=None):
                                 "reason": "a %s line reaches the unit but it is tied to no valve-box group (no flow formula applies)" % gas, "unit_ids": sorted(units)})
 
 
-def _not_calculated(out, g_out, gas, why):
+def _not_calculated(out, g_out, gas, why, model=None):
     """A gas calculated nowhere along its pipes: its paths are not judged, and the reason is said."""
     g_out["not_judged_because"] = [why]
     if g_out["pressure"]:
-        out["not_judged"].append({"gas": gas, "paths": 0, "reasons": [why]})
+        units = sorted({h for g in (model or {}).get("groups", []) for h in (g.get("unit_handles") or {}).get(gas, [])})
+        out["not_judged"].append({"gas": gas, "paths": 0, "reasons": [why], "places": _unit_places(model or {}, units)})
 
 
 def _pieces(edges, net):

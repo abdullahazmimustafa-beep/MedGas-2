@@ -13,13 +13,24 @@ const emptyAnswers = () => ({ format: FORMAT, answers: {} });
 const emptyMemory = () => ({ format: MEMORY_FORMAT, layers: {} });
 
 // null when `value` is an answer the question takes, else the reason (the takeoff's own check, answers.check_value)
-function checkValue(q, value) {
+function checkValue(q, value, prev) {
   if (q.kind === 'layer_gas') {
     if (value === 'not_gas') return null;
     const gases = (q.options || []).filter((o) => o && typeof o === 'object').map((o) => o.gas);
     const tubes = (q.layer && q.layer.tube_mm) || [];
     if (value && typeof value === 'object' && gases.includes(value.gas) && (value.diameter_mm === null || value.diameter_mm === undefined || tubes.includes(value.diameter_mm))) return null;
     return 'not a gas of ' + gases.join('/') + ' with a tube diameter of ' + tubes.join('/') + ', nor "not_gas"';
+  }
+  if (q.kind === 'dead_end' && value && typeof value === 'object' && !Array.isArray(value)) {
+    // places declared units without a symbol: {units: [place keys], unit_type, rest}; a place declared in an earlier
+    // answer of this question stays valid after the re-run that no longer lists it
+    const keys = new Set((q.places || []).flatMap((p) => ((p.marks && p.marks.candidates) || []).map((c) => c.key)).filter(Boolean));
+    for (const k of (prev && prev.value && typeof prev.value === 'object' && prev.value.units) || []) keys.add(k);
+    const types = (q.declare_units && q.declare_units.unit_types) || [];
+    if (!Array.isArray(value.units) || !value.units.length || !value.units.every((k) => keys.has(k))) return 'the places are not places of this question';
+    if (!types.includes(value.unit_type)) return 'the unit type is not one of ' + types.join('/');
+    if (![null, 'ignore', 'remove'].includes(value.rest === undefined ? null : value.rest)) return 'rest must be ignore, remove or nothing';
+    return null;
   }
   if ((q.options || []).some((o) => same(o, value))) return null;
   return 'not one of the offered options';
@@ -40,7 +51,7 @@ function applyAnswers(doc, questions, items) {
     const q = byId.get(it && it.qid);
     if (!q) return { ok: false, error: 'question', qid: it && it.qid };
     const v = normal(q, it.value);
-    const bad = checkValue(q, v);
+    const bad = checkValue(q, v, out.answers[q.id]);
     if (bad) return { ok: false, error: 'value', qid: q.id, detail: bad };
     out.answers[q.id] = { value: v, targets: (q.targets || []).slice() };
   }

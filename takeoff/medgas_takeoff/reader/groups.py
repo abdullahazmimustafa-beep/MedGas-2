@@ -166,7 +166,8 @@ def draft(model, ents, vocab=None, answers=None):
         counts = {gas: len(g["units"][gas]) for gas in C.GAS_ORDER if g["units"].get(gas)}
         by_block = collections.defaultdict(set)
         for h in real:
-            by_block[g["members"][h]["n"]].add(h)
+            if g["members"][h]["n"] != C.DECLARED_UNIT_NAME:      # a declared unit has the gases the engineer's places give it, no more
+                by_block[g["members"][h]["n"]].add(h)
         for gas in list(counts):
             add = sum(len(hs - g["units"][gas]) for hs in by_block.values() if hs & g["units"][gas])
             if add:
