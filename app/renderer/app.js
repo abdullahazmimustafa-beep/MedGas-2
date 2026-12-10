@@ -69,13 +69,15 @@
     const pill = document.getElementById('jobPill');
     const job = state.info.busy && state.info.job;
     pill.hidden = !job;
-    if (job) { pill.textContent = tr('يعمل: ') + (window.MGStages.RUN_NAME[job.kind] || ''); pill.onclick = () => go('run', job); }
+    if (job) { pill.textContent = tr('يعمل: ') + (window.MGStages.RUN_NAME[job.kind] || ''); pill.onclick = () => (job.kind === 'takeoff' ? go('takeoffRun', { runId: job.runId }) : go('run', job)); }
     void b;
   }
 
-  const ctxReady = () => { const c = { h, api, state, view, go, toast, errText, ERR, launch, fmtDate, fmtTime, defaultBundle, architect }; window.MGDetails.init(c); window.MGViewer.init(c); window.MGProblems.init(c); window.MGProject.init(c); window.MGQuestions.init(c); };
+  const ctxReady = () => { const c = { h, api, state, view, go, toast, errText, ERR, launch, fmtDate, fmtTime, defaultBundle, architect }; window.MGDetails.init(c); window.MGViewer.init(c); window.MGProblems.init(c); window.MGProject.init(c); window.MGQuestions.init(c); window.MGTakeoff.init(c); };
   // ---------- navigation ----------
-  const routes = { start: viewStart, rules: viewRules, new: viewNew, projects: (x) => window.MGProject.viewProjects(x), project: (x) => window.MGProject.viewProject(x), run: (x) => window.MGProject.viewRun(x), questions: (x) => window.MGQuestions.view(x), settings: viewSettings };
+  const routes = { start: viewStart, rules: viewRules, new: viewNew, projects: (x) => window.MGProject.viewProjects(x), project: (x) => window.MGProject.viewProject(x), run: (x) => window.MGProject.viewRun(x), questions: (x) => window.MGQuestions.view(x), settings: viewSettings,
+    // calculation only (outside the five steps): takeoff.js
+    takeoff: () => window.MGTakeoff.viewStart(), takeoffRun: (x) => window.MGTakeoff.viewRun(x), takeoffQuestions: (x) => window.MGTakeoff.viewQuestions(x), takeoffResult: (x) => window.MGTakeoff.viewResult(x) };
   const trail = [];                                 // pages visited, for the back button
   let here = null;
   async function go(name, arg, back) {
@@ -125,6 +127,7 @@
       h('button', { class: 'hot', style: pct(726, 700, 232, 88), 'aria-label': tr('آخر مشروع'), title: last ? last.name : tr('لا توجد مشاريع بعد'), onclick: () => (last ? go('project', last.id) : go('projects')) }));
     view.append(art,
       h('nav', { class: 'bar', 'aria-label': tr('القائمة الرئيسية') },
+        h('button', { onclick: () => go('takeoff') }, tr('حساب فقط — رسمة مرسومة الأنابيب')),          // beside the new project: outside the five steps
         h('button', { onclick: () => go('rules') }, tr('للرسومات التي تعلّمها بنفسك (اختياري)')),     // task Z: the only way to the marking rules
         h('button', { onclick: async (ev) => { const r = await runUpdateCheck(ev.currentTarget); if (r) go(r.app.newer ? 'settings' : 'start'); } }, tr('حدّث الكل')),
         h('span', { class: 'chip' }, b ? tr('المحرّك {0} · التطبيق {1}', [b.version, state.info.version]) : tr('لا يوجد محرّك منصَّب'))));
@@ -168,10 +171,16 @@
   }
 
   // ---------- run ----------
-  api.onProgress((p) => window.MGProject.onProgress(p));
+  api.onProgress((p) => { window.MGProject.onProgress(p); window.MGTakeoff.onProgress(p); });
   api.onDone((d) => {
     state.running = null;
     const st = d.result && d.result.status;
+    if (d.kind === 'takeoff') {                     // calculation only: its questions, else its result (takeoff.js)
+      if (d.cancelled) { toast(tr('أُوقف التشغيل.')); return go('takeoff'); }
+      if (st === 'questions') { toast(tr('الحساب ينتظر أجوبتك.')); return go('takeoffQuestions', { runId: d.runId }); }
+      toast(st === 'done' ? tr('اكتمل الحساب.') : tr('انتهى الحساب بدون نتيجة كاملة.'), st !== 'done');
+      return go('takeoffResult', { runId: d.runId });
+    }
     const msg = { done: tr('اكتمل التشغيل.'), checked: tr('اكتمل الفحص.'), questions: tr('الأسئلة جاهزة.'), none: tr('لا أسئلة.'), 'edit-ready': tr('ملف التعديل جاهز.'), nothing: tr('لم تثبت أي وصلة: التشغيل السابق باقٍ كما هو.'), problems: tr('في الرسم مشاكل تمنع الحساب. القائمة في بطاقة التشغيل.') };
     const base = d.cancelled ? tr('أُوقف التشغيل.') : (msg[st] || tr('انتهى التشغيل بدون نتيجة كاملة.'));
     if (d.next) {                                   // the automatic run goes on by itself
@@ -271,6 +280,6 @@
   (async () => {
     ctxReady();
     await refresh();
-    if (state.info.busy && state.info.job) go('run', state.info.job); else go('start');
+    if (state.info.busy && state.info.job) go(state.info.job.kind === 'takeoff' ? 'takeoffRun' : 'run', state.info.job.kind === 'takeoff' ? { runId: state.info.job.runId } : state.info.job); else go('start');
   })();
 })();

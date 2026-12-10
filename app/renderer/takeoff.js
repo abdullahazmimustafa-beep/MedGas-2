@@ -1,0 +1,277 @@
+// "Calculation only — drawing already piped" (kind "takeoff", outside the five steps of a project): choose the DXF and
+// its unit, run, answer what the takeoff could not settle (the layer table first, then the picture questions), run again
+// with the answers until nothing blocks or the engineer finishes with what is calculated, and read the result. Every
+// figure on these pages comes from the run's takeoff.json through the main process (lib/takeoffRun.js); the pages
+// never read or write a path themselves. The pure parts are exported for `node --test`; the pages are window.MGTakeoff.
+'use strict';
+(function (root) {
+  const tr = (s, a) => (root.tr ? root.tr(s, a) : (a ? String(s).replace(/\{(\d+)\}/g, (m, i) => (a[i] === undefined || a[i] === null ? '' : String(a[i]))) : String(s)));
+  const trn = (n, forms) => (root.trn ? root.trn(n, forms) : tr(forms[3], [n]));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const UNKNOWN = 'unknown';
+
+  // ---------- texts ----------
+  const KIND_TITLE = {
+    layer_gas: tr('أي غاز وأي قطر على هذه الطبقة؟'), colour_conflict: tr('لون الخط يخالف طبقته: أي غاز هو؟'), gas_conflict: tr('نص القطر يذكر غازًا غير غاز الأنبوب'),
+    diameter_conflict: tr('القطر المكتوب يخالف قطر الطبقة'), ambiguous_label: tr('نص قطر لا يُعرف أنبوبه'), attach: tr('وحدة بجانب نهاية أنبوب: هل هي موصولة به؟'),
+    source: tr('من أين يبدأ هذا الغاز؟'), source_choice: tr('أي محطة هي مصدر هذا الغاز؟'), symbol: tr('ما هذا الرمز؟'), department: tr('أي قسم هذا؟'),
+    dead_end: tr('أنابيب تنتهي بلا وحدة'), size_differs: tr('القطر المرسوم يخالف المحسوب (معلومة)'),
+  };
+  const OPTION = {
+    ignore: tr('تجاهلها في الحساب'), remove: tr('احذفها من الحساب'), layer: tr('كما تقول الطبقة'), text: tr('كما يقول النص'), nearest: tr('لأقرب أنبوب'),
+    attach: tr('موصولة'), not_attached: tr('غير موصولة'), terminal: tr('مخرج'), plant: tr('محطة'), box: tr('صندوق صمامات'), line_valve: tr('صمام خط'),
+    bed: tr('سرير'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'),
+  };
+  const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح') };
+
+  // ---------- pure parts ----------
+  const layerQuestions = (qs) => (qs || []).filter((q) => q.kind === 'layer_gas');
+  const otherQuestions = (qs) => (qs || []).filter((q) => q.kind !== 'layer_gas');
+  const gasesOf = (q) => (q.options || []).filter((o) => o && typeof o === 'object').map((o) => o.gas);
+
+  // one row per layer question: what the table shows selected (this run's saved answer, else the engineer's earlier
+  // answer for a layer of that name, else the takeoff's proposal) and where it came from
+  function layerRows(questions, doc, memory) {
+    const saved = (doc && doc.answers) || {};
+    const mem = (memory && memory.layers) || {};
+    return layerQuestions(questions).map((q) => {
+      const L = q.layer || {};
+      const name = L.name || (q.targets || [])[0];
+      let value = q.recommended === undefined ? null : q.recommended, source = 'proposal';
+      if (saved[q.id]) { value = saved[q.id].value; source = 'saved'; }
+      else if (mem[name] && mem[name].value !== undefined) { value = mem[name].value; source = 'earlier'; }
+      return { qid: q.id, layer: name, length_m: L.length_m === undefined ? null : L.length_m, evidence: (L.evidence || []).slice(),
+        proposed: L.proposed === undefined ? null : L.proposed, value, source, gases: gasesOf(q), tubes: (L.tube_mm || []).slice() };
+    });
+  }
+  // the answers the rows give, with the engineer's edits {qid: value} over what each row shows
+  const layerItems = (rows, edits) => rows.map((r) => ({ qid: r.qid, value: edits && Object.prototype.hasOwnProperty.call(edits, r.qid) ? edits[r.qid] : r.value }));
+
+  // a question's options as buttons; an option with numbered places on the picture is labelled with its numbers
+  function optionButtons(q) {
+    const cands = (q.places || []).flatMap((p) => (p.marks && p.marks.candidates) || []);
+    return (q.options || []).map((o) => {
+      const tags = cands.filter((c) => c.option !== null && c.option !== undefined && same(c.option, o));
+      const label = tags.length ? tags.map((c) => c.tag).join(', ') + ' · ' + tags.map((c) => c.label).filter(Boolean).join(', ') : String(o);
+      return { value: o, label, recommended: q.recommended !== null && q.recommended !== undefined && same(q.recommended, o) };
+    });
+  }
+  // the questions that still block (a gas, units or a verdict) and have no saved answer in this run's answers file
+  const openBlocking = (qs, doc) => (qs || []).filter((q) => q.blocks && q.blocks.level !== 'none' && !((doc && doc.answers) || {})[q.id]).length;
+  const fmt = (x) => (x === null || x === undefined ? '—' : x === UNKNOWN ? tr('غير معروف') : String(x));
+
+  // ---------- the pages ----------
+  let C = null;
+  const h = (...a) => C.h(...a);
+  const header = (title, sub) => h('header', { class: 'ph' }, h('div', {}, h('h1', {}, title), sub ? h('div', { class: 'meta' }, sub) : null));
+  const toastErr = (r) => C.toast(tr('تعذّر التنفيذ: {0}', [(r && (r.detail || r.error)) || '']), true);
+  const setOff = (b, off) => { if (off) b.setAttribute('disabled', ''); else b.removeAttribute('disabled'); };
+
+  // 1. choose the drawing, its unit (always asked) and run
+  async function viewStart() {
+    const d = { drawing: null, unit: null };
+    const fileName = h('span', { class: 'mono np-file' }, tr('لم يُختر ملف'));
+    const run = h('button', { class: 'primary', disabled: true }, tr('احسب'));
+    const paint = () => setOff(run, !(d.drawing && d.unit) || (C.state.info && C.state.info.busy));
+    const units = ((C.state.info && C.state.info.units) || ['mm', 'cm', 'm']).map((u) => h('button', { class: 'np-unit', 'data-u': u, 'aria-pressed': 'false', onclick: () => {
+      d.unit = u; units.forEach((b) => b.setAttribute('aria-pressed', b.dataset.u === u ? 'true' : 'false')); paint();
+    } }, u));
+    run.addEventListener('click', async () => {
+      setOff(run, true);
+      const j = await C.api.startJob({ kind: 'takeoff', drawingPath: d.drawing, unit: d.unit });
+      if (!j || !j.ok) { paint(); return C.toast(C.errText(j), true); }
+      C.go('takeoffRun', { runId: j.runId });
+    });
+    C.view.append(h('div', { class: 'wrap' },
+      header(tr('حساب فقط — رسمة مرسومة الأنابيب'), h('span', {}, tr('خارج خطوات المشروع الخمس: لا يرسم شيئًا، يقرأ الأنابيب المرسومة ويحسب الجريان وهبوط الضغط.'))),
+      h('section', { class: 'panel' }, h('div', { class: 'pbody' },
+        h('div', { class: 'row' }, h('label', {}, tr('ملف الرسمة')), fileName,
+          h('button', { onclick: async () => { const p = await C.api.pickDxf(); if (p) { d.drawing = p; fileName.textContent = p.split(/[\\/]/).pop(); paint(); } } }, tr('اختر ملف DXF'))),
+        h('div', { class: 'row' }, h('label', {}, tr('وحدة الرسم '), h('span', { class: 'np-must' }, tr('(إلزامية)'))), h('div', { class: 'np-units' }, units),
+          h('span', { class: 'muted np-hint' }, tr('وحدة خاطئة تُفسد كل الأطوال وهبوط الضغط'))),
+        h('p', { class: 'muted' }, tr('تُحفظ النتائج في مجلد التطبيق؛ لا يُكتب شيء بجانب الرسمة.'))),
+      h('div', { class: 'next' }, run))));
+    paint();
+  }
+
+  // 2. while it runs
+  async function viewRun(arg) {
+    const runId = arg && arg.runId;
+    C.view.append(h('div', { class: 'wrap' }, header(tr('حساب فقط'), h('span', { class: 'mono' }, runId || '')),
+      h('section', { class: 'panel' }, h('div', { class: 'pbody' }, h('p', {}, tr('يقرأ الرسمة ويحسب… قد يستغرق دقائق في رسمة كبيرة.')),
+        h('p', { class: 'mono', id: 'tk-clock' }, '00:00:00'),
+        h('button', { class: 'danger', onclick: async () => { await C.api.cancelJob(); } }, tr('أوقف'))))));
+  }
+  function onProgress(p) {
+    const el = root.document && root.document.getElementById && root.document.getElementById('tk-clock');
+    if (el && p && p.kind === 'takeoff') el.textContent = C.fmtTime(p.seconds);
+  }
+
+  async function load(runId) {
+    const r = await C.api.takeoffGet(runId);
+    if (!r || !r.ok) { C.toast(tr('تعذّر فتح نتيجة الحساب: {0}', [(r && r.error) || '']), true); C.go('takeoff'); return null; }
+    return r;
+  }
+
+  // 3. the questions: the layer table first, then the picture questions one at a time
+  async function viewQuestions(arg) {
+    const runId = arg && arg.runId;
+    const r = await load(runId);
+    if (!r) return;
+    const qs = (r.questions && r.questions.questions) || [];
+    const more = (r.questions && r.questions.items_to_check_questions) || [];
+    const all = qs.concat(more);
+    let doc = r.answers;
+    const edits = {};
+    const top = h('div', { class: 'qs-sum' });
+    const paintTop = () => top.replaceChildren(...[
+      h('span', { class: 'chip' }, trn(all.length, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا'])),
+      h('span', { class: 'chip' + (openBlocking(all, doc) ? ' warn' : ' ok') }, tr('تمنع الحكم بلا جواب: {0}', [openBlocking(all, doc)])),
+      more.length ? h('span', { class: 'chip' }, tr('في «بنود للتحقق»: {0}', [more.length])) : null].filter(Boolean));
+
+    async function save(items) {
+      const res = await C.api.takeoffAnswer(runId, items);
+      if (!res || !res.ok) { toastErr(res); return false; }
+      doc = res.doc; paintTop(); paintLayers(); paintOthers();
+      C.toast(trn(items.length, ['حُفظ جواب واحد.', 'حُفظ جوابان.', 'حُفظت {0} أجوبة.', 'حُفظ {0} جوابًا.']));
+      return true;
+    }
+
+    // the layer table
+    const layerBox = h('section', { class: 'panel' });
+    function paintLayers() {
+      const rows = layerRows(qs.concat(more), doc, r.memory);
+      if (!rows.length) { layerBox.hidden = true; return; }
+      const cur = (row) => (Object.prototype.hasOwnProperty.call(edits, row.qid) ? edits[row.qid] : row.value);
+      const body = rows.map((row) => {
+        const v = cur(row);
+        const gas = h('select', { 'aria-label': tr('غاز الطبقة {0}', [row.layer]), onchange: (ev) => {
+          const g = ev.currentTarget.value; const old = cur(row);
+          edits[row.qid] = g === 'not_gas' ? 'not_gas' : { gas: g, diameter_mm: old && typeof old === 'object' ? old.diameter_mm : null }; paintLayers();
+        } }, row.gases.map((g) => h('option', { value: g, selected: v && v.gas === g }, g)), h('option', { value: 'not_gas', selected: v === 'not_gas' }, tr('ليست طبقة غاز')));
+        const dia = h('select', { 'aria-label': tr('قطر الطبقة {0}', [row.layer]), disabled: v === 'not_gas', onchange: (ev) => {
+          const old = cur(row); edits[row.qid] = { gas: old.gas, diameter_mm: ev.currentTarget.value === '' ? null : Number(ev.currentTarget.value) }; paintLayers();
+        } }, h('option', { value: '', selected: !(v && v.diameter_mm) }, tr('— بلا قطر —')), row.tubes.map((mm) => h('option', { value: String(mm), selected: v && v.diameter_mm === mm }, mm + ' mm')));
+        return h('tr', {}, h('td', { class: 'mono', dir: 'ltr' }, row.layer), h('td', { class: 'num' }, fmt(row.length_m)),
+          h('td', {}, gas), h('td', {}, dia),
+          h('td', { class: 'muted', dir: 'ltr' }, row.evidence.join('; ')),
+          h('td', {}, h('span', { class: 'badge' + (row.source === 'saved' ? ' ok' : row.source === 'earlier' ? ' warn' : '') }, SOURCE[row.source])),
+          h('td', {}, h('button', { onclick: () => save(layerItems([row], edits)) }, tr('اعتمد'))));
+      });
+      layerBox.hidden = false;
+      layerBox.replaceChildren(h('header', {}, h('h2', {}, tr('جدول الطبقات')),
+        h('p', { class: 'muted' }, tr('كل طبقة أنابيب: الغاز والقطر المقترحان ودليلهما. عدّل ما يلزم ثم اعتمد. الطبقة التي لا تُعتمد لا تدخل الحساب.'))),
+      h('div', { class: 'tablewrap' }, h('table', { class: 'calc-t' },
+        h('tr', {}, [tr('الطبقة'), tr('الطول (م)'), tr('الغاز'), tr('القطر'), tr('الدليل'), tr('المصدر'), ''].map((t) => h('th', {}, t))), body)),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save(layerItems(rows, edits)) }, tr('اعتمد الكل كما في الجدول'))));
+    }
+
+    // the picture questions
+    const others = otherQuestions(all);
+    const state = { idx: 0, images: new Map() };
+    const list = h('nav', { class: 'qs-list', 'aria-label': tr('الأسئلة') });
+    const stage = h('div', { class: 'qs-stage' });
+    const side = h('div', { class: 'qs-side' });
+    const answered = (q) => !!((doc && doc.answers) || {})[q.id];
+    function paintOthers() {
+      if (!others.length) return;
+      list.replaceChildren(...others.map((q, k) => h('button', { class: 'qs-li ' + (answered(q) ? 'answered' : 'open') + (k === state.idx ? ' on' : ''), onclick: () => show(k) },
+        h('span', { class: 'n' }, String(k + 1)), h('span', { class: 'st' }), h('span', { class: 'tt' }, KIND_TITLE[q.kind] || q.kind),
+        h('span', { class: 'fl' }, ((q.places || [])[0] || {}).floor || ''))));
+      const q = others[state.idx];
+      const saved = ((doc && doc.answers) || {})[q.id];
+      side.replaceChildren(
+        h('div', { class: 'qs-head' }, h('span', { class: 'qs-kind' }, q.gas || ''), h('h2', {}, KIND_TITLE[q.kind] || q.kind),
+          h('span', { class: 'badge ' + (saved ? 'ok' : 'warn') }, saved ? tr('أُجيب') : tr('بلا جواب'))),
+        h('p', { class: 'muted small', dir: 'ltr' }, q.text || ''),
+        q.blocks && q.blocks.level !== 'none' ? h('p', { class: 'small', dir: 'ltr' }, tr('إن لم تجب: '), q.blocks.text || '') : h('p', { class: 'muted small' }, tr('معلومة: لا تمنع الحكم.')),
+        h('div', { class: 'qs-answers' }, optionButtons(q).map((o) => h('button', {
+          class: ['qs-ans', saved && same(saved.value, o.value) ? 'on' : '', !saved && o.recommended ? 'pre' : ''].filter(Boolean).join(' '),
+          'aria-pressed': saved && same(saved.value, o.value) ? 'true' : 'false', onclick: () => save([{ qid: q.id, value: o.value }]),
+        }, OPTION[o.value] ? OPTION[o.value] + (o.label !== String(o.value) ? ' (' + o.label + ')' : '') : o.label, o.recommended ? h('span', { class: 'qs-sug' }, tr('المقترح')) : null))),
+        h('div', { class: 'row qs-nav' },
+          h('button', { disabled: state.idx === 0, onclick: () => show(state.idx - 1) }, tr('السابق')),
+          h('span', { class: 'muted small' }, tr('{0} من {1}', [state.idx + 1, others.length])),
+          h('button', { disabled: state.idx >= others.length - 1, onclick: () => show(state.idx + 1) }, tr('التالي'))));
+    }
+    let token = 0;
+    async function picture(rel) {
+      if (!rel) return null;
+      if (state.images.has(rel)) return state.images.get(rel);
+      const x = await C.api.takeoffImage(runId, rel);
+      const src = x && x.ok ? x.src : null;
+      state.images.set(rel, src);
+      return src;
+    }
+    async function show(k) {
+      if (!others.length) return;
+      state.idx = Math.max(0, Math.min(k, others.length - 1));
+      paintOthers();
+      const my = ++token;
+      const place = (others[state.idx].places || [])[0] || {};
+      const [pic, thumb] = await Promise.all([picture(place.picture), picture(place.thumbnail)]);
+      if (my !== token) return;
+      stage.replaceChildren(...[
+        pic ? h('div', { class: 'qs-pic' }, h('img', { src: pic, alt: tr('صورة السؤال: المنطقة مكبّرة'), style: 'position:static;width:100%;height:100%;object-fit:contain' }))
+          : h('div', { class: 'pv-none' }, h('b', {}, tr('لا صورة لهذا السؤال.'))),
+        h('p', { class: 'muted small pv-cap', dir: 'auto' }, place.title || '', (others[state.idx].places || []).length > 1 ? ' · ' + tr('{0} مواضع', [(others[state.idx].places || []).length]) : ''),
+        thumb ? h('img', { src: thumb, alt: tr('الطابق كله'), style: 'max-width:220px;max-height:140px;align-self:flex-start;border:1px solid var(--line)' }) : null].filter(Boolean));
+    }
+
+    const foot = h('div', { class: 'next qs-foot' },
+      h('div', { class: 'q' }, h('b', {}, tr('أعد الحساب بأجوبتك، أو أنهِ بما حُسب.')), h('span', {}, tr('ما لم تُجب عنه يبقى مذكورًا في النتيجة ولا يدخل الحكم.'))),
+      h('button', { class: 'primary', onclick: async (ev) => {
+        const b = ev.currentTarget; setOff(b, true);
+        const j = await C.api.takeoffRerun(runId);
+        if (!j || !j.ok) { setOff(b, false); return C.toast(C.errText(j), true); }
+        C.go('takeoffRun', { runId: j.runId });
+      } }, tr('أعد الحساب بأجوبتي')),
+      h('button', { onclick: () => C.go('takeoffResult', { runId }) }, tr('أنهِ بما حُسب')));
+
+    C.view.className = 'qs-view';
+    C.view.append(h('div', { class: 'wrap qs-wrap' },
+      header(tr('أسئلة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String(r.meta.drawing || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [r.meta.unit]))]),
+      h('p', { class: 'sub' }, tr('هذه ما لم يحسمه الحساب من الرسمة وحدها. كل جواب يُحفظ في مجلد هذا التشغيل.')),
+      top, layerBox,
+      others.length ? h('div', { class: 'qs' }, list, h('section', { class: 'qs-main' }, stage, side)) : null,
+      foot));
+    paintTop(); paintLayers();
+    if (others.length) show(0);
+  }
+
+  // 4. the result: every figure from takeoff.json (main.js reads it through lib/takeoffRun.resultView)
+  async function viewResult(arg) {
+    const runId = arg && arg.runId;
+    const r = await load(runId);
+    if (!r) return;
+    const v = r.view || {};
+    const ok = v.result === 'COMPLETE';
+    const rows = (v.gases || []).map((g) => h('tr', {},
+      h('td', { class: 'mono' }, g.gas), h('td', { class: 'num' }, fmt(g.sourceFlow), g.sourceFlowPartial === true ? ' ' + tr('(جزئي)') : ''),
+      h('td', { class: 'num' }, g.limit === null ? tr('جريان فقط') : fmt(g.drop) + ' / ' + fmt(g.limit) + ' ' + fmt(g.unit)),
+      h('td', {}, h('span', { class: 'badge ' + (g.verdict === 'within limit' ? 'ok' : 'warn'), dir: 'ltr' }, g.verdict)),
+      h('td', { class: 'muted', dir: 'ltr' }, (g.notJudgedBecause || []).join('; '))));
+    C.view.append(h('div', { class: 'wrap' },
+      header(tr('نتيجة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String((r.meta && r.meta.drawing) || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [r.meta && r.meta.unit]))]),
+      v.ok ? [
+        h('section', { class: 'panel' }, h('div', { class: 'pbody' },
+          h('h2', { class: ok ? 'ok' : 'warn', dir: 'ltr' }, v.result),
+          h('p', {}, ok ? tr('حُسب كل ما في الرسمة وحُكم عليه.') : tr('لم يكتمل: بعض الأنابيب أو الوحدات لم تدخل الحساب أو الحكم. التفاصيل في ورقة «Items to check».')),
+          h('table', { class: 'calc-t' }, h('tr', {}, [tr('الغاز'), tr('جريان المصدر (L/min)'), tr('هبوط مسار المؤشر / الحد'), tr('الحكم'), tr('لماذا لم يُحكم')].map((t) => h('th', {}, t))), rows),
+          h('div', { class: 'row' },
+            h('span', { class: 'chip' }, tr('بنود للتحقق: {0}', [v.itemsToCheck])),
+            v.blocking ? h('span', { class: 'chip warn' }, tr('أسئلة تمنع الحكم: {0}', [v.blocking])) : null,
+            v.answersNotApplied ? h('span', { class: 'chip warn' }, tr('أجوبة لم تُطبَّق: {0}', [v.answersNotApplied])) : null)),
+        h('div', { class: 'next' },
+          h('button', { class: 'primary', onclick: async () => { const x = await C.api.takeoffOpen(runId, 'xlsx'); if (!x || !x.ok) toastErr(x); } }, tr('افتح ملف Excel')),
+          h('button', { onclick: async () => { const x = await C.api.takeoffOpen(runId, 'folder'); if (!x || !x.ok) toastErr(x); } }, tr('أظهر المجلد')),
+          v.questions ? h('button', { onclick: () => C.go('takeoffQuestions', { runId }) }, tr('عُد إلى الأسئلة')) : null,
+          h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى'))))]
+        : h('section', { class: 'panel empty' }, h('h2', {}, tr('لم يُحسب')), h('p', { dir: 'ltr' }, (r.result && r.result.message) || v.status || ''),
+          h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى')))));
+  }
+
+  const api = { KIND_TITLE, OPTION, layerRows, layerItems, optionButtons, openBlocking, layerQuestions, otherQuestions };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.MGTakeoff = Object.assign(api, { init(ctx) { C = ctx; }, viewStart, viewRun, viewQuestions, viewResult, onProgress });
+})(typeof window !== 'undefined' ? window : globalThis);

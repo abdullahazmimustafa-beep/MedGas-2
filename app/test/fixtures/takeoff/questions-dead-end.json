@@ -1,0 +1,111 @@
+{
+ "drawing": "stubs.dxf",
+ "format": "medgas-takeoff-questions/1",
+ "items_to_check_questions": [],
+ "questions": [
+  {
+   "blocks": {
+    "flow_lpm": 0.0,
+    "gases": [
+     "O2"
+    ],
+    "level": "verdict",
+    "text": "paths of O2 are not judged while a dead end is unanswered",
+    "units": 0
+   },
+   "gas": "O2",
+   "id": "dead_end|O2|GROUND FLOOR PLAN",
+   "kind": "dead_end",
+   "options": [
+    "ignore",
+    "remove"
+   ],
+   "places": [
+    {
+     "floor": "GROUND FLOOR PLAN",
+     "marks": {
+      "candidates": [
+       {
+        "label": "2.0 m",
+        "option": null,
+        "segments": [
+         [
+          16000.0,
+          5000.0,
+          16000.0,
+          7000.0
+         ]
+        ],
+        "tag": 1
+       }
+      ],
+      "points": [
+       [
+        16000.0,
+        7000.0
+       ]
+      ]
+     },
+     "picture": "pictures/dead-end-O2-GROUND-FLOOR-PLAN-4c2c51ac-1.png",
+     "sheet": 0,
+     "thumbnail": "pictures/dead-end-O2-GROUND-FLOOR-PLAN-4c2c51ac-1-floor.png",
+     "title": "GROUND FLOOR PLAN | O2: 2 dead end(s), 3.5 m in all, numbered: ignore them (or remove them from the drawing)?",
+     "xy": [
+      16000.0,
+      7000.0
+     ],
+     "xy_m": [
+      16.0,
+      7.0
+     ]
+    },
+    {
+     "floor": "GROUND FLOOR PLAN",
+     "marks": {
+      "candidates": [
+       {
+        "label": "1.5 m",
+        "option": null,
+        "segments": [
+         [
+          20000.0,
+          5000.0,
+          20000.0,
+          6500.0
+         ]
+        ],
+        "tag": 2
+       }
+      ],
+      "points": [
+       [
+        20000.0,
+        6500.0
+       ]
+      ]
+     },
+     "picture": "pictures/dead-end-O2-GROUND-FLOOR-PLAN-4c2c51ac-2.png",
+     "sheet": 0,
+     "thumbnail": "pictures/dead-end-O2-GROUND-FLOOR-PLAN-4c2c51ac-2-floor.png",
+     "title": "GROUND FLOOR PLAN | O2: 2 dead end(s), 3.5 m in all, numbered: ignore them (or remove them from the drawing)?",
+     "xy": [
+      20000.0,
+      6500.0
+     ],
+     "xy_m": [
+      20.0,
+      6.5
+     ]
+    }
+   ],
+   "recommended": null,
+   "targets": [
+    "4C",
+    "4D"
+   ],
+   "text": "O2, GROUND FLOOR PLAN: 2 piece(s) of pipe, 3.5 m in all, connected to the source end at no unit (dead ends): ignore them?",
+   "tier": 3
+  }
+ ],
+ "sha256": "8d034024a0c87e60781b80d31383db128a44a7b160ef1e1a4bc4e336d684bad7"
+}

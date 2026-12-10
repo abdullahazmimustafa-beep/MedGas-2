@@ -28,7 +28,7 @@
     not_needed: tr('لا يلزم: كل المخارج موصولة'), engine: tr('لم تُطرح: المحرّك قبل 4.0 لا يسأل') };
   const NO_KEY = tr('لم يعمل: لا يوجد مفتاح API');
   const KINDS = ['check', 'questions', 'draw', 'repair', 'edit', 'recalc'];
-  const RUN_NAME = { check: tr('فحص الرسمة'), questions: tr('الأسئلة'), draw: tr('الرسم والحساب'), repair: tr('إكمال الوصل'), edit: tr('ملف التعديل'), recalc: tr('إعادة الحساب'), unknown: tr('تشغيل') };
+  const RUN_NAME = { check: tr('فحص الرسمة'), questions: tr('الأسئلة'), draw: tr('الرسم والحساب'), repair: tr('إكمال الوصل'), edit: tr('ملف التعديل'), recalc: tr('إعادة الحساب'), takeoff: tr('حساب فقط'), unknown: tr('تشغيل') };
   const UNKNOWN = tr('؟');
   // Arabic counted nouns (i18n.js trn) when the page has it; else the plain form for 11+ with the number filled in.
   const trn0 = (n, forms) => (root.trn ? root.trn(n, forms) : tr(forms[3], [n]));

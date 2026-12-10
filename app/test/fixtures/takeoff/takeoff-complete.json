@@ -1,0 +1,129 @@
+{
+ "calc": {
+  "gases": {
+   "MA4": {
+    "excluded_flow_lpm": 0.0,
+    "index_path": {
+     "demand": "76",
+     "estimated_sizes": 0,
+     "length_m": 48.0,
+     "not_judged_because": [],
+     "rows": [
+      "MA4-S001",
+      "MA4-S003",
+      "MA4-S010",
+      "MA4-S011",
+      "MA4-S012",
+      "MA4-S014",
+      "MA4-S016"
+     ],
+     "total": 0.0347,
+     "total_computed": 0.4782,
+     "verdict": "within limit",
+     "within_limit": true,
+     "within_limit_computed": true
+    },
+    "limit": 3,
+    "not_judged_because": [],
+    "pressure": true,
+    "source_flow_lpm": 185.0,
+    "source_flow_partial": false,
+    "source_name": "MANIFOLD / GROUND FLOOR PLAN",
+    "status": "calculated",
+    "unit": "psi",
+    "units_on_network": 6
+   },
+   "O2": {
+    "excluded_flow_lpm": 0.0,
+    "index_path": {
+     "demand": "76",
+     "estimated_sizes": 0,
+     "length_m": 45.0,
+     "not_judged_because": [],
+     "rows": [
+      "O2-S001",
+      "O2-S003",
+      "O2-S010",
+      "O2-S011",
+      "O2-S012",
+      "O2-S014",
+      "O2-S016"
+     ],
+     "total": 0.0005,
+     "total_computed": 0.0092,
+     "verdict": "within limit",
+     "within_limit": true,
+     "within_limit_computed": true
+    },
+    "limit": 3,
+    "not_judged_because": [],
+    "pressure": true,
+    "source_flow_lpm": 32.0,
+    "source_flow_partial": false,
+    "source_name": "MANIFOLD / GROUND FLOOR PLAN",
+    "status": "calculated",
+    "unit": "psi",
+    "units_on_network": 6
+   },
+   "VAC": {
+    "excluded_flow_lpm": 0.0,
+    "index_path": {
+     "demand": "76",
+     "estimated_sizes": 0,
+     "length_m": 48.0,
+     "not_judged_because": [],
+     "rows": [
+      "VAC-S001",
+      "VAC-S003",
+      "VAC-S010",
+      "VAC-S011",
+      "VAC-S012",
+      "VAC-S014",
+      "VAC-S016"
+     ],
+     "total": 1.6522,
+     "total_computed": 6.6066,
+     "verdict": "within limit",
+     "within_limit": true,
+     "within_limit_computed": true
+    },
+    "limit": 50,
+    "not_judged_because": [],
+    "pressure": true,
+    "source_flow_lpm": 120.0,
+    "source_flow_partial": false,
+    "source_name": "MANIFOLD / GROUND FLOOR PLAN",
+    "status": "calculated",
+    "unit": "mmHg",
+    "units_on_network": 6
+   }
+  },
+  "status": "COMPLETE",
+  "summary": {
+   "excluded_items": 0,
+   "gases_not_judged": [],
+   "metres_excluded": 0,
+   "questions_open": 0,
+   "status": "COMPLETE",
+   "terminal_symbols_without_pipe": 0,
+   "unit_gas_pairs_excluded_note": "units are counted per gas: a unit missing for two gases counts twice",
+   "units_excluded": 0
+  }
+ },
+ "format": "medgas-takeoff-result/1",
+ "meta": {
+  "answers_applied": 9,
+  "answers_file": "ans.json",
+  "answers_not_applied": 0,
+  "answers_not_applied_list": [],
+  "bundle_version": "MedGas-Takeoff 0.1",
+  "drawing": "org.dxf",
+  "engine_version": "4.1",
+  "learned": null,
+  "rule_book": "engineer-rules.json (sha256 b24eddf75c5f)",
+  "sha256": "22937b741e297b93e2fe4809b7eaf5e573079e61f238f67534ba390d250de8f4",
+  "status": "done",
+  "unit_m": 0.001
+ },
+ "status": "done"
+}

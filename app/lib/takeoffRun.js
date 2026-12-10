@@ -1,0 +1,85 @@
+// The calculation-only button after a run: the engineer's answers (checked against the run's own questions, written as
+// the takeoff's answers file), the layer answers remembered per layer name for the next drawing, and what the result
+// screen shows, read from takeoff.json only (the interface invents no number). Pure: main.js does the file work.
+'use strict';
+
+const FORMAT = 'medgas-takeoff-answers/1';             // medgas_takeoff/answers.py
+const MEMORY_FORMAT = 'medgas-takeoff-layer-memory/1';
+const UNKNOWN = 'unknown';
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const emptyAnswers = () => ({ format: FORMAT, answers: {} });
+const emptyMemory = () => ({ format: MEMORY_FORMAT, layers: {} });
+
+// null when `value` is an answer the question takes, else the reason (the takeoff's own check, answers.check_value)
+function checkValue(q, value) {
+  if (q.kind === 'layer_gas') {
+    if (value === 'not_gas') return null;
+    const gases = (q.options || []).filter((o) => o && typeof o === 'object').map((o) => o.gas);
+    const tubes = (q.layer && q.layer.tube_mm) || [];
+    if (value && typeof value === 'object' && gases.includes(value.gas) && (value.diameter_mm === null || value.diameter_mm === undefined || tubes.includes(value.diameter_mm))) return null;
+    return 'not a gas of ' + gases.join('/') + ' with a tube diameter of ' + tubes.join('/') + ', nor "not_gas"';
+  }
+  if ((q.options || []).some((o) => same(o, value))) return null;
+  return 'not one of the offered options';
+}
+
+// the value as the file keeps it: a layer answer always names its diameter (null = no diameter given)
+function normal(q, value) {
+  if (q.kind === 'layer_gas' && value && typeof value === 'object') return { gas: value.gas, diameter_mm: value.diameter_mm === undefined || value.diameter_mm === '' ? null : value.diameter_mm };
+  return value;
+}
+
+// items [{qid, value}] answered on the run's questions -> {ok, doc} (the whole answers file) or {ok: false, error, qid}.
+// An answer carries the question's targets, so the takeoff applies it to exactly what was asked.
+function applyAnswers(doc, questions, items) {
+  const out = { format: FORMAT, answers: Object.assign({}, (doc && doc.format === FORMAT && doc.answers) || {}) };
+  const byId = new Map((questions || []).map((q) => [q.id, q]));
+  for (const it of items || []) {
+    const q = byId.get(it && it.qid);
+    if (!q) return { ok: false, error: 'question', qid: it && it.qid };
+    const v = normal(q, it.value);
+    const bad = checkValue(q, v);
+    if (bad) return { ok: false, error: 'value', qid: q.id, detail: bad };
+    out.answers[q.id] = { value: v, targets: (q.targets || []).slice() };
+  }
+  const sorted = {};
+  for (const k of Object.keys(out.answers).sort()) sorted[k] = out.answers[k];
+  out.answers = sorted;
+  return { ok: true, doc: out };
+}
+
+// the layer answers among items, kept per layer name (the next drawing proposes them as "your earlier answer")
+function remember(memory, questions, items, when) {
+  const m = { format: MEMORY_FORMAT, layers: Object.assign({}, (memory && memory.format === MEMORY_FORMAT && memory.layers) || {}) };
+  const byId = new Map((questions || []).map((q) => [q.id, q]));
+  for (const it of items || []) {
+    const q = byId.get(it.qid);
+    if (!q || q.kind !== 'layer_gas') continue;
+    for (const name of q.targets || []) m.layers[name] = { value: normal(q, it.value), saved: when || null };
+  }
+  return m;
+}
+
+const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : UNKNOWN);
+
+// what the result screen shows: the status line and one row per gas, as the workbook's Summary sheet has them
+function resultView(tk, questions) {
+  const calc = (tk && tk.calc) || null;
+  if (!calc) return { ok: false, status: (tk && tk.status) || UNKNOWN };
+  const qs = (questions && questions.questions) || [];
+  const more = (questions && questions.items_to_check_questions) || [];
+  const gases = Object.entries(calc.gases || {}).map(([gas, g]) => {
+    const idx = g.index_path || null;
+    const pressure = !!g.pressure;
+    return { gas, status: g.status || UNKNOWN, sourceFlow: num(g.source_flow_lpm), sourceFlowPartial: g.source_flow_partial === true ? true : g.source_flow_partial === false ? false : UNKNOWN,
+      drop: pressure && idx ? num(idx.total) : UNKNOWN, limit: pressure ? num(g.limit) : null, unit: pressure ? (g.unit || UNKNOWN) : null,
+      verdict: pressure ? (idx ? idx.verdict : 'not judged') : 'flow only', notJudgedBecause: (g.not_judged_because || []).slice() };
+  });
+  const blocking = qs.concat(more).filter((q) => q.blocks && q.blocks.level !== 'none').length;
+  return { ok: true, status: tk.status, result: calc.status, summary: calc.summary || {}, gases,
+    blocking, itemsToCheck: (calc.summary && calc.summary.excluded_items) || 0, questions: qs.length, beyondCap: more.length,
+    answersNotApplied: ((tk.meta && tk.meta.answers_not_applied_list) || []).length };
+}
+
+module.exports = { FORMAT, MEMORY_FORMAT, UNKNOWN, emptyAnswers, emptyMemory, checkValue, applyAnswers, remember, resultView };

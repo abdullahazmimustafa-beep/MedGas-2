@@ -16,6 +16,7 @@ const AN = require('./lib/answers');
 const { buildHtml } = require('./lib/problemsPdf');
 const DEC = require('./lib/decisions');
 const TK = require('./lib/takeoff');
+const TR = require('./lib/takeoffRun');
 const MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5'];
 const UNITS = ['mm', 'cm', 'm'];
 const REPAIR_MODEL = 'claude-opus-5-5';
@@ -431,6 +432,10 @@ async function startTakeoff({ drawingPath, unit, answersPath, bundleName, bundle
   const runDir = dir('takeoff', runId);
   const outDir = path.join(runDir, 'out');
   fs.mkdirSync(outDir, { recursive: true });
+  // the answers this run reads are its own copy (answers.json in the run folder); the engineer's next answers go there too
+  const ownAnswers = path.join(runDir, 'answers.json');
+  if (answersPath) fs.copyFileSync(answersPath, ownAnswers);
+  answersPath = answersPath ? ownAnswers : null;
   const meta = { id: runId, kind: 'takeoff', drawing: drawingPath, unit, answers: answersPath || null, started: new Date().toISOString(),
     bundle: { name: b.name, version: b.version }, helper: { name: helper.name, version: helper.version }, app: APP_VERSION };
   writeJson(path.join(runDir, 'run.json'), meta);
@@ -464,6 +469,20 @@ async function startTakeoff({ drawingPath, unit, answersPath, bundleName, bundle
     finish(result);
   });
   return { ok: true, runId, kind: 'takeoff' };
+}
+// a takeoff run folder (<data>/takeoff/<run id>) and the layer answers kept per layer name for the next drawing
+function takeoffRunDir(runId) { if (!safeId(runId)) throw new Error('bad run id'); const d = path.join(dataDir(), 'takeoff', runId); if (!fs.existsSync(path.join(d, 'run.json'))) throw new Error('no such run'); return d; }
+const layerMemoryFile = () => path.join(dir('takeoff'), 'layer-answers.json');
+function takeoffState(runId) {
+  const runDir = takeoffRunDir(runId);
+  const out = path.join(runDir, 'out');
+  const meta = readJson(path.join(runDir, 'run.json'), {});
+  const tk = readJson(path.join(out, 'takeoff.json'), null);
+  const questions = readJson(path.join(out, 'questions.json'), { questions: [], items_to_check_questions: [] });
+  const answers = readJson(path.join(runDir, 'answers.json'), null) || TR.emptyAnswers();
+  const memory = readJson(layerMemoryFile(), null) || TR.emptyMemory();
+  const result = readJson(path.join(out, 'job-result.json'), null);
+  return { ok: true, meta, questions, answers, memory, view: TR.resultView(tk, questions), result: result && { status: result.status, message: result.message }, runDir, out };
 }
 function cancelJob() { if (!job) return { ok: false }; job.cancelled = true; try { job.child.kill(); } catch (e) { /* already gone */ } return { ok: true }; }
 
@@ -598,6 +617,52 @@ function handlers() {
       if (!step.kind) return { ok: false, error: 'kind' };
       return await startJob({ projectId, kind: step.kind, bundleName: meta.bundle && meta.bundle.name, bundleVersion: meta.bundle && meta.bundle.version,
         useAgent: !!meta.chain_agent && hasKey(), chain: true, chainAgent: meta.chain_agent, decisionsFrom: step.decisionsFrom, afterCrossing: step.afterCrossing });
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  // calculation only (outside the five steps): the run's questions, answers, earlier layer answers and result view
+  ipcMain.handle('takeoff:get', async (e, runId) => {
+    try { const st = takeoffState(runId); delete st.runDir; delete st.out; return st; } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  // one picture of a question (pictures/<name>.png of that run) as a data URL: the page names the file, never a path
+  ipcMain.handle('takeoff:image', async (e, runId, rel) => {
+    try {
+      if (!/^pictures\/[A-Za-z0-9._-]+\.png$/.test(String(rel || '')) || String(rel).includes('..')) return { ok: false };
+      const out = path.join(takeoffRunDir(runId), 'out');
+      const f = path.join(out, rel);
+      if (!inside(out, f) || !fs.existsSync(f) || fs.statSync(f).size > 30 * 1048576) return { ok: false };
+      return { ok: true, src: 'data:image/png;base64,' + fs.readFileSync(f).toString('base64') };
+    } catch (err) { return { ok: false }; }
+  });
+  // answers on the run's own questions: written at once to the run's answers.json; layer answers also kept by layer name
+  ipcMain.handle('takeoff:answer', async (e, runId, items) => {
+    try {
+      const st = takeoffState(runId);
+      const qs = (st.questions.questions || []).concat(st.questions.items_to_check_questions || []);
+      const r = TR.applyAnswers(st.answers, qs, Array.isArray(items) ? items : []);
+      if (!r.ok) return r;
+      writeJson(path.join(st.runDir, 'answers.json'), r.doc);
+      writeJson(layerMemoryFile(), TR.remember(st.memory, qs, items, new Date().toISOString()));
+      return { ok: true, doc: r.doc };
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  // run again on the same drawing, unit and engine with this run's answers (a new run folder with its own copy)
+  ipcMain.handle('takeoff:rerun', async (e, runId) => {
+    try {
+      const st = takeoffState(runId);
+      const a = path.join(st.runDir, 'answers.json');
+      return await startTakeoff({ drawingPath: st.meta.drawing, unit: st.meta.unit, answersPath: fs.existsSync(a) ? a : null,
+        bundleName: st.meta.bundle && st.meta.bundle.name, bundleVersion: st.meta.bundle && st.meta.bundle.version });
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  // open the run's workbook, or show its folder
+  ipcMain.handle('takeoff:open', async (e, runId, what) => {
+    try {
+      const st = takeoffState(runId);
+      if (what === 'folder') { shell.showItemInFolder(path.join(st.out, 'takeoff.json')); return { ok: true }; }
+      const x = fs.readdirSync(st.out).filter((f) => f.endsWith(' - calculation.xlsx')).sort()[0];
+      if (what !== 'xlsx' || !x) return { ok: false, error: 'no workbook' };
+      const err = await shell.openPath(path.join(st.out, x));
+      return { ok: !err, error: err || undefined };
     } catch (err) { return { ok: false, error: String(err.message || err) }; }
   });
   ipcMain.handle('app:info', async () => ({ version: APP_VERSION, models: MODELS, units: UNITS, platform: process.platform,
