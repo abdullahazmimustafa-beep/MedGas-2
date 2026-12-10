@@ -68,3 +68,16 @@ def test_a_unit_whose_block_names_a_gas_it_has_no_pipe_for_is_listed_per_gas_and
     assert len(ex[0]["places"]) == 1 and ex[0]["places"][0]["name"] == "BED HEAD UNIT"
     assert calc["status"] == "INCOMPLETE"
     assert calc["gases"]["MA4"]["source_flow_partial"] is True
+
+
+# ---------------------------------------------------------------- item 2: the unit stop names the units that would pass
+def test_the_unit_stop_carries_the_units_that_would_pass_as_numbers(tmp_path):
+    p = tmp_path / "base.dxf"
+    F.build(str(p), None)                                   # drawn at 0.01 m per unit
+    res = api.run_takeoff(str(p), str(tmp_path / "out"), 0.1, log=lambda *a: None)
+    assert res["status"] == "stopped"
+    assert res.get("units_that_pass") == [0.01]
+    tk = json.loads((tmp_path / "out" / "takeoff.json").read_text(encoding="utf-8"))
+    assert tk.get("units_that_pass") == [0.01]
+    ok = api.run_takeoff(str(p), str(tmp_path / "out2"), 0.01, log=lambda *a: None)
+    assert ok["status"] == "questions" and "units_that_pass" not in ok

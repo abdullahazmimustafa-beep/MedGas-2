@@ -646,11 +646,12 @@ function handlers() {
     } catch (err) { return { ok: false, error: String(err.message || err) }; }
   });
   // run again on the same drawing, unit and engine with this run's answers (a new run folder with its own copy)
-  ipcMain.handle('takeoff:rerun', async (e, runId) => {
+  ipcMain.handle('takeoff:rerun', async (e, runId, opt) => {
     try {
       const st = takeoffState(runId);
       const a = path.join(st.runDir, 'answers.json');
-      return await startTakeoff({ drawingPath: st.meta.drawing, unit: st.meta.unit, answersPath: fs.existsSync(a) ? a : null,
+      const unit = opt && opt.unit !== undefined ? opt.unit : st.meta.unit;        // a unit stop: the same drawing at another unit
+      return await startTakeoff({ drawingPath: st.meta.drawing, unit, answersPath: fs.existsSync(a) ? a : null,
         bundleName: st.meta.bundle && st.meta.bundle.name, bundleVersion: st.meta.bundle && st.meta.bundle.version });
     } catch (err) { return { ok: false, error: String(err.message || err) }; }
   });

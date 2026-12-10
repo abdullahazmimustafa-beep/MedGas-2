@@ -73,6 +73,39 @@ test('choose the DXF, the unit (always asked) and run: the job is kind "takeoff"
   assert.deepStrictEqual(JSON.parse(JSON.stringify(went)), [['takeoffRun', { runId: 'T1' }]]);
 });
 
+test('"other" unit: a number of metres per drawing unit is sent as a number', async () => {
+  const { view, sent, M } = startPage();
+  await M.viewStart();
+  const run = findButton(view, 'احسب');
+  findButton(view, 'اختر ملف DXF').dispatch('click'); await tick();
+  view.byClass('np-unit').find((b) => b.dataset.u === 'other').dispatch('click');
+  assert.strictEqual(run.getAttribute('disabled'), '');           // "other" needs its number
+  const box = view.byTag('input').find((i) => i.getAttribute('type') === 'number');
+  box.value = '0.1'; box.dispatch('input');
+  assert.strictEqual(run.getAttribute('disabled'), null);
+  box.value = '0'; box.dispatch('input');
+  assert.strictEqual(run.getAttribute('disabled'), '');
+  box.value = '0.1'; box.dispatch('input');
+  run.dispatch('click'); await tick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent)), [{ kind: 'takeoff', drawingPath: '/drawings/piped.dxf', unit: 0.1 }]);
+});
+
+test('a unit stop offers the units that would pass as one-click choices', async () => {
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const again = [], went = [];
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/piped.dxf', unit: 'mm' }, questions: { questions: [] }, answers: R.emptyAnswers(), memory: R.emptyMemory(),
+    view: R.resultView({ status: 'stopped', reason: 'UnitSanityError: ...', units_that_pass: [0.01, 0.1] }, null), result: { status: 'stopped', message: 'Not calculated: unit' } }),
+    takeoffRerun: async (runId, opt) => { again.push([runId, opt]); return { ok: true, runId: 'T2' }; } };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go: (n, a) => went.push([n, a]), toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewResult({ runId: 'T1' });
+  const b = view.byTag('button').filter((x) => x.dataset.unit !== undefined);
+  assert.deepStrictEqual(b.map((x) => x.textContent), ['cm', '0.1 m']);
+  b[1].dispatch('click'); await tick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(again)), [['T1', { unit: 0.1 }]]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(went)), [['takeoffRun', { runId: 'T2' }]]);
+});
+
 // ---------- the layer table ----------
 test('the layer table: the proposal, the evidence and the length of each layer, from the question fields', () => {
   const rows = T.layerRows(LAYERS.questions, R.emptyAnswers(), R.emptyMemory());

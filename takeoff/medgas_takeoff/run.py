@@ -74,7 +74,10 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
             model = reader.read(str(drawing), unit, answers=given, learned=learned, dumped=dumped)
         except (reader.UnitSanityError, reader.NoPipesError, ValueError) as ex:
             res = {"status": "stopped", "reason": "%s: %s" % (type(ex).__name__, ex)}
-            _dump(out / "takeoff.json", dict(meta, format="medgas-takeoff-result/1", status="stopped", reason=res["reason"]))
+            if isinstance(ex, reader.UnitSanityError):
+                res["units_that_pass"] = list(getattr(ex, "units_that_pass", []))
+            _dump(out / "takeoff.json", dict(meta, format="medgas-takeoff-result/1", status="stopped",
+                                             **{k: v for k, v in res.items() if k != "status"}))
             return res
         nets = reader.pipes.networks(model, given)
         calc = CALC.calculate(model, nets, given)

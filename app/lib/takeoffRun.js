@@ -3,6 +3,7 @@
 // screen shows, read from takeoff.json only (the interface invents no number). Pure: main.js does the file work.
 'use strict';
 
+const { unitChoices } = require('./takeoff');
 const FORMAT = 'medgas-takeoff-answers/1';             // medgas_takeoff/answers.py
 const MEMORY_FORMAT = 'medgas-takeoff-layer-memory/1';
 const UNKNOWN = 'unknown';
@@ -66,7 +67,7 @@ const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : UNKNOWN);
 // what the result screen shows: the status line and one row per gas, as the workbook's Summary sheet has them
 function resultView(tk, questions) {
   const calc = (tk && tk.calc) || null;
-  if (!calc) return { ok: false, status: (tk && tk.status) || UNKNOWN };
+  if (!calc) return { ok: false, status: (tk && tk.status) || UNKNOWN, reason: (tk && tk.reason) || null, unitChoices: unitChoices(tk && tk.units_that_pass) };
   const qs = (questions && questions.questions) || [];
   const more = (questions && questions.items_to_check_questions) || [];
   const gases = Object.entries(calc.gases || {}).map(([gas, g]) => {

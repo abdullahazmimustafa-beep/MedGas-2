@@ -62,10 +62,10 @@ def installed(tmp_path_factory):
     return root / "installed" / "medgas-architect" / v, root / "installed" / "medgas-takeoff" / "0.1"
 
 
-def run_job(tmp, engine, helper, drawing, answers=None, tag="a"):
+def run_job(tmp, engine, helper, drawing, answers=None, tag="a", unit="cm"):
     out = tmp / ("out_" + tag)
     spec = {"kind": "takeoff", "bundle_dir": str(engine), "helper_dir": str(helper), "drawing": str(drawing), "out": str(out),
-            "unit": "cm", "answers": str(answers) if answers else None, "app_version": "t", "run_id": "R-" + tag}
+            "unit": unit, "answers": str(answers) if answers else None, "app_version": "t", "run_id": "R-" + tag}
     f = tmp / ("spec_%s.json" % tag)
     f.write_text(json.dumps(spec), encoding="utf-8")
     p = subprocess.run([sys.executable, "-B", str(Path(job.__file__)), str(f)], capture_output=True, text=True, timeout=900, cwd=str(tmp))
@@ -119,3 +119,18 @@ def test_unit_words_become_metres_per_drawing_unit():
     assert [job.takeoff_unit(u) for u in ("m", "cm", "mm", 0.01, "0.001")] == [1.0, 0.01, 0.001, 0.01, 0.001]
     with pytest.raises(ValueError):
         job.takeoff_unit("inch")
+
+
+def test_a_numeric_unit_runs_and_a_wrong_unit_stops_with_the_units_that_would_pass(installed, tmp_path):
+    engine, helper = installed
+    sys.path.insert(0, str(ACCEPT))
+    import organised_fixture as F
+    d = tmp_path / "input"
+    d.mkdir()
+    drawing = d / "organised_base.dxf"
+    F.build(str(drawing))                                   # 0.01 m per drawing unit
+    res, out = run_job(tmp_path, engine, helper, drawing, tag="num", unit=0.01)
+    assert res["status"] == "questions"                     # "other": metres per drawing unit as a number
+    res, out = run_job(tmp_path, engine, helper, drawing, tag="bad", unit=0.1)
+    assert res["status"] == "stopped"
+    assert res["takeoff"]["units_that_pass"] == [0.01]

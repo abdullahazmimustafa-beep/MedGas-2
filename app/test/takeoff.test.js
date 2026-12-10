@@ -63,3 +63,15 @@ test('the app version is 2.0.0-alpha.6, the takeoff needs it, and the feed says 
   assert.strictEqual(feed.bundles.concat(feed.more_bundles || []).find((b) => b.name === 'medgas-takeoff').min_app, '2.0.0-alpha.6');
   for (const x of [/"Calculation only" button/, /already drawn/, /confirm the gas and diameter of each pipe layer/, /picture questions/, /flow and pressure drop/]) assert.match(feed.app.notes, x);
 });
+
+test('the takeoff unit may be "other": a number of metres per drawing unit (the five steps keep mm, cm, m)', () => {
+  const yes = () => true;
+  assert.deepStrictEqual(T.checkRequest({ drawing: '/d/a.dxf', unit: 0.1 }, yes), { ok: true });
+  assert.deepStrictEqual(T.checkRequest({ drawing: '/d/a.dxf', unit: 0.0254 }, yes), { ok: true });
+  for (const bad of [0, -1, NaN, Infinity, '0.1', 'dm', null, 1e7]) assert.deepStrictEqual(T.checkRequest({ drawing: '/d/a.dxf', unit: bad }, yes), { ok: false, error: 'unit' });
+  assert.deepStrictEqual(T.UNITS, ['mm', 'cm', 'm']);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8'), /const UNITS = \['mm', 'cm', 'm'\];/);
+  assert.strictEqual(T.unitLabel(0.1), '0.1 m');
+  assert.strictEqual(T.unitLabel('cm'), 'cm');
+  assert.deepStrictEqual(T.unitChoices([0.01, 0.1, 1, 0.5]), [{ unit: 'cm', label: 'cm' }, { unit: 0.1, label: '0.1 m' }, { unit: 'm', label: 'm' }, { unit: 0.5, label: '0.5 m' }]);
+});

@@ -4,6 +4,10 @@
 'use strict';
 (function (root) {
   const EN = {
+ "أمتار لكل وحدة رسم": "Metres per drawing unit",
+ "أمتار لكل وحدة رسم (مثلًا 0.1 لرسمة بالديسيمتر)": "Metres per drawing unit (for example 0.1 for a drawing in decimetres)",
+ "أخرى": "Other",
+ "وحدات تجتاز فحص المقاس: ": "Units that pass the size check: ",
  "أي غاز وأي قطر على هذه الطبقة؟": "Which gas and which diameter is this layer?",
  "لون الخط يخالف طبقته: أي غاز هو؟": "The line colour disagrees with its layer: which gas is it?",
  "نص القطر يذكر غازًا غير غاز الأنبوب": "The size text names another gas than the pipe",

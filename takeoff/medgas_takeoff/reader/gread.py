@@ -186,7 +186,9 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
                % (s, rep[s][0], rep[s][1], C.SHEET_SPAN_MIN_M, C.SHEET_SPAN_MAX_M, C.SHEET_SIDE_MIN_M,
                   ", ".join("%g" % k for k in others) or "none of %s" % (C.SCALE_CANDIDATES,)))
         if not confirm_unit:
-            raise UnitSanityError(msg)
+            err = UnitSanityError(msg)
+            err.units_that_pass = [float(k) for k in others]        # metres per drawing unit, for the app's one-click choices
+            raise err
         model["issues"].append(msg + " (unit confirmed by the engineer; read continued)")
     elif others:
         model["issues"].append("drawing unit: %g m per unit passes the size check, and so would %s; confirm against a known dimension"

@@ -162,6 +162,8 @@ def _takeoff(spec, out):
     xlsx = out / ("%s - calculation.xlsx" % Path(spec["drawing"]).stem)
     files = {k: str(v) for k, v in (("xlsx", xlsx), ("takeoff", out / "takeoff.json"), ("questions", out / "questions.json")) if v.is_file()}
     info = {k: r.get(k) for k in ("result", "summary", "questions", "beyond_cap", "answers_not_applied")}
+    if r.get("units_that_pass") is not None:
+        info["units_that_pass"] = r["units_that_pass"]        # a unit stop: the units whose plan sizes would pass
     if r["status"] == "stopped":
         msg = "Not calculated: " + str(r.get("reason"))
     else:

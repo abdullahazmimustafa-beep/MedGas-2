@@ -58,6 +58,7 @@
   }
   // the questions that still block (a gas, units or a verdict) and have no saved answer in this run's answers file
   const openBlocking = (qs, doc) => (qs || []).filter((q) => q.blocks && q.blocks.level !== 'none' && !((doc && doc.answers) || {})[q.id]).length;
+  const unitText = (u) => (typeof u === 'number' ? u + ' m' : String(u === undefined || u === null ? '' : u));
   const fmt = (x) => (x === null || x === undefined ? '—' : x === UNKNOWN ? tr('غير معروف') : String(x));
 
   // ---------- the pages ----------
@@ -73,9 +74,17 @@
     const fileName = h('span', { class: 'mono np-file' }, tr('لم يُختر ملف'));
     const run = h('button', { class: 'primary', disabled: true }, tr('احسب'));
     const paint = () => setOff(run, !(d.drawing && d.unit) || (C.state.info && C.state.info.busy));
-    const units = ((C.state.info && C.state.info.units) || ['mm', 'cm', 'm']).map((u) => h('button', { class: 'np-unit', 'data-u': u, 'aria-pressed': 'false', onclick: () => {
-      d.unit = u; units.forEach((b) => b.setAttribute('aria-pressed', b.dataset.u === u ? 'true' : 'false')); paint();
-    } }, u));
+    // "other": metres per drawing unit as a number (a drawing in decimetres is 0.1); only here, not in the five steps
+    const other = h('input', { type: 'number', min: '0', step: 'any', placeholder: '0.1', hidden: true, 'aria-label': tr('أمتار لكل وحدة رسم'), dir: 'ltr' });
+    const otherHint = h('span', { class: 'muted np-hint', hidden: true }, tr('أمتار لكل وحدة رسم (مثلًا 0.1 لرسمة بالديسيمتر)'));
+    const readOther = () => { const v = Number(other.value); d.unit = other.value !== '' && Number.isFinite(v) && v > 0 && v <= 1000 ? v : null; paint(); };
+    other.addEventListener('input', readOther);
+    const pick = (u) => {
+      units.forEach((b) => b.setAttribute('aria-pressed', b.dataset.u === u ? 'true' : 'false'));
+      other.hidden = otherHint.hidden = u !== 'other';
+      if (u === 'other') readOther(); else { d.unit = u; paint(); }
+    };
+    const units = ((C.state.info && C.state.info.units) || ['mm', 'cm', 'm']).concat('other').map((u) => h('button', { class: 'np-unit', 'data-u': u, 'aria-pressed': 'false', onclick: () => pick(u) }, u === 'other' ? tr('أخرى') : u));
     run.addEventListener('click', async () => {
       setOff(run, true);
       const j = await C.api.startJob({ kind: 'takeoff', drawingPath: d.drawing, unit: d.unit });
@@ -87,7 +96,7 @@
       h('section', { class: 'panel' }, h('div', { class: 'pbody' },
         h('div', { class: 'row' }, h('label', {}, tr('ملف الرسمة')), fileName,
           h('button', { onclick: async () => { const p = await C.api.pickDxf(); if (p) { d.drawing = p; fileName.textContent = p.split(/[\\/]/).pop(); paint(); } } }, tr('اختر ملف DXF'))),
-        h('div', { class: 'row' }, h('label', {}, tr('وحدة الرسم '), h('span', { class: 'np-must' }, tr('(إلزامية)'))), h('div', { class: 'np-units' }, units),
+        h('div', { class: 'row' }, h('label', {}, tr('وحدة الرسم '), h('span', { class: 'np-must' }, tr('(إلزامية)'))), h('div', { class: 'np-units' }, units), other, otherHint,
           h('span', { class: 'muted np-hint' }, tr('وحدة خاطئة تُفسد كل الأطوال وهبوط الضغط'))),
         h('p', { class: 'muted' }, tr('تُحفظ النتائج في مجلد التطبيق؛ لا يُكتب شيء بجانب الرسمة.'))),
       h('div', { class: 'next' }, run))));
@@ -230,7 +239,7 @@
 
     C.view.className = 'qs-view';
     C.view.append(h('div', { class: 'wrap qs-wrap' },
-      header(tr('أسئلة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String(r.meta.drawing || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [r.meta.unit]))]),
+      header(tr('أسئلة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String(r.meta.drawing || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [unitText(r.meta.unit)]))]),
       h('p', { class: 'sub' }, tr('هذه ما لم يحسمه الحساب من الرسمة وحدها. كل جواب يُحفظ في مجلد هذا التشغيل.')),
       top, layerBox,
       others.length ? h('div', { class: 'qs' }, list, h('section', { class: 'qs-main' }, stage, side)) : null,
@@ -252,7 +261,7 @@
       h('td', {}, h('span', { class: 'badge ' + (g.verdict === 'within limit' ? 'ok' : 'warn'), dir: 'ltr' }, g.verdict)),
       h('td', { class: 'muted', dir: 'ltr' }, (g.notJudgedBecause || []).join('; '))));
     C.view.append(h('div', { class: 'wrap' },
-      header(tr('نتيجة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String((r.meta && r.meta.drawing) || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [r.meta && r.meta.unit]))]),
+      header(tr('نتيجة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String((r.meta && r.meta.drawing) || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [unitText(r.meta && r.meta.unit)]))]),
       v.ok ? [
         h('section', { class: 'panel' }, h('div', { class: 'pbody' },
           h('h2', { class: ok ? 'ok' : 'warn', dir: 'ltr' }, v.result),
@@ -267,7 +276,14 @@
           h('button', { onclick: async () => { const x = await C.api.takeoffOpen(runId, 'folder'); if (!x || !x.ok) toastErr(x); } }, tr('أظهر المجلد')),
           v.questions ? h('button', { onclick: () => C.go('takeoffQuestions', { runId }) }, tr('عُد إلى الأسئلة')) : null,
           h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى'))))]
-        : h('section', { class: 'panel empty' }, h('h2', {}, tr('لم يُحسب')), h('p', { dir: 'ltr' }, (r.result && r.result.message) || v.status || ''),
+        : h('section', { class: 'panel empty' }, h('h2', {}, tr('لم يُحسب')), h('p', { dir: 'ltr' }, (r.result && r.result.message) || v.reason || v.status || ''),
+          // a unit stop: the units whose plan sizes would pass, one click each (the same drawing, run again)
+          (v.unitChoices || []).length ? h('div', { class: 'row' }, h('span', {}, tr('وحدات تجتاز فحص المقاس: ')), v.unitChoices.map((u) => h('button', { class: 'np-unit', 'data-unit': String(u.unit), onclick: async (ev) => {
+            const b = ev.currentTarget; setOff(b, true);
+            const j = await C.api.takeoffRerun(runId, { unit: u.unit });
+            if (!j || !j.ok) { setOff(b, false); return C.toast(C.errText(j), true); }
+            C.go('takeoffRun', { runId: j.runId });
+          } }, u.label))) : null,
           h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى')))));
   }
 
