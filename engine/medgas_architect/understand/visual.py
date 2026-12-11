@@ -707,7 +707,7 @@ def read(state, out, exchange, recognised, project=None, arch=None, lib=None, fl
             return validate(geom, raster, reply, set(names), handles)
         try:
             got = exchange.ask_document(TASK, prompt(), request, check, tools=[tool] if uses_tools else None,
-                                        key_of={k: v for k, v in request.items() if k not in ("tiles", "zoom")})
+                                        key_of=cache_key(request, provider))
         except Exception as ex:                       # noqa: BLE001 - a provider failure never stops the run: this floor
             why = f"{type(ex).__name__}: {str(ex)[:300]}"  # goes on as without visual reading, and says so
             res["floors"][fl.id] = {"name": fl.name, "status": "failed", "reason": why}
@@ -724,11 +724,27 @@ def read(state, out, exchange, recognised, project=None, arch=None, lib=None, fl
         props = proposals_of(got["accepted"], geom, f)
         _dump(fd / "accepted.json", got["accepted"])
         res["floors"][fl.id] = dict(props, name=fl.name, status="read", source=got.get("source"), attempts=got.get("attempts"),
+                                    provider=got.get("provider") or _label(provider),
                                     rejected=(got.get("report") or {}).get("rejected_counts", {}))
         res["cost"][fl.id] = {"zoom_calls": tool["used"]() if uses_tools else got.get("zoom_calls"), "usage": got.get("usage"),
                               "request_chars": len(json.dumps(slim, ensure_ascii=False)), "images": 1 + len(request.get("tiles") or [])}
     _dump(out / "visual-reading.json", res)
     return res
+
+
+def _label(provider):
+    return None if provider is None else str(getattr(provider, "label", type(provider).__name__))
+
+
+def cache_key(request, provider):
+    """What identifies a reply (5.1 review): the geometry and the render settings, not the picture's bytes (a renderer
+    upgrade must not change the key), plus the provider and the prompt version, so a reply of one provider (a REPLAY in
+    development) is never reused for another."""
+    cfg = config()
+    return {"schema": request["schema"], "drawing_sha16": request["drawing_sha16"], "floor": request["floor"], "geometry": request["geometry"],
+            "legend_blocks": request["legend_blocks"], "prompt": PROMPT_FILE.name, "prompt_sha": hashlib.sha256(prompt().encode()).hexdigest()[:16],
+            "render": {"picture_px": cfg["picture_px"], "zoom_px": cfg["zoom_px"], "tiles": cfg["tiles"], "max_zoom_calls": cfg["max_zoom_calls"]},
+            "provider": _label(provider)}
 
 
 def _slim(request):

@@ -177,3 +177,36 @@ def test_a_move_whose_rooms_cannot_reach_the_box_is_not_recommended_and_blocked_
     q3 = json.load(open(os.path.join(d, "run3", "questions.json")))
     assert not [c_ for c_ in q3["cards"] if c_["kind"] == "branch_blocked"]
     assert any("edit stage" in i["reason"] for i in r3["legend"]["completeness"]["items"] if i.get("code") == "C-UNIT")
+
+
+def test_same_request_same_key_in_an_independent_rerun():
+    d, p, truth, S, rec = built()
+    keys = []
+    for _ in range(2):
+        prov = Fixture(lambda rq: fixture_reply(rq, truth))
+        dd = tempfile.mkdtemp()
+        LM.visual_stage(p, dd, copy.deepcopy(S), PROJECT, rec, provider=prov)
+        keys.append(prov.requests[0]["request_id"])
+    assert keys[0] == keys[1]
+
+
+def test_the_cache_key_holds_the_provider_and_the_prompt_and_not_the_picture_bytes():
+    d, p, truth, S, rec = built()
+    cache = tempfile.mkdtemp()
+    a = Fixture(lambda rq: fixture_reply(rq, truth)); a.label = "REPLAY"
+    res1, _ = LM.visual_stage(p, d, S, PROJECT, rec, provider=a, cache_dir=cache)
+    b = Fixture(lambda rq: fixture_reply(rq, truth)); b.label = "anthropic"
+    res2, _ = LM.visual_stage(p, tempfile.mkdtemp(), S, PROJECT, rec, provider=b, cache_dir=cache)
+    assert b.calls == 1, "a reply of another provider (REPLAY) was reused"
+    assert next(iter(res1["floors"].values()))["provider"] == "REPLAY"
+    assert next(iter(res2["floors"].values()))["provider"] == "anthropic"
+    c = Fixture(lambda rq: fixture_reply(rq, truth)); c.label = "REPLAY"
+    S2 = copy.deepcopy(S)
+    import medgas_architect.understand.visual as V2
+    real = V2.draw
+    V2.draw = lambda *a_, **k_: (b"other bytes of the same picture", real(*a_, **k_)[1])
+    try:
+        LM.visual_stage(p, tempfile.mkdtemp(), S2, PROJECT, rec, provider=c, cache_dir=cache)
+    finally:
+        V2.draw = real
+    assert c.calls == 0, "the cache key depends on the picture's bytes"

@@ -159,8 +159,9 @@ def test_a_cached_reply_is_replayed_without_a_call():
     prov = Fixture(lambda rq: fixture_reply(rq, truth))
     cache = tempfile.mkdtemp()
     a, _ = LM.visual_stage(p, d, S, PROJECT, rec, provider=prov, cache_dir=cache)
-    b, vb = LM.visual_stage(p, tempfile.mkdtemp(), S, dict(PROJECT, visual_reading=True), rec, provider=None, cache_dir=cache)
-    assert prov.calls == 1 and b["status"] == "run" and vb
+    again_ = Fixture(lambda rq: fixture_reply(rq, truth))     # the same provider again: replayed from the cache
+    b, vb = LM.visual_stage(p, tempfile.mkdtemp(), S, dict(PROJECT, visual_reading=True), rec, provider=again_, cache_dir=cache)
+    assert prov.calls == 1 and again_.calls == 0 and b["status"] == "run" and vb
     fa, fb = next(iter(a["floors"].values())), next(iter(b["floors"].values()))
     assert fa["corridors"] == fb["corridors"] and fb["source"] == "cache"
 

@@ -459,7 +459,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         for s_ in subs:
             v = vregions.get(s_["region"])
             if v:
-                s_["visual"] = {"kind": v["kind"], "status": v["status"], "evidence": v["evidence"], "by": "visual reading"}
+                s_["visual"] = {"kind": v["kind"], "status": v["status"], "evidence": v["evidence"], "by": "visual reading", "provider": vis.get("provider")}
         for x in refused_now.get(fl.id, []):               # a stored corridor area the current reading refuses
             subs.append({"key": f"{fl.id}|{x['id']}", "floor": fl.id, "declared": x["id"], "label": "", "proposal": "earlier answer",
                          "evidence": [], "area_m2": round(_poly_area(x["polygon_m"]), 1), "polygon_m": x["polygon_m"], "floor_name": fl.name,
