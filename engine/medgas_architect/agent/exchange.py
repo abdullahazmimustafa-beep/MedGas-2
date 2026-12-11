@@ -65,6 +65,60 @@ class Exchange:
             self.save()
         return accepted
 
+    def ask_document(self, task, prompt, request, check, tools=None, key_of=None):
+        """Engine 5.1: a task whose reply is one whole JSON document with its own schema (``floor_reading``), not the
+        item list of contract 1.0. ``check(reply) -> (accepted | None, report)`` validates it in Python. One retry with
+        the rejection reasons when items were rejected or the reply was unusable; the second reply is final.
+        ``tools``: [{"name", "description", "input_schema", "run"}] a provider with ``supports_tools`` may call.
+        Returns {"accepted", "report", "source": "cache" | "live" | None, "attempts", "usage", "status"}.
+        A cached reply (same task and request hash) is replayed and validated again: no call. With no provider and no
+        cached reply the request is written to agent-requests/ without its image payloads and nothing is accepted.
+        ``key_of``: the part of the request that identifies it (the cache key), without transport parts such as
+        pre-rendered tiles, so a reply is replayed whichever provider asked."""
+        key = request_key(task, key_of if key_of is not None else request)
+        if key in self.cache:
+            c = self.cache[key]
+            acc, rep = check(c["reply"])
+            self.log.append({"task": task, "key": key, "source": "cache", "accepted": acc is not None})
+            return {"accepted": acc, "report": rep, "source": "cache", "attempts": c.get("attempts", 1), "usage": c.get("usage"),
+                    "zoom_calls": c.get("zoom_calls"), "status": "read" if acc is not None else "rejected", "provider": c.get("provider")}
+        if self.provider is None:
+            out = self.dir / "agent-requests"
+            out.mkdir(parents=True, exist_ok=True)
+            from .providers import split_images
+            slim, _ = split_images(request)
+            (out / f"{task}-{key}.json").write_text(json.dumps({"task": task, "request_id": key, "prompt": prompt, "request": slim},
+                                                               indent=1, ensure_ascii=False))
+            self.log.append({"task": task, "key": key, "status": "pending_no_provider"})
+            return {"accepted": None, "report": None, "source": None, "attempts": 0, "status": "pending_no_provider",
+                    "reason": "no provider and no cached reply"}
+        usage, zooms, attempts = [], 0, 0
+        req = dict(request, request_id=key)
+        reply, acc, rep = None, None, None
+        for attempt in (1, 2):
+            attempts = attempt
+            self.calls += 1
+            reply = _call(self.provider, task, prompt, req, tools)
+            u = getattr(self.provider, "last_usage", None)
+            if u:
+                usage.append(u)
+            zooms += int(getattr(self.provider, "last_tool_calls", 0) or 0)
+            acc, rep = check(reply)
+            if acc is not None and not rep.get("rejected"):
+                break
+            if attempt == 1:                         # one retry, same prompt and request, with the reasons
+                req = dict(request, request_id=key, previous_validation={
+                    "fatal": rep.get("fatal"), "rejected": rep.get("rejected", [])[:80],
+                    "instruction": "Return one corrected full answer. Items still invalid after this are dropped."})
+        self.log.append({"task": task, "key": key, "source": "live", "accepted": acc is not None, "attempts": attempts,
+                         "rejected": (rep or {}).get("rejected_counts")})
+        if acc is not None:
+            self.cache[key] = {"task": task, "reply": reply, "attempts": attempts, "usage": usage, "zoom_calls": zooms,
+                               "provider": getattr(self.provider, "label", type(self.provider).__name__)}
+            self.save()
+        return {"accepted": acc, "report": rep, "source": "live", "attempts": attempts, "usage": usage, "zoom_calls": zooms,
+                "status": "read" if acc is not None else "rejected", "provider": getattr(self.provider, "label", type(self.provider).__name__)}
+
     def record(self, task, request, reply, decided_by):
         """Store a reply produced outside a live call (e.g. a reviewed development-session decision), after
         the same validation. The ``decided_by`` label travels with every item."""
@@ -96,6 +150,12 @@ class Exchange:
     def save(self):
         self.cache_file.parent.mkdir(parents=True, exist_ok=True)
         self.cache_file.write_text(json.dumps(self.cache, indent=1, ensure_ascii=False, sort_keys=True))
+
+
+def _call(provider, task, prompt, request, tools):
+    if tools and getattr(provider, "supports_tools", False):
+        return provider(task, prompt, request, tools=tools)
+    return provider(task, prompt, request)
 
 
 def validate_reply(task, key, reply, known_refs):

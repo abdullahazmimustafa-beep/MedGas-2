@@ -15,6 +15,8 @@ GAS_ORDER = ["O2", "N2O", "MA4", "SA7", "VAC", "AGSS", "CO2"]
 
 
 def _reason(u, fail, access, room_names):
+    if u.get("edit_stage"):
+        return "the engineer decides the way into the room at the edit stage"
     acc = ((access or {}).get(u["floor"]) or {}).get(u["region"]) or {}
     st = acc.get("state")
     if st == "no corridor door":

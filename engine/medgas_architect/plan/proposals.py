@@ -63,7 +63,8 @@ SETTINGS = {
 }
 GAS_ORDER = library.GAS_ORDER
 SKIP_KINDS = ("outside", "exterior", "shaft")
-CARD_ORDER = ["drawn_pipes", "sheet_frame", "floor_part", "legend_block", "unknown_block", "corridors", "room_block", "unit_capacity", "unit_place", "riser", "valve_box"]
+CARD_ORDER = ["drawn_pipes", "sheet_frame", "floor_part", "legend_block", "unknown_block", "corridors", "room_block", "unit_capacity", "unit_place", "riser", "valve_box",
+              "valve_box_place", "room_door"]
 TITLES = {"drawn_pipes": "This drawing already has pipes. What do you want?",
           "unknown_block": "Which standard block is this?",
           "floor_part": "Is what is drawn here part of the floor?",
@@ -74,9 +75,12 @@ TITLES = {"drawn_pipes": "This drawing already has pipes. What do you want?",
           "unit_capacity": "How many patients does one unit serve?",
           "unit_place": "Place the units as shown?",
           "riser": "Where does the riser serve this floor?",
-          "valve_box": "Place the valve boxes as shown?"}
+          "valve_box": "Place the valve boxes as shown?",
+          "valve_box_place": "The route finder could not reach this valve box. Where does it go?",
+          "room_door": "How is this room entered from a corridor?"}
 WRITES = {"floor_part": "floor_parts", "drawn_pipes": "drawn_pipes", "unknown_block": "legend_blocks", "sheet_frame": "frames", "legend_block": "legend_blocks", "corridors": "corridors", "room_block": "room_blocks",
-          "unit_capacity": "unit_capacity", "unit_place": "unit_places", "riser": "risers", "valve_box": "valve_boxes"}
+          "unit_capacity": "unit_capacity", "unit_place": "unit_places", "riser": "risers", "valve_box": "valve_boxes",
+          "valve_box_place": "valve_box_places", "room_door": "room_doors"}
 REUSABLE = ("legend_block", "unknown_block", "room_block", "unit_capacity", "unit_place")     # evidence that does not belong to one drawing
 
 
@@ -167,9 +171,11 @@ def _positions(state, fid, rid):
 
 
 def _confirmed(state, answers, names):
-    """({floor: [region ids]} for floors with a corridor answer, orphans)."""
+    """({floor: [region ids]} for floors whose corridor answers all match the reading, orphans, {floor: {region: bool}}
+    earlier answers that still match, {floors asked again because an answer no longer matches})."""
     f = state["f"]
     conf, orphans = {}, []
+    earlier, stale = {}, set()
     for a in answers.get("corridors") or []:
         fid = next((k for k, n in names.items() if n == a["signature"].get("floor_name")), None)
         sp = state["spaces"].get(fid) if fid else None
@@ -181,14 +187,19 @@ def _confirmed(state, answers, names):
                     break
         if hit is None:
             orphans.append({"what": "corridor answer", "label": a["signature"].get("label", ""), "where_m": a["signature"].get("centroid_m"),
-                            "why": "no region of this drawing matches the answered signature"})
-            if fid:
-                conf.setdefault(fid, [])
+                            "why": "no region of this drawing matches the answered signature", "floor": fid})
             continue
         conf.setdefault(fid, [])
+        earlier.setdefault(fid, {})[hit] = bool(a.get("corridor"))
         if a.get("corridor"):
             conf[fid].append(hit)
-    return conf, orphans
+    # 5.1: a floor holding an answer that no longer matches the reading (the reading changed) is asked again; the answers
+    # that still match are its suggestion. Before, orphans left the floor "confirmed with no corridor": never asked again.
+    for o in orphans:
+        if o["floor"]:
+            conf.pop(o["floor"], None)
+            stale.add(o["floor"])
+    return conf, orphans, earlier, stale
 
 
 def _services(block, room_label, pendant_rule):
@@ -205,9 +216,13 @@ def _services(block, room_label, pendant_rule):
     return None, [], "not stated in the legend: unknown"
 
 
-def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=None):
+def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=None, visual=None):
+    """``visual``: {floor id: proposals} of the visual reading (understand/visual.py, engine 5.1) or None. Its proposals
+    only pre-select and annotate the cards; nothing of it is used without the engineer's answer."""
     lib = legend or library.load()
     answers = answers or {}
+    visual = visual or {}
+    carved = apply_corridor_polygons(state, answers)
     f = state["f"]
     floors = [fl for fl in state["floors"] if not fl.auxiliary and fl.id in state["spaces"]]
     names = {fl.id: fl.name for fl in floors}
@@ -371,6 +386,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         # learned by the block's content (its fingerprint): the same content on another drawing is not asked again, another
         # content under the same name is; a block too large to fingerprint is asked on every drawing
         cards[-1]["signature"]["reusable"] = bool(fpid)
+    _visual_blocks(cards, asked, unknown, visual, lib)
     for name in sorted(plant):
         items.append({"code": "L-PLANT", "level": "look", "floor": names.get(floor_of(plant[name][0]["at"])), "where_m": _m(plant[name][0]["xy"], f),
                       "message": f"{name} ({len(plant[name])} placed): plant or source equipment as you answered; kept as drawn, no pipe is routed to it."})
@@ -387,10 +403,25 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                                  + ", ".join(f"{k} x{v}" for k, v in sorted(Counter(r['block'] for r in lost).items())) + "."})
 
     # ---- corridors
-    confirmed, orphans = _confirmed(state, answers, names)
+    confirmed, orphans, earlier, stale = _confirmed(state, answers, names)
+    for fid, lst in carved.items():                      # 5.1: corridor polygons the engineer confirmed are corridors
+        for x in lst:                                    # (answered by the polygon's own answer)
+            earlier.setdefault(fid, {})[x["region"]] = True
+        if fid in confirmed:
+            confirmed[fid] = confirmed[fid] + [x["region"] for x in lst if x["region"] not in confirmed[fid]]
     items += [{"code": "L-ANSWER-ORPHAN", "level": "fix", "message": f"A corridor answer ({o['label'] or 'unnamed'}) matches no region of this drawing: not applied.",
                "where_m": o["where_m"]} for o in orphans]
+    doors_used = apply_room_doors(state, answers, confirmed, names)
     A = CO.analyse(state, confirmed)
+    through_neighbour(state, A, answers, names)
+    for fid in sorted(stale):                            # asked again until every corridor proposal of the floor is answered
+        a = A.get(fid)
+        if a is None or not all(p["region"] in earlier.get(fid, {}) for p in a["corridors"]):
+            continue
+        conf = sorted({r for r, yes in earlier[fid].items() if yes} | {x["region"] for x in carved.get(fid, [])}, key=lambda r: int(r[1:]))
+        a["confirmed"] = conf
+        a["access"] = CO.room_access(state["spaces"][fid], a["openings"], conf)
+        stale.discard(fid)
     for fl in floors:
         a = A[fl.id]
         if a["confirmed"] is not None:
@@ -399,19 +430,57 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         subs = [{"key": f"{fl.id}|{p['region']}", "floor": fl.id, "region": p["region"], "label": p["label"], "proposal": p["proposal"],
                  "evidence": p["evidence"], "area_m2": p["area_m2"], "signature": _region_sig(sp.regions[p["region"]], fl.name, f)}
                 for p in a["corridors"]]
+        vis = visual.get(fl.id) or {}
+        vregions = vis.get("regions") or {}
+        extra = sorted((set(earlier.get(fl.id, {})) | set(vis.get("corridors") or [])) - {s_["region"] for s_ in subs}, key=lambda r: int(r[1:]))
+        for rid in extra:                                   # an earlier answer that still matches, or the visual reading's
+            if rid not in sp.regions:
+                continue
+            reg = sp.regions[rid]
+            subs.append({"key": f"{fl.id}|{rid}", "floor": fl.id, "region": rid, "label": " ".join(sorted(t for _, t in reg.labels)),
+                         "proposal": "earlier answer" if rid in earlier.get(fl.id, {}) else "visual reading", "evidence": [],
+                         "area_m2": round(float(reg.area_m2), 2), "signature": _region_sig(reg, fl.name, f)})
+        for s_ in subs:
+            v = vregions.get(s_["region"])
+            if v:
+                s_["visual"] = {"kind": v["kind"], "status": v["status"], "evidence": v["evidence"], "by": "visual reading"}
+        for d in vis.get("declared_corridors") or []:       # corridor areas the reading did not close as a region
+            subs.append({"key": f"{fl.id}|{d['id']}", "floor": fl.id, "declared": d["id"], "label": "", "proposal": "visual reading",
+                         "evidence": [d["evidence"]], "area_m2": d["checked"]["area_m2"], "polygon_m": d["polygon_m"], "floor_name": fl.name,
+                         "visual": {"kind": "corridor", "status": d["status"], "evidence": d["evidence"], "by": "visual reading"},
+                         "checked": d["checked"]})
         if not subs:
             why.append(f"{fl.name}: no corridor could be proposed")
             items.append({"code": "L-NO-CORRIDOR", "level": "fix", "floor": fl.name,
                           "message": f"{fl.name}: no region reads as a corridor (no corridor word, no long narrow space with doors): nothing can be routed on this floor."})
             continue
         why.append(f"{fl.name}: corridors not confirmed")
+        pre = set((vis.get("corridors") or []))
+        pre_d = {d["id"] for d in vis.get("declared_corridors") or [] if d.get("preselect")}
+
+        def suggested(s_):
+            if s_.get("declared"):
+                return "corridor" if s_["declared"] in pre_d else "not corridor"
+            if s_["region"] in earlier.get(fl.id, {}):
+                return "corridor" if earlier[fl.id][s_["region"]] else "not corridor"
+            return "corridor" if s_["proposal"] == "corridor" or s_["region"] in pre else "not corridor"
+        regs = [s_["region"] for s_ in subs if s_.get("region")]
         cards.append(_card("corridors", fl.id, subs,
-                           {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox], "regions": [s["region"] for s in subs],
-                            "marks": [[*sp.regions[s["region"]].centroid, s["region"]] for s in subs]},
+                           {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox], "regions": regs,
+                            "marks": [[*sp.regions[s_["region"]].centroid, s_["region"]] for s_ in subs if s_.get("region")]
+                                     + [[sum(p[0] for p in s_["polygon_m"]) / len(s_["polygon_m"]) / f, sum(p[1] for p in s_["polygon_m"]) / len(s_["polygon_m"]) / f, s_["declared"]]
+                                        for s_ in subs if s_.get("declared")],
+                            "polygons": [{"id": s_["declared"], "points": [[x / f, y / f] for x, y in s_["polygon_m"]], "by": "visual reading"}
+                                         for s_ in subs if s_.get("declared")]},
                            [{"value": "corridor", "text": "corridor"}, {"value": "not corridor", "text": "not a corridor"}],
-                           {s["key"]: ("corridor" if s["proposal"] == "corridor" else "not corridor") for s in subs},
+                           {s_["key"]: suggested(s_) for s_ in subs},
                            {"answer": "not confirmed", "note": "nothing is routed on this floor until the corridors are confirmed"},
-                           {"floor": fl.name, "regions": [s["signature"] for s in subs]}, len(subs) + 1000))
+                           {"floor": fl.name, "regions": [s_["signature"] for s_ in subs if s_.get("signature")],
+                            "declared": [s_["polygon_m"] for s_ in subs if s_.get("declared")]}, len(subs) + 1000))
+        if vis.get("corridors") or vis.get("declared_corridors"):
+            cards[-1]["suggestion"]["by"] = "engine and visual reading"
+        if fl.id in stale:
+            cards[-1]["asked_again"] = "an earlier corridor answer of this floor no longer matches the reading (the drawing or the reading changed)"
 
     # ---- rooms and their blocks
     rb = answers.get("room_blocks") or {}
@@ -585,6 +654,13 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                            {"answer": "not placed", "note": "the units are not placed and are listed"},
                            {"room_kind": kind, "basis": "assumed" if us[0]["assumed"] else "bed head", "block": us[0]["block"]}, len(us)))
     units.sort(key=lambda u: (u["floor"], int(u["region"][1:]), u["id"]))
+    rd = answers.get("room_doors") or {}
+    if rd:                                               # 5.1: "I decide the way in at the edit stage"
+        from .recovery import room_key
+        for u in units:
+            reg = state["spaces"][u["floor"]].regions.get(u["region"])
+            if reg is not None and rd.get(room_key(u["floor_name"], reg, f)) == "edit_stage":
+                u["edit_stage"] = True
     if not units and not any(c["kind"] in ("room_block", "unit_place", "unit_capacity", "corridors") for c in cards):
         why.append("no room of this drawing reads as a room kind of the legend: no unit is proposed")
 
@@ -643,6 +719,18 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             if tuple(c["xy_m"]) not in seen:
                 seen.add(tuple(c["xy_m"])); uniq.append(c)
         opts = [{"value": f"c{i}", "text": f"{c['text']}: the corridor point beside it", "xy_m": c["xy_m"]} for i, c in enumerate(uniq)]
+        vr = ((visual.get(fl.id) or {}).get("riser") or {})
+        vopt = None
+        if vr.get("point"):                                 # 5.1: the visual reading's point, checked like a click
+            got_v = clicked_riser(sp, conf, vr["point"], f)
+            if got_v["ok"] and tuple(_m(got_v["xy"], f)) not in {tuple(c["xy_m"]) for c in uniq}:
+                vopt = {"value": f"c{len(uniq)}", "text": "suggested by visual reading", "xy_m": _m(got_v["xy"], f), "by": "visual reading",
+                        "evidence": vr.get("evidence"), "status": vr.get("status")}
+                uniq.append({"text": "suggested by visual reading", "xy": got_v["xy"], "xy_m": _m(got_v["xy"], f)})
+                opts.append(vopt)
+            elif not got_v["ok"]:
+                items.append({"code": "L-VISUAL-RISER", "level": "look", "floor": fl.name, "where_m": vr.get("point_m"),
+                              "message": f"{fl.name}: the riser point of the visual reading is not offered: {got_v['reason']}."})
         why.append(f"{fl.name}: riser not settled")
         subj = {"key": fl.name, "candidates": len(uniq)}
         if rejected:
@@ -652,9 +740,11 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                             "regions": sorted(conf, key=lambda r: int(r[1:])),               # click lands where it is accepted
                             "marks": [[round(c["xy"][0], 3), round(c["xy"][1], 3), f"c{i}"] for i, c in enumerate(uniq)]},
                            opts + [{"value": "none", "text": "none of these (click the riser on the picture)"}],
-                           {fl.name: "c0"} if len(uniq) == 1 else None,
+                           {fl.name: "c0"} if len(uniq) == 1 else ({fl.name: vopt["value"]} if vopt else None),
                            {"answer": "no riser", "note": "nothing is routed on this floor: a riser is never invented"},
                            {"floor": fl.name, "candidates": [c["xy_m"] for c in uniq]}, 900))
+        if vopt and (cards[-1]["suggestion"] or {}).get("answers", {}).get(fl.name) == vopt["value"]:
+            cards[-1]["suggestion"]["by"] = "visual reading"
         cards[-1]["pick"] = {"kind": "point", "writes": "risers", "transform": f"questions/{cards[-1]['id']}.json",
                              "tolerance_m": SETTINGS["riser_click_snap_m"], "shows": "confirmed corridors (filled)"}
         if not uniq:
@@ -797,6 +887,9 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                                          + (("none of their rooms has a door onto a confirmed corridor" if not with_door else "no corridor cell beside their door") if best is None else
                                             ("their units state no services" if not gases else f"no legend box holds {', '.join(in_box)}")) + ")."})
             boxes.append(rec)
+        for b in boxes:                                    # 5.1: the engineer's answer after a stop (recovery cards)
+            if b["floor"] == fl.id:
+                apply_box_place(state, b, answers, cmask, risers[fl.id]["xy"], items)
         ask = [b for b in boxes if b["floor"] == fl.id and b["block"] and b["xy"] and va.get(b["key"]) is None]
         for b in boxes:
             if b["floor"] == fl.id and b["block"] and b["xy"] and va.get(b["key"]) == "accept":
@@ -814,7 +907,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                                {b["key"]: "accept" for b in ask},
                                {"answer": "not placed", "note": "the rooms of a box that is not placed are not connected and are listed"},
                                {"floor": fl.name, "boxes": [[b["block"], _m(b["xy"], f)] for b in ask]}, 800))
-    grouped = {i for b in boxes if b["accepted"] for i in b["units"]}
+    grouped = {i for b in boxes if b["accepted"] and not b.get("edit_stage") for i in b["units"]}
     if units and any(u["id"] not in grouped for u in units) and not any(c["kind"] in ("valve_box", "riser", "corridors") for c in cards):
         why.append("some accepted units have no accepted valve box")
     cards.sort(key=lambda c: (CARD_ORDER.index(c["kind"]), -c["impact"], c["floor"] or "", c["id"]))
@@ -830,6 +923,15 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             u["not_routed_reason"] = f"no riser is settled on {fname} (a riser is never invented)"
         else:
             u["not_routed_reason"] = "its valve box is not accepted, or none could be proposed"
+    for b in boxes:
+        if b.get("edit_stage"):
+            for uid in b["units"]:
+                u = next((u for u in units if u["id"] == uid), None)
+                if u is not None:
+                    u["not_routed_reason"] = "its valve box is kept where it is drawn: the engineer connects it at the edit stage"
+    for u in units:
+        if u.get("edit_stage"):
+            u["not_routed_reason"] = "the engineer decides the way into the room at the edit stage"
     ready = bool(grouped) and stop is None
     if stop is not None:                         # the engineer chose not to route this drawing here
         cards, why = [], [stop["reason"]]
@@ -852,6 +954,168 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             "found": found, "kept_handles": sorted(kept_ids),
             "summary": {"cards_by_kind": {k: sum(1 for c in cards if c["kind"] == k) for k in CARD_ORDER if any(c["kind"] == k for c in cards)},
                         "units": len(units), "valve_boxes": sum(1 for b in boxes if b["accepted"])}}
+
+
+def _visual_blocks(cards, asked, unknown, visual, lib):
+    """5.1: the visual reading's identity of a block asked about, shown first on its card with the reason. Its
+    corrections are per insert (handle); the card is per block name: the identity most of its inserts received wins,
+    ties by name. Only identities the card offers become its first option; the others are shown as text."""
+    by_handle = {}
+    for fid, v in sorted(visual.items()):
+        for b in v.get("block_corrections") or []:
+            by_handle.setdefault(b["handle"], b)
+    if not by_handle:
+        return
+    to_value = {"not a medical-gas item": "none", "plant or source equipment": "plant"}
+    for c in cards:
+        if c["kind"] not in ("legend_block", "unknown_block"):
+            continue
+        name = c["subjects"][0]["key"]
+        rs = (asked if c["kind"] == "legend_block" else unknown).get(name) or []
+        got = [by_handle[r["handle"]] for r in rs if r["handle"] in by_handle]
+        if not got:
+            continue
+        from collections import Counter
+        votes = Counter(g["is"] for g in got)
+        top = sorted(votes.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+        ev = next(g for g in got if g["is"] == top)
+        value = top if top in lib.by_name else to_value.get(top)
+        offered = [a for a in c["answers"] if a["value"] == value]
+        c["visual"] = {"is": top, "value": value if offered else None, "inserts": votes[top], "of": len(rs), "status": ev["status"],
+                       "evidence": ev["evidence"], "by": "visual reading"}
+        if offered:
+            c["answers"] = offered + [a for a in c["answers"] if a["value"] != value]
+            c["answers"][0] = dict(c["answers"][0], suggested_by="visual reading", reason=ev["evidence"])
+            if not c["suggestion"]:
+                c["suggestion"] = {"by": "visual reading", "answers": {name: value}}
+
+
+def apply_box_place(state, b, answers, cmask, riser_xy, items):
+    """``legend.valve_box_places[key]``: "move" (to the nearest point of the corridor network that reaches the riser,
+    recomputed here exactly as the card showed it), "keep" (kept where it is; its units are connected by the engineer
+    at the edit stage) or a clicked point (moved to the nearest cell of that network within ``point_snap_m``)."""
+    from . import recovery as RC
+    a = (answers.get("valve_box_places") or {}).get(b["key"])
+    if a is None or not b.get("xy"):
+        return
+    f = state["f"]
+    if a == "keep":
+        b["edit_stage"] = True
+        b["place_answer"] = "kept where it is; connected at the edit stage"
+        return
+    g, ok, main = RC.network(state, b["floor"], cmask, riser_xy)
+    if a == "move":
+        p, d = RC.nearest_on(g, main, b["xy"])
+        how = "moved to the nearest point of the corridor network that reaches the riser"
+    elif isinstance(a, dict) and a.get("point"):
+        p, d = RC.nearest_on(g, main, tuple(a["point"]), max_m=RC.SETTINGS["point_snap_m"])
+        how = "moved to the point the engineer clicked"
+    else:
+        return
+    if p is None:
+        items.append({"code": "L-BOX-PLACE", "level": "fix", "floor": b["floor_name"], "where_m": _m(b["xy"], f),
+                      "message": f"{b['floor_name']}: the valve box {b['block']} could not be moved as answered: no cell of the corridor network "
+                                 f"that reaches the riser lies within {RC.SETTINGS['point_snap_m']:g} m of the point. Answer again."})
+        return
+    b["xy"] = p
+    b["place_answer"] = how
+
+
+def apply_room_doors(state, answers, confirmed, names):
+    """``legend.room_doors[room key]`` = "s<n>" (the n-th side toward a confirmed corridor that the recovery card offered)
+    or a clicked point: an engineer-declared door is opened in the wall there (plan/recovery.py ``open_door``), once per
+    state, so the reading finds the opening. "o<n>" (through a neighbour) is applied after the analysis
+    (``through_neighbour``); "edit_stage" marks the room's units. Returns {room key: cells opened}."""
+    from . import recovery as RC
+    rd = answers.get("room_doors") or {}
+    if not rd:
+        return {}
+    f = state["f"]
+    done = state.setdefault("_room_doors", {})
+    by_name = {v: k for k, v in names.items()}
+    out = {}
+    for key in sorted(rd):
+        v = rd[key]
+        fname = key.split("|")[0]
+        fid = by_name.get(fname)
+        if fid is None or fid not in confirmed:
+            continue
+        sp = state["spaces"][fid]
+        rid = next((r for r, g in sorted(sp.regions.items(), key=lambda kv: int(kv[0][1:])) if RC.room_key(fname, g, f) == key), None)
+        if rid is None:
+            continue
+        point = None
+        if isinstance(v, str) and v.startswith("s"):
+            sd = RC.sides(state, fid, rid, confirmed[fid])
+            i = int(v[1:])
+            point = sd[i][0] if i < len(sd) else None
+        elif isinstance(v, dict) and v.get("point"):
+            point = tuple(v["point"])
+        if point is None:
+            continue
+        tag = f"{key}|{_hash(v)}"
+        if tag not in done:
+            done[tag] = RC.open_door(state, fid, point, rid)
+        out[key] = done[tag]
+    return out
+
+
+def through_neighbour(state, A, answers, names):
+    """``legend.room_doors[room key]`` = "o<n>": the room is entered through its opening n into a neighbour that has a
+    corridor door. The room's access becomes "through neighbour" (its way: the neighbour's corridor doors, the
+    neighbour, the opening); from_legend.corridor_masks lets the branch pass there and nowhere else."""
+    from . import recovery as RC
+    rd = answers.get("room_doors") or {}
+    f = state["f"]
+    for key, v in sorted(rd.items()):
+        if not (isinstance(v, str) and v.startswith("o")):
+            continue
+        fid = next((k for k, n in names.items() if n == key.split("|")[0]), None)
+        if fid is None or fid not in A:
+            continue
+        sp = state["spaces"][fid]
+        rid = next((r for r, g in sorted(sp.regions.items(), key=lambda kv: int(kv[0][1:])) if RC.room_key(names[fid], g, f) == key), None)
+        if rid is None or rid not in A[fid]["access"]:
+            continue
+        oid = int(v[1:])
+        ops = A[fid]["openings"]
+        if oid >= len(ops) or rid not in (ops[oid]["a"], ops[oid]["b"]):
+            continue
+        nb = ops[oid]["b"] if ops[oid]["a"] == rid else ops[oid]["a"]
+        na = A[fid]["access"].get(nb) or {}
+        if not na.get("corridor_doors"):
+            continue
+        acc = A[fid]["access"][rid]
+        acc.update(state="through neighbour", corridor_doors=list(na["corridor_doors"]), through={"opening": oid, "neighbour": nb})
+
+
+def apply_corridor_polygons(state, answers):
+    """Engine 5.1, item 2: ``legend.corridor_polygons`` = {floor name: [{"id", "polygon_m": [[x, y], ...] metres,
+    "corridor": bool, "by"}]}. Each polygon the engineer confirmed (corridor true) becomes a corridor region of the
+    reading (understand/visual.py ``carve_polygons``), once per state; named rooms, toilets and shafts keep their cells.
+    Returns {floor id: [{"id", "region", "cells", "opened"}]} of the polygons in force."""
+    from shapely.geometry import Polygon
+    from ..understand import visual as VI
+    names = {fl.name: fl.id for fl in state["floors"] if not fl.auxiliary and fl.id in state["spaces"]}
+    done = state.setdefault("_corridor_polygons", {})
+    out = {}
+    for fname, lst in sorted((answers.get("corridor_polygons") or {}).items()):
+        fid = names.get(fname)
+        if fid is None:
+            continue
+        for d in sorted(lst, key=lambda d: str(d.get("id"))):
+            if not d.get("corridor") or not d.get("polygon_m") or len(d["polygon_m"]) < 3:
+                continue
+            key = f"{fid}|{d['id']}|{_hash(d['polygon_m'])}"
+            if key not in done:
+                sp = state["spaces"][fid]
+                protect = [rid for rid, r in sp.regions.items()
+                           if r.kind in ("shaft", "prohibited") or (r.labels and r.kind not in ("circulation", "outside", "exterior"))]
+                got = VI.carve_polygons(state, fid, [(str(d["id"]), Polygon(d["polygon_m"]).buffer(0))], protect=protect)
+                done[key] = got.get(str(d["id"]))
+            if done[key]:
+                out.setdefault(fid, []).append(dict(done[key], id=str(d["id"])))
+    return out
 
 
 def clicked_riser(sp, confirmed, point, f):
@@ -907,6 +1171,12 @@ def recommended(cards, answers=None):
         if c["kind"] == "corridors":
             lst = out.setdefault(w, [])
             for s in c["subjects"]:
+                if s.get("declared"):                      # 5.1: a corridor polygon of the visual reading
+                    pl = out.setdefault("corridor_polygons", {}).setdefault(s["floor_name"], [])
+                    pl[:] = [x for x in pl if x["id"] != s["declared"]]
+                    pl.append({"id": s["declared"], "polygon_m": s["polygon_m"], "corridor": sug.get(s["key"]) == "corridor", "by": "visual reading"})
+                    continue
+                lst[:] = [x for x in lst if not (x["floor"] == s["floor"] and x["region"] == s["region"])]
                 lst.append({"floor": s["floor"], "region": s["region"], "signature": s["signature"], "corridor": sug.get(s["key"]) == "corridor"})
         elif c["kind"] == "riser":
             for k, v in sug.items():

@@ -258,6 +258,128 @@
     },
     "_recommended": {
      "type": "boolean"
+    },
+    "corridor_polygons": {
+     "type": "object",
+     "description": "engine 5.1: corridor areas proposed by the visual reading (or drawn by the engineer), by floor name: each confirmed polygon (metres) becomes a corridor region",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "polygon_m",
+        "corridor"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "polygon_m": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "minItems": 3
+        },
+        "corridor": {
+         "type": "boolean"
+        },
+        "by": {
+         "type": "string"
+        },
+        "evidence": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "valve_box_places": {
+     "type": "object",
+     "description": "engine 5.1, recovery after a stop: a valve box the router could not reach: {box key: move | keep | clicked point}",
+     "additionalProperties": {
+      "oneOf": [
+       {
+        "enum": [
+         "move",
+         "keep"
+        ]
+       },
+       {
+        "type": "object",
+        "required": [
+         "point",
+         "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "kind": {
+          "type": "string"
+         },
+         "floor": {
+          "type": "string"
+         },
+         "point": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "source": {
+          "const": "engineer-click"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "room_doors": {
+     "type": "object",
+     "description": "engine 5.1, recovery after a stop: a room with no way in: {room key: o<opening id> | s<side id> | edit_stage | clicked point}",
+     "additionalProperties": {
+      "oneOf": [
+       {
+        "type": "string",
+        "pattern": "^(o[0-9]+|s[0-9]+|edit_stage)$"
+       },
+       {
+        "type": "object",
+        "required": [
+         "point",
+         "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "kind": {
+          "type": "string"
+         },
+         "floor": {
+          "type": "string"
+         },
+         "point": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "source": {
+          "const": "engineer-click"
+         }
+        }
+       }
+      ]
+     }
     }
    }
   }

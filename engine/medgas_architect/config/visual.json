@@ -1,0 +1,33 @@
+{
+ "note": "engine 5.1, visual reading of a floor (understand/visual.py). All values provisional. The validation tolerances are the hybrid experiment's validator version 1, unchanged (data/hybrid/harness/validate.py, 2026-12-11): the experiment's numbers were measured with them.",
+ "enabled": "auto",
+ "enabled_note": "auto = on when an engineering provider is configured for the run, off otherwise (the stage then reports 'visual reading not run'). A project may set visual_reading true or false.",
+ "max_zoom_calls": 12,
+ "max_zoom_calls_note": "the experiment's agents used 4 to 15 zoom windows per floor (median 8); 12 per floor is the product's cap",
+ "zoom_min_m": 0.5,
+ "picture_px": 2000,
+ "zoom_px": 1400,
+ "tiles": [2, 2],
+ "tiles_note": "a provider without tools gets the floor cut into this many columns x rows of pre-rendered tiles instead of zoom calls",
+ "handles_max_window_m": 60.0,
+ "request": {
+  "min_region_m2": 1.0,
+  "polygon_simplify_m": 0.2,
+  "polygon_max_points": 80,
+  "max_blocks": 600,
+  "max_texts": 600,
+  "text_max_chars": 80
+ },
+ "validation": {
+  "door_tol_m": 0.75,
+  "bed_tol_m": 0.3,
+  "declared_area_m2": [3.0, 5000.0],
+  "declared_min_width_m": 0.9,
+  "declared_outside_max": 0.10,
+  "declared_wall_max": 0.10,
+  "declared_shrink_m": 0.3,
+  "declared_room_overlap": [2.0, 0.15]
+ },
+ "corridor_statuses": ["confirmed", "inferred"],
+ "corridor_statuses_note": "a region or declared polygon the reading gives as corridor with one of these statuses is pre-selected on the corridors card (the engineer confirms); 'unresolved' is shown but not pre-selected"
+}

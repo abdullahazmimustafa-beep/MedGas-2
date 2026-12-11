@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hybrid-floor-reading/1",
+  "title": "Hybrid floor reading, version 1 (one floor of one drawing)",
+  "description": "Returned by the provider for one request. Coordinates are metres in the drawing's frame (the same frame as geometry.json and the metre ticks of the pictures). Every region id must be one of geometry.json regions[].id; every handle one of geometry.json blocks[].handle; every declared corridor id starts with 'D'. Python (harness/validate.py) checks every reference and point.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "drawing_sha16", "floor", "regions", "declared_corridors", "doors", "beds", "block_corrections", "riser", "conflicts", "review"],
+  "$defs": {
+    "status": {"enum": ["confirmed", "inferred", "unresolved"]},
+    "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "evidence": {"type": "string", "minLength": 3, "maxLength": 600, "description": "What was seen: texts, symbols, shapes, zoom windows used (x0 y0 x1 y1)."},
+    "region_id": {"type": "string", "pattern": "^R[0-9]+$"},
+    "declared_id": {"type": "string", "pattern": "^D[0-9]+$"}
+  },
+  "properties": {
+    "schema": {"const": "hybrid-floor-reading/1"},
+    "drawing_sha16": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+    "floor": {"type": "string", "description": "geometry.json floor.id"},
+    "regions": {
+      "type": "array",
+      "description": "One entry for EVERY region of geometry.json regions[] (tiny regions below 1 m2 are not listed there and are not required).",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "kind", "status", "evidence"],
+        "properties": {
+          "id": {"$ref": "#/$defs/region_id"},
+          "kind": {"enum": ["corridor", "room", "stair/lift/shaft", "toilet/wet", "open area", "outside", "unknown"]},
+          "status": {"$ref": "#/$defs/status"},
+          "evidence": {"$ref": "#/$defs/evidence"},
+          "room_name": {"type": ["string", "null"], "maxLength": 120, "description": "Name as written in the drawing (original language), when one is read."}
+        }
+      }
+    },
+    "declared_corridors": {
+      "type": "array",
+      "description": "Corridor areas that are NOT (or only partly) one of the listed regions: e.g. a corridor the reading merged with the outside or with a hall, or never closed as a region. Give an outline polygon OR a centreline with a width. Do not repeat corridors that are already regions labelled 'corridor'.",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "status", "evidence"],
+        "properties": {
+          "id": {"$ref": "#/$defs/declared_id"},
+          "polygon_m": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 3, "maxItems": 200, "description": "Outline, in order, not closed (first point not repeated), along the inner faces of the corridor walls."},
+          "centreline_m": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 2, "maxItems": 100},
+          "width_m": {"type": "number", "minimum": 0.9, "maximum": 6.0},
+          "overlaps_regions": {"type": "array", "items": {"$ref": "#/$defs/region_id"}, "description": "Listed regions this area covers in part (e.g. the outside region the corridor leaked into)."},
+          "status": {"$ref": "#/$defs/status"},
+          "evidence": {"$ref": "#/$defs/evidence"}
+        },
+        "oneOf": [{"required": ["polygon_m"]}, {"required": ["centreline_m", "width_m"]}]
+      }
+    },
+    "doors": {
+      "type": "array",
+      "description": "For EVERY region labelled 'room' or 'toilet/wet': each door or opening it has (opens_to = the adjacent region id, a declared corridor id, or 'outside'; point_m = the middle of the opening), or one entry with none_found true.",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["room", "status", "evidence"],
+        "properties": {
+          "room": {"$ref": "#/$defs/region_id"},
+          "opens_to": {"type": "string", "pattern": "^(R[0-9]+|D[0-9]+|outside)$"},
+          "point_m": {"$ref": "#/$defs/point"},
+          "none_found": {"type": "boolean"},
+          "status": {"$ref": "#/$defs/status"},
+          "evidence": {"$ref": "#/$defs/evidence"}
+        },
+        "oneOf": [{"required": ["opens_to", "point_m"]}, {"required": ["none_found"], "properties": {"none_found": {"const": true}}}]
+      }
+    },
+    "beds": {
+      "type": "array",
+      "description": "Each patient position drawn (bed, trolley, operating table, cot, couch, dental chair) as a point at the middle of the position; room = the region it stands in.",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["room", "point_m", "type", "evidence"],
+        "properties": {
+          "room": {"$ref": "#/$defs/region_id"},
+          "point_m": {"$ref": "#/$defs/point"},
+          "type": {"enum": ["bed", "trolley/stretcher", "operating table", "cot/incubator", "couch", "chair", "other"]},
+          "block_handle": {"type": ["string", "null"]},
+          "evidence": {"$ref": "#/$defs/evidence"}
+        }
+      }
+    },
+    "block_corrections": {
+      "type": "array",
+      "description": "Only where the engine's block reading (geometry.json blocks[].legend / engine_symbol_role) is wrong or missing.",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["handle", "is", "status", "evidence"],
+        "properties": {
+          "handle": {"type": "string"},
+          "is": {"type": "string", "description": "A legend block name from legend_blocks.txt, or one of: 'not a medical-gas item', 'plant or source equipment', 'patient position', 'shaft mark', 'door', 'other: <words>'."},
+          "status": {"$ref": "#/$defs/status"},
+          "evidence": {"$ref": "#/$defs/evidence"}
+        }
+      }
+    },
+    "riser": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "evidence"],
+      "description": "Where the medical-gas riser (vertical shaft the pipes come up in) should stand on this floor: a point INSIDE a shaft region or a corridor beside it; or point_m null with the reason.",
+      "properties": {
+        "point_m": {"oneOf": [{"$ref": "#/$defs/point"}, {"type": "null"}]},
+        "shaft_region": {"type": ["string", "null"]},
+        "status": {"$ref": "#/$defs/status"},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {"type": "object", "additionalProperties": false, "required": ["about", "text"],
+                "properties": {"about": {"type": "array", "items": {"type": "string"}}, "text": {"type": "string", "maxLength": 600}}}
+    },
+    "review": {
+      "type": "array",
+      "description": "Items a human engineer must look at: one specific question each.",
+      "items": {"type": "object", "additionalProperties": false, "required": ["about", "question"],
+                "properties": {"about": {"type": "array", "items": {"type": "string"}}, "point_m": {"$ref": "#/$defs/point"},
+                               "question": {"type": "string", "maxLength": 400}}}
+    }
+  }
+}

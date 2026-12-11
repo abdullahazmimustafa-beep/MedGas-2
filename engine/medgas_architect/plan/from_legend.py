@@ -60,6 +60,15 @@ def corridor_masks(state, R):
         for rid, acc in a["access"].items():
             k = int(rid[1:])
             m = (sp.labels == k) & free
+            th = acc.get("through")                     # 5.1: entered through a neighbour (the engineer's answer)
+            if th:
+                nk = int(th["neighbour"][1:])
+                m |= (sp.labels == nk) & free
+                x0, y0, x1, y1 = a["openings"][th["opening"]]["bbox"]
+                r0, c0 = sp.cell_of(x0, y0); r1, c1 = sp.cell_of(x1, y1)
+                sub = np.zeros_like(m)
+                sub[max(r0, 0):r1 + 1, max(c0, 0):c1 + 1] = True
+                m |= sub & free & ((sp.labels == 0) | (sp.labels == k) | (sp.labels == nk))
             for i in acc["corridor_doors"]:
                 x0, y0, x1, y1 = a["openings"][i]["bbox"]
                 r0, c0 = sp.cell_of(x0, y0); r1, c1 = sp.cell_of(x1, y1)

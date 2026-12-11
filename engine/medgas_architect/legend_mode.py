@@ -117,14 +117,26 @@ def write_transform(fig, ax, bbox, path, f=None):
     Path(path).write_text(json.dumps(doc, indent=1), encoding="utf-8")
 
 
-def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
+def visual_stage(arch, out, state, project, rec, provider=None, cache_dir=None, lib=None):
+    """Engine 5.1: the visual reading of every plan floor (understand/visual.py), its replies cached by request hash in
+    ``<cache_dir>/visual-replies.json`` (else in the run folder). Returns (stage result, {floor id: proposals})."""
+    from .agent.exchange import Exchange
+    from .understand import visual as VI
+    cache = Path(cache_dir) / "visual-replies.json" if cache_dir else Path(out) / "visual-replies.json"
+    ex = Exchange(out, provider=provider, decisions_file=cache)
+    res = VI.read(state, out, ex, rec, project, arch=arch, lib=lib)
+    return res, {fid: v for fid, v in res["floors"].items() if v.get("status") == "read"}
+
+
+def run_stage(arch, out, state, model, project, pictures=True, recognised=None, provider=None, cache_dir=None):
     out = Path(out)
     lib = library.load()
     f = state["f"]
     rec = recognised if recognised is not None else _recognise(arch, f)
     answers = json.loads(json.dumps((project or {}).get("legend_answers") or {}))
     learned = {"applied": [], "disputed": [], "store": None}
-    R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project))
+    vis_res, visual = visual_stage(arch, out, state, project, rec, provider=provider, cache_dir=cache_dir, lib=lib)
+    R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project), visual=visual)
     store_path = (project or {}).get("learning_store")
     for u in R["units"] + R["proposed_units"]:
         u["learned"] = False
@@ -138,7 +150,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
             # the engineer's own answers of this drawing are stored first (a recommended test run is never stored)
             import datetime
             learned["recorded"] = LN.record_run(
-                lambda a: PR.propose(state, rec, a, lib, frames=model.get("frames"), pendant_rule=rule)["cards"], engineer, store,
+                lambda a: PR.propose(state, rec, a, lib, frames=model.get("frames"), pendant_rule=rule, visual=visual)["cards"], engineer, store,
                 source=Path(str(arch)).name, date=(project or {}).get("learning_date") or datetime.date.today().isoformat())
         # the drawing run the uses are counted for: the application's project, else this drawing file
         import hashlib
@@ -150,7 +162,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
             if not used:
                 break
             answers = answers2
-            R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project))
+            R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project), visual=visual)
         if not answers.get("_recommended") and (project or {}).get("learning_record", True):
             import datetime                                  # the engineer's free text: kept and listed, never applied
             for dsc in R.get("described") or []:
@@ -162,20 +174,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
         store.save()
     from .legend.recognise import summary as rec_summary
     cards = R["cards"]
-    by_kind = {}
-    for c in cards:
-        by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + 1
-    doc = {"format": "medgas-questions/1.0", "stage": "legend", "page_size": PAGE_SIZE,
-           "summary": {"cards": len(cards), "by_kind": dict(sorted(by_kind.items())), "without_suggestion": sum(1 for c in cards if not c["suggestion"]),
-                       # a question the engineer described in his own words keeps its default and no longer waits
-                       "described": sum(1 for c in cards if c.get("described")), "open": sum(1 for c in cards if not c.get("described"))},
-           "cards": cards}
-    _json(out / "questions.json", doc)
-    if pictures:
-        (out / "questions").mkdir(exist_ok=True)
-        for c in cards:
-            picture(c, state, out / c["image"])
-    state.pop("_seg_array", None)
+    doc = write_questions(out, state, cards, pictures=pictures)
     ready = R["ready"]
     stage = {"recognised": rec_summary(rec), "rooms_with_a_legend_kind": len(R["rooms"]),
              "units_accepted": len(R["units"]), "units_proposed": len(R["proposed_units"]),
@@ -190,13 +189,65 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
                            for fid, a in R["analysis"].items()},
              "items": R["items"], "stop": R.get("stop"), "plant": R.get("plant") or {}, "kept": kept_as_placed(R, rec, lib, state),
              "ready": ready, "why_not_ready": R["why_not_ready"], "questions": doc["summary"],
-             "learned": learned, "answers_used": answers}
+             "learned": learned, "answers_used": answers,
+             "visual_reading": {"status": vis_res["status"], "reason": vis_res.get("reason"),
+                                "floors": {k: {"status": v.get("status"), "source": v.get("source"), "corridors": len(v.get("corridors") or []),
+                                               "declared_corridors": len(v.get("declared_corridors") or []), "riser": bool((v.get("riser") or {}).get("point_m")),
+                                               "block_corrections": len(v.get("block_corrections") or []), "rejected": v.get("rejected"),
+                                               "reason": v.get("reason")} for k, v in vis_res["floors"].items()},
+                                "cost": vis_res.get("cost", {})},
+             "corridor_polygons": {k: v for k, v in (state.get("_corridor_polygons") or {}).items()}}
     _json(out / "legend-stage.json", stage)
-    res = {"R": R, "ready": ready, "stage": stage, "answers": answers, "learned": learned, "recognised": rec}
+    res = {"R": R, "ready": ready, "stage": stage, "answers": answers, "learned": learned, "recognised": rec, "visual": visual}
     if ready:
         res["equipment"] = FLg.equipment(state, R, lib)
         res["masks"] = FLg.corridor_masks(state, R)
     return res
+
+
+def write_questions(out, state, cards, pictures=True, only=None):
+    """``questions.json`` (stage "legend") with ``cards`` in asking order and the pictures of ``only`` (ids; None = all)."""
+    out = Path(out)
+    by_kind = {}
+    for c in cards:
+        by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + 1
+    doc = {"format": "medgas-questions/1.0", "stage": "legend", "page_size": PAGE_SIZE,
+           "summary": {"cards": len(cards), "by_kind": dict(sorted(by_kind.items())), "without_suggestion": sum(1 for c in cards if not c["suggestion"]),
+                       # a question the engineer described in his own words keeps its default and no longer waits
+                       "described": sum(1 for c in cards if c.get("described")), "open": sum(1 for c in cards if not c.get("described")),
+                       "after_routing": sum(1 for c in cards if c.get("recovery"))},
+           "cards": cards}
+    _json(out / "questions.json", doc)
+    if pictures:
+        (out / "questions").mkdir(exist_ok=True)
+        for c in cards:
+            if only is None or c["id"] in only:
+                picture(c, state, out / c["image"])
+    state.pop("_seg_array", None)
+    return doc
+
+
+def recovery(out, state, stage, net, prefs=None, pictures=True):
+    """Engine 5.1, item 4: after routing, the causes the router met become new cards of this run (plan/recovery.py);
+    questions.json, the stage summary and legend-stage.json are written again. Returns the new cards."""
+    from .plan import recovery as RC
+    R = stage["R"]
+    new = RC.cards(state, R, net, stage.get("masks") or {}, prefs)
+    desc = (stage.get("answers") or {}).get("descriptions") or {}
+    for c in new:                                       # the engineer's own words on such a card: kept, not applied
+        if str(desc.get(c["id"]) or "").strip():
+            c["described"] = str(desc[c["id"]]).strip()
+    have = {c["id"] for c in R["cards"]}
+    new = [c for c in new if c["id"] not in have]
+    if not new:
+        return []
+    R["cards"] = R["cards"] + new
+    doc = write_questions(out, state, R["cards"], pictures=pictures, only={c["id"] for c in new})
+    stage["stage"]["questions"] = doc["summary"]
+    stage["stage"]["after_routing"] = [{"id": c["id"], "kind": c["kind"], "floor": c["floor"], "cause": c["recovery"]["cause"],
+                                        "units": c["recovery"]["units"]} for c in new]
+    _json(Path(out) / "legend-stage.json", stage["stage"])
+    return new
 
 
 def kept_as_placed(R, rec, lib, state):
@@ -370,7 +421,7 @@ def workbook(xlsx, plan):
     wb.save(xlsx)
 
 
-def settle_recommended(arch, out, *, unit, project=None, cache_dir=None, rounds=8):
+def settle_recommended(arch, out, *, unit, project=None, cache_dir=None, rounds=8, provider=None):
     """Answer every card as the engine suggests until no new card can be answered. Returns the legend answers (marked
     ``_recommended``): a test harness's answers, never the engineer's."""
     from .understand.engine import understand, load_state
@@ -381,8 +432,11 @@ def settle_recommended(arch, out, *, unit, project=None, cache_dir=None, rounds=
     rec = _recognise(arch, state["f"])
     ans = {}
     rule = _pendant_rule(project)
+    visual = {}
+    if provider is not None or (project or {}).get("visual_reading") is True:
+        _, visual = visual_stage(arch, out, state, project, rec, provider=provider, cache_dir=cache_dir)
     for _ in range(rounds):
-        R = PR.propose(state, rec, ans, frames=model.get("frames"), pendant_rule=rule)
+        R = PR.propose(state, rec, ans, frames=model.get("frames"), pendant_rule=rule, visual=visual)
         more = PR.recommended(R["cards"], ans)
         if more == ans:
             break

@@ -98,7 +98,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         # 5.0: recognise or propose the standard blocks, ask, and route only what the engineer (or an exactly matching
         # learned answer) settled; the accepted items become the equipment the marked-drawing path reads
         from . import legend_mode as LMod
-        stage = LMod.run_stage(arch, out, state, model, project, pictures=project.get("question_pictures", True))
+        stage = LMod.run_stage(arch, out, state, model, project, pictures=project.get("question_pictures", True), provider=provider, cache_dir=cache_dir)
         cp.append({"stage": "legend", "s": round(time.time() - t, 1), "ready": stage["ready"], "questions": stage["stage"]["questions"]})
         if not stage["ready"]:
             why = "; ".join(stage["stage"]["why_not_ready"]) or "no unit was accepted"
@@ -175,6 +175,9 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     N = generate(state, P, prefs, gas_spacing_m=project.get("gas_spacing_m", 0.10))
     if legend:                                 # 5.0: every block checked service by service; COMPLETE / INCOMPLETE first
         from .validate import completeness as CPL
+        # 5.1: what the router could not reach is asked again in this run (riser, valve box, way into a room)
+        LMod.recovery(out, state, stage, N, prefs, pictures=project.get("question_pictures", True))
+        P["legend"]["open_cards"] = len(stage["R"]["cards"])
         acc, room_names = LMod.access_of(stage)
         P["legend"]["completeness"] = CPL.check(stage["R"]["units"], N, state["f"], access=acc, room_names=room_names,
                                                 open_items=stage["R"]["items"], open_cards=len(stage["R"]["cards"]))
