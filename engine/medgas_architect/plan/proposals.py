@@ -476,6 +476,8 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                          "evidence": [d["evidence"]], "area_m2": d["checked"]["area_m2"], "polygon_m": d["polygon_m"], "floor_name": fl.name,
                          "visual": {"kind": "corridor", "status": d["status"], "evidence": d["evidence"], "by": "visual reading"},
                          "checked": d["checked"]})
+            if d.get("overlaps_rooms"):                  # shown, never pre-selected: the engineer's explicit choice
+                subs[-1]["warning"] = "overlaps a region read as a room (" + ", ".join(f"{o['name']}, {o['m2']:g} m2" for o in d["overlaps_rooms"][:4]) + ")"
         if not subs:
             why.append(f"{fl.name}: no corridor could be proposed")
             items.append({"code": "L-NO-CORRIDOR", "level": "fix", "floor": fl.name,
@@ -1133,7 +1135,7 @@ def through_neighbour(state, A, answers, names):
 def apply_corridor_polygons(state, answers):
     """Engine 5.1, item 2: ``legend.corridor_polygons`` = {floor name: [{"id", "polygon_m": [[x, y], ...] metres,
     "corridor": bool, "by"}]}. Each polygon the engineer confirmed (corridor true) becomes a corridor region of the
-    reading (understand/visual.py ``carve_polygons``), once per state; the engine's rooms keep their cells and walls.
+    reading (understand/visual.py ``carve_polygons``), once per state: free cells only, no wall opened, shafts kept.
     Returns {floor id: [{"id", "region", "cells", "opened"}]} of the polygons in force."""
     from shapely.geometry import Polygon
     from ..understand import visual as VI
@@ -1157,8 +1159,9 @@ def apply_corridor_polygons(state, answers):
                 continue
             if key not in done:
                 sp = state["spaces"][fid]
-                # 5.1 review: the engine's own rooms keep their cells and walls, whatever the polygon covers
-                protect = [rid for rid, r in sp.regions.items() if r.kind in VI.ENGINE_ROOM_KINDS]
+                # shafts keep their cells; a room region the engineer chose to overlap (the card warned) gives its free
+                # cells; no wall cell is ever opened (visual.carve_polygons)
+                protect = [rid for rid, r in sp.regions.items() if r.kind == "shaft"]
                 got = VI.carve_polygons(state, fid, [(str(d["id"]), Polygon(d["polygon_m"]).buffer(0))], protect=protect)
                 done[key] = got.get(str(d["id"]))
             if done[key]:

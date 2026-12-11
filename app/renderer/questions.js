@@ -188,6 +188,9 @@
     return out.join(' ');
   }
   // the visual reading's words on a subject or an option (the agent's evidence stays as it wrote it)
+  // fix 2 revised: a corridor area that overlaps a region the engine reads as a room is shown with this warning and is
+  // never pre-selected (the engineer's explicit choice)
+  const warningText = (w) => { const m = /^overlaps a region read as a room \((.*)\)$/.exec(String(w || '')); return m ? tr('تتداخل مع منطقة قرأها التطبيق غرفةً ({0}): لا تُختار إلا باختيارك', [m[1]]) : String(w || ''); };
   const visualNote = (v) => (v && v.by === 'visual reading' ? tr('اقترحتها القراءة البصرية') + (v.evidence ? ': ' + v.evidence : '') : '');
   const fmtPoint = (p) => (Array.isArray(p) ? Number(p[0]).toFixed(2) + ', ' + Number(p[1]).toFixed(2) : '');
   const choices = (card) => (card.answers || []).filter((a) => a.value !== ALL);
@@ -302,6 +305,7 @@
       const n = (v, f) => trn(Number(v) || 0, f);
       if (card.kind === 'corridors') return [h('b', { class: 'mono', dir: 'ltr' }, s.region || s.declared || s.key), s.label ? h('span', { class: 'muted', dir: 'auto' }, ' «' + s.label + '»') : null,
         s.declared ? h('small', { class: 'muted' }, ' · ' + tr('مساحة ممر ليست منطقة في القراءة (مخطّطة في الصورة)')) : null,
+        s.warning ? h('p', { class: 'small warn', dir: 'auto' }, warningText(s.warning)) : null,
         s.refused ? h('p', { class: 'small warn', dir: 'auto' }, tr('جوابك السابق «ممر» لم يُستعمل: القراءة الحالية ترفضه'), h('span', { class: 'muted', dir: 'ltr' }, ' — ' + s.refused)) : null,
         s.area_m2 !== undefined ? h('small', { class: 'muted' }, ' · ' + tr('{0} م²', [Math.round(s.area_m2)])) : null,
         (s.evidence || []).length && !s.declared ? h('small', { class: 'muted', dir: 'ltr' }, ' · ' + s.evidence.join('; ')) : null,
@@ -552,7 +556,7 @@
 
   const sugName = (card) => { const by = card && card.suggestion && card.suggestion.by; return by === 'engine' ? tr('اقتراح التطبيق') : by === 'engine and visual reading' ? tr('اقتراح التطبيق والقراءة البصرية') : by === 'visual reading' ? tr('اقتراح القراءة البصرية') : tr('اقتراح الوكيل'); };
   const api = { KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf, pixelToDrawing, drawingToPixel, clickPixel, pickHint,
-    sugName, causeText, stopCauses, visualNote };
+    sugName, causeText, stopCauses, visualNote, warningText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGQuestions = Object.assign(api, { init(ctx) { C = ctx; }, view });
 })(typeof window !== 'undefined' ? window : globalThis);

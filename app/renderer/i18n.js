@@ -1213,6 +1213,7 @@
  "النقطة {0}: ": "Point {0}: ",
  "اقتراح التطبيق والقراءة البصرية": "Suggested by the app and the visual reading",
  "اقتراح القراءة البصرية": "Suggested by the visual reading",
+ "تتداخل مع منطقة قرأها التطبيق غرفةً ({0}): لا تُختار إلا باختيارك": "Overlaps a region the app reads as a room ({0}): chosen only if you choose it",
  "لم يجد الأنبوب طريقًا إلى هذه الوحدة. أين الباب؟": "The pipe found no way to this unit. Where is the door?",
  "فرع بلا طريق": "Branch without a way",
  "أوصلها أنا في مرحلة التعديل": "I connect it at the edit stage",

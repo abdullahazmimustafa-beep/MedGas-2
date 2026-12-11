@@ -27,9 +27,10 @@
   "declared_wall_max": 0.10,
   "declared_shrink_m": 0.3,
   "declared_room_overlap": [2.0, 0.15],
-  "declared_room_overlap_note": "5.1 review: applied to the regions the reply labels room / toilet / stair AND to every region the engine reads as clinical, non_clinical, prohibited, shaft or source_room, whatever the reply says",
-  "wall_keep_m": 0.6,
-  "wall_keep_note": "carving a confirmed polygon never opens a wall cell within this distance of a protected room (thickest partition seen, provisional)"
+  "declared_room_overlap_note": "refusal for the regions the reply labels room / toilet / stair (experiment rule); for the regions the engine reads as clinical, non_clinical, prohibited, shaft or source_room a warning only (coordinator, fix 2 revised)",
+  "wall_cross_tol_m": 0.3,
+  "wall_cross_max_m": 1.0,
+  "wall_cross_note": "coordinator's rule of 2026-12-11 (fix 2 revised), provisional: a corridor polygon is refused (\"crosses the wall at (x, y)\") when a connected piece of the engine's wall reading longer than wall_cross_max_m lies inside the polygon shrunk by wall_cross_tol_m (its edges lie on the wall faces; 1.0 m: longer than a door jamb or a column face, shorter than any partition across a corridor). Overlap with a region the engine reads as a room is a warning on the card, never a refusal; carving never opens a wall cell; shafts keep their cells"
  },
  "corridor_statuses": ["confirmed", "inferred"],
  "corridor_statuses_note": "a region or declared polygon the reading gives as corridor with one of these statuses is pre-selected on the corridors card (the engineer confirms); 'unresolved' is shown but not pre-selected"

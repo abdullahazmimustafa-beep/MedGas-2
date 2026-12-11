@@ -29,7 +29,7 @@ asked again after a stop" and the blockers found on the first real drawing prepa
   not offered, item `L-VISUAL-RISER`). Block cards show its identity first with the reason. Nothing is accepted from it.
 - **Corridor polygons are an input** (`legend.corridor_polygons` {floor name: [{id, polygon_m, corridor}]},
   `proposals.apply_corridor_polygons`, `visual.carve_polygons`): a confirmed polygon becomes a corridor region (free
-  cells only; the engine's rooms (clinical, non-clinical, prohibited, shaft, source room) keep their cells and walls, and the validation refuses a polygon over more than 2 m2 or 15 % of such a room; slivers between it and the wall faces of the regions it
+  cells only, no wall cell opened, shafts kept (review round below); slivers between it and the wall faces of the regions it
   covers join it); regions that lost cells keep their centroid, so answers about them still match.
 - **Recovery after a stop** (`plan/recovery.py`, `legend_mode.recovery`, called by the pipeline after routing): a riser
   point the router cannot use (re-asked with the reason, the nearest point of the floor's main corridor network, a
@@ -50,8 +50,10 @@ asked again after a stop" and the blockers found on the first real drawing prepa
 - Tests: `tests/test_v51_visual.py`, `tests/test_v51_recovery.py`, `tests/test_v51_grid_lines.py`, `tests/test_v51_bundle.py`.
 - **Review round (independent reviewer of 5a21ebe; his tests kept in `tests/test_v51_review.py`):** a provider failure on
   a floor no longer breaks the run (the floor goes on without visual reading, item `L-VISUAL-FAILED`); validation and
-  carving protect the engine's own rooms (clinical, non-clinical, prohibited, shaft, source room) whatever the reply says
-  (overlap at most 2 m2 and 15 %), and carving never opens a wall within 0.6 m of them; stored corridor polygons are
+  carving follow the coordinator's wall rule: a corridor polygon is refused when a piece of the engine's wall reading longer
+  than 1.0 m lies inside it shrunk by 0.3 m ("crosses the wall at (x, y)", provisional), carving never opens a wall cell,
+  shafts keep their cells, and overlapping a region the engine reads as a room is a warning on the card ("overlaps a
+  region read as a room (name, m2)"), never a refusal, and such a polygon is never pre-selected; stored corridor polygons are
   checked again against the current reading (refused: `L-POLYGON-REFUSED` and the floor's corridors asked again with the
   reason); units whose branch found no route get a card `branch_blocked` (door at one of Python's openings `d<n>`, a side,
   a click, or the edit stage); a valve-box move is recommended only when every unit of the box can reach the moved point;

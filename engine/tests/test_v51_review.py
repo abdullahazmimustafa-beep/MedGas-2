@@ -94,7 +94,9 @@ def test_carving_never_takes_a_room_of_the_engine_nor_opens_its_wall():
 
 
 
-def test_validation_rejects_a_polygon_over_a_room_of_the_engine_even_when_the_reply_does_not_name_it():
+def test_a_polygon_crossing_a_wall_is_refused_with_its_place():
+    """Coordinator's rule (fix 2, revised): the danger is a wall, not a region label. The reviewer's polygon reaches
+    2.2 m into WARD 1 across the corridor wall: refused, "crosses the wall at (x, y)"."""
     d, p, truth, S, rec = built()
     poly = [[0.3, 3.8], [5.7, 3.8], [5.7, 8.2], [0.3, 8.2]]
     prov = Fixture(_reply_without_room(truth, poly, (3.0, 2.0)))
@@ -102,7 +104,39 @@ def test_validation_rejects_a_polygon_over_a_room_of_the_engine_even_when_the_re
     fl = next(iter(res["floors"].values()))
     assert fl["declared_corridors"] == []
     rep = json.load(open(os.path.join(d, "visual", next(iter(res["floors"])), "validation.json")))
-    assert any("the engine reads as" in r["reason"] for r in rep["rejected"]), [r["reason"] for r in rep["rejected"]]
+    why = [r["reason"] for r in rep["rejected"] if r["section"] == "declared_corridors"]
+    assert why and why[0].startswith("crosses the wall at ("), why
+
+
+def test_a_polygon_over_a_corridor_merged_with_a_room_is_offered_with_a_warning_and_opens_no_wall():
+    """A region the engine reads as a room but which holds the corridor (an open bay merged with it): the polygon on the
+    corridor part is accepted, shown with "overlaps a region read as a room", never pre-selected; carving opens no wall."""
+    from test_v50_corridor_routing import floor as floor_
+    d, p, truth, S, rec = built([floor_({("bottom", 1): {"open": True}}, corridor_label=None)])   # the bay and the corridor: one region "WARD 2"
+    T = truth["floors"][0]
+    poly = [[0.2, 6.2], [23.8, 6.2], [23.8, 8.2], [0.2, 8.2]]
+    def make(rq):
+        r = fixture_reply(rq, truth, declared=[{"id": "D1", "polygon_m": poly, "status": "inferred", "evidence": "fixture corridor"}])
+        cy = {g["id"]: g["centroid_m"][1] for g in rq["geometry"]["regions"]}
+        for x in r["regions"]:                               # the reply reads the pieces of the corridor band as corridor;
+            if 6.0 <= cy[x["id"]] <= 8.4:                    # the engine still reads the merged bay region as a room
+                x["kind"] = "corridor"
+        return r
+    prov = Fixture(make)
+    res, visual = LM.visual_stage(p, d, S, PROJECT, rec, provider=prov)
+    fl = next(iter(res["floors"].values()))
+    assert [x["id"] for x in fl["declared_corridors"]] == ["D1"], fl["rejected"]
+    dc = fl["declared_corridors"][0]
+    assert dc["overlaps_rooms"] and dc["preselect"] is False
+    fid = next(iter(visual))
+    R = PR.propose(S, rec, {}, visual=visual)
+    c = next(c for c in R["cards"] if c["kind"] == "corridors")
+    sub = next(s_ for s_ in c["subjects"] if s_.get("declared") == "D1")
+    assert sub["warning"].startswith("overlaps a region read as a room (") and c["suggestion"]["answers"][sub["key"]] == "not corridor"
+    bar0 = int(S["spaces"][fid].barrier.sum())
+    PR.propose(S, rec, {"corridor_polygons": {T["title"]: [{"id": "D1", "polygon_m": poly, "corridor": True, "by": "engineer"}]}}, visual=visual)
+    assert int(S["spaces"][fid].barrier.sum()) == bar0, "carving opened a wall cell"
+    assert any("declared corridor" in r.department_basis for r in S["spaces"][fid].regions.values()), "the confirmed polygon was not carved"
 
 
 def test_a_stored_polygon_is_not_revalidated_against_the_current_reading():
@@ -136,7 +170,7 @@ def test_a_stored_polygon_that_fails_the_checks_is_asked_again_with_its_reason()
     c = next((c for c in R["cards"] if c["kind"] == "corridors"), None)
     assert c is not None, "a refused stored polygon must re-open the floor's corridors"
     sub = next(s for s in c["subjects"] if s.get("declared") == "D9")
-    assert "covers rooms" in sub["refused"] and c["suggestion"]["answers"][sub["key"]] == "not corridor"
+    assert sub["refused"].startswith("crosses the wall at (") and c["suggestion"]["answers"][sub["key"]] == "not corridor"
     assert any(i["code"] == "L-POLYGON-REFUSED" and "D9" in i["message"] for i in R["items"])
     # answering it (not a corridor) settles the floor again
     a3 = PR.recommended(R["cards"], a2)

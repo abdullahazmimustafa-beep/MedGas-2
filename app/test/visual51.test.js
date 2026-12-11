@@ -125,3 +125,11 @@ test('review 4: a blocked-branch card has its texts and writes legend.room_doors
   assert.strictEqual(a.legend.room_doors['G|8.95|3.00'].source, 'engineer-click');
   assert.deepStrictEqual(A.validateShape(a), []);
 });
+
+test('fix 2 revised: a corridor area over a region read as a room shows the warning and is not pre-selected', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'questions.js'), 'utf8');
+  assert.match(src, /s\.warning \?/);
+  assert.match(Q.warningText('overlaps a region read as a room (WARD 2, 41.5 m2)'), /غرفة/);
+  assert.match(Q.warningText('overlaps a region read as a room (WARD 2, 41.5 m2)'), /WARD 2, 41\.5 m2/);
+  assert.strictEqual(Q.warningText(''), '');
+});

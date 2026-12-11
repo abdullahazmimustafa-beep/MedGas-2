@@ -121,7 +121,7 @@ def test_validation_drops_what_python_refutes():
     assert "R99999" not in fl["regions"]
     rep = json.loads(open(os.path.join(d, "visual", next(iter(res["floors"])), "validation.json")).read())
     reasons = " ".join(r["reason"] for r in rep["rejected"])
-    assert ("crosses walls" in reasons or "covers rooms" in reasons) and "wall or structure" in reasons and "not in the geometry" in reasons
+    assert ("crosses walls" in reasons or "covers rooms" in reasons or "crosses the wall at" in reasons) and "wall or structure" in reasons and "not in the geometry" in reasons
 
 
 def test_proposals_appear_on_the_cards_and_nothing_is_confirmed_by_them():

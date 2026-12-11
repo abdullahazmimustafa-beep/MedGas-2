@@ -465,6 +465,49 @@ def room_overlap(g, shp, kinds, engine_kinds):
     return ("it covers rooms: " + ", ".join(eaten[:8])) if eaten else None
 
 
+def wall_crossing(g, R):
+    """Coordinator's rule (5.1 review, fix 2 revised): a corridor polygon may not cross a drawn wall. The engine's own wall
+    reading (wall and structure cells of the raster) inside the polygon shrunk by ``wall_cross_tol_m`` (its edges lie
+    on the wall faces) is grouped into connected pieces; a piece longer than ``wall_cross_max_m`` is a wall across the
+    polygon: "crosses the wall at (x, y)" (the piece's middle, metres). Both values provisional (config/visual.json)."""
+    from scipy import ndimage
+    V = config()["validation"]
+    inner = g.buffer(-V["wall_cross_tol_m"])
+    if inner.is_empty:
+        return None
+    mi = cells_of(inner, R)
+    w = mi & (R["barrier"] | R["structure"])
+    if not w.any():
+        return None
+    lab, n = ndimage.label(w, structure=np.ones((3, 3), int))
+    c = R["cell_m"]
+    best = None
+    for k, sl in enumerate(ndimage.find_objects(lab), 1):
+        ext = max(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start) * c
+        if best is None or ext > best[0]:
+            rr, cc = np.nonzero(lab[sl] == k)
+            best = (ext, R["origin_m"][0] + (cc.mean() + sl[1].start + 0.5) * c, R["origin_m"][1] + (rr.mean() + sl[0].start + 0.5) * c)
+    if best[0] > V["wall_cross_max_m"]:
+        return f"crosses the wall at ({best[1]:.2f}, {best[2]:.2f}) m: a wall {best[0]:.1f} m long lies inside it (max {V['wall_cross_max_m']:g} m)"
+    return None
+
+
+def engine_room_overlaps(g, shp, regions):
+    """The regions the engine reads as a room kind that the polygon overlaps by more than the small tolerance: never a
+    refusal (a corridor the reading merged with rooms is such a region), a warning shown on the card; the polygon is then
+    never pre-selected. [{"region", "kind", "name", "m2"}]"""
+    a_max, share = config()["validation"]["declared_room_overlap"]
+    out = []
+    for rid in sorted(shp, key=lambda r: int(r[1:])):
+        r = regions.get(rid) or {}
+        if r.get("engine_kind") not in ENGINE_ROOM_KINDS or shp[rid] is None or not shp[rid].intersects(g):
+            continue
+        ov = shp[rid].intersection(g).area
+        if ov > a_max or ov > share * shp[rid].area:
+            out.append({"region": rid, "kind": r["engine_kind"], "name": " ".join(r.get("texts") or []) or rid, "m2": round(ov, 1)})
+    return out
+
+
 def declared_polygon(d):
     from shapely.geometry import LineString, Polygon
     if d.get("polygon_m"):
@@ -554,13 +597,18 @@ def validate(geom, R, ans, legend_names, handles=None):
         if wall_share > V["declared_wall_max"]:
             rej("declared_corridors", i, f"{wall_share:.0%} of its inside (shrunk {V['declared_shrink_m']} m) is wall or structure "
                                          f"(max {V['declared_wall_max']:.0%}): it crosses walls", d); continue
-        why = room_overlap(g, shp, kinds, {r["id"]: r["engine_kind"] for r in geom["regions"]})
+        why = wall_crossing(g, R)
         if why:
             rej("declared_corridors", i, why, d); continue
+        why = room_overlap(g, shp, kinds, {})               # the rooms the reply itself names (experiment rule)
+        if why:
+            rej("declared_corridors", i, why, d); continue
+        warn = engine_room_overlaps(g, shp, {r["id"]: r for r in geom["regions"]})
         dd = dict(d)
         dd["checked"] = {"area_m2": round(area, 2), "mean_width_m": round(width, 2), "outside_share": round(out_share, 3), "wall_share_inside": round(wall_share, 3)}
         ext = g.exterior if g.geom_type == "Polygon" else max(g.geoms, key=lambda q: q.area).exterior
         dd["polygon_checked_m"] = [[round(x, 3), round(y, 3)] for x, y in list(ext.coords)[:-1]]
+        dd["overlaps_rooms"] = warn
         dshape[d["id"]] = g; decl.append(dd)
     acc["declared_corridors"] = decl
     doors = []
@@ -652,7 +700,8 @@ def proposals_of(acc, geom, f):
     st = config()["corridor_statuses"]
     regions = {r["id"]: {"kind": r["kind"], "status": r["status"], "evidence": r["evidence"], "room_name": r.get("room_name")} for r in acc["regions"]}
     declared = [{"id": d["id"], "polygon_m": d["polygon_checked_m"], "status": d["status"], "evidence": d["evidence"],
-                 "overlaps_regions": d.get("overlaps_regions") or [], "checked": d["checked"], "preselect": d["status"] in st}
+                 "overlaps_regions": d.get("overlaps_regions") or [], "checked": d["checked"], "overlaps_rooms": d.get("overlaps_rooms") or [],
+                 "preselect": d["status"] in st and not d.get("overlaps_rooms")}
                 for d in acc["declared_corridors"]]
     rs = acc.get("riser")
     riser = None
@@ -775,8 +824,8 @@ def _dump(path, obj):
 # ---- declared corridors as engine input (item 2) -------------------------------------------------------------------------
 
 def check_stored(state, fid, g):
-    """5.1 review: the validator's outside, wall and room checks for a stored corridor polygon ``g`` (metres) against the
-    CURRENT reading of floor ``fid`` (raster cells; the engine's room kinds protected). The reason it fails, or None."""
+    """5.1 review: the validator's outside and wall checks (share of wall inside, and ``wall_crossing``) for a stored
+    corridor polygon ``g`` (metres) against the CURRENT reading of floor ``fid``. The reason it fails, or None."""
     from scipy import ndimage
     V = config()["validation"]
     f = state["f"]
@@ -797,25 +846,14 @@ def check_stored(state, fid, g):
     wall = float((mi & (sp.barrier | sp.structure)).sum()) / ni if ni else 0.0
     if wall > V["declared_wall_max"]:
         return f"{wall:.0%} of its inside is wall or structure in the current reading (max {V['declared_wall_max']:.0%}): it crosses walls"
-    a_max, share = V["declared_room_overlap"]
-    ca = (sp.cell * f) ** 2
-    eaten = []
-    labs, cnt = np.unique(sp.labels[m], return_counts=True)
-    for k, c in sorted(zip(labs.tolist(), cnt.tolist())):
-        r = sp.regions.get(f"R{k}") if k > 0 else None
-        if r is None or r.kind not in ENGINE_ROOM_KINDS or not r.area_m2:
-            continue
-        ov = c * ca
-        if ov > a_max or ov > share * r.area_m2:
-            eaten.append(f"R{k} (the engine reads as {r.kind}, {ov:.1f} m2 = {ov / r.area_m2:.0%})")
-    return ("it covers rooms: " + ", ".join(eaten[:8])) if eaten else None
+    return wall_crossing(g, R)                         # the same wall rule as a new reply (coordinator, fix 2 revised)
 
 
 def carve_polygons(state, fid, polys, protect=()):
     """Make each confirmed corridor polygon a corridor region of floor ``fid``'s reading. ``polys``: [(id, shapely
     polygon in metres)]; ``protect``: region ids no polygon may take cells from (rooms, toilets, shafts the reading or the
     engineer names). Free cells only (no wall, no structure); line work inside the polygon shrunk by 0.3 m that is not
-    structure (e.g. a grid line) and lies farther than ``wall_keep_m`` from every protected region is made passable there; the polygon's own edges (the corridor walls) stay walls.
+    never opened (5.1 review: a cell of the engine's wall reading stays a wall); the polygon's own edges (the corridor walls) stay walls.
     Regions that lost cells get their area recomputed and keep their centroid and box, so the engineer's answers about them
     (signatures: floor, centroid, label) still match; a region left with no cell is kept with area 0 for the same reason.
     Returns {polygon id: {"region": new region id, "cells": n, "opened": n}} (a polygon with no free cell is left out).
@@ -830,10 +868,6 @@ def carve_polygons(state, fid, polys, protect=()):
     made, touched, made_ids = {}, set(), set()
     nxt = max([int(k[1:]) for k in sp.regions] + [int(lab.max())]) + 1
     shrink = config()["validation"]["declared_shrink_m"]
-    from scipy import ndimage
-    # a wall cell within ``wall_keep_m`` of a protected region is never opened (it is that room's wall)
-    keep = max(1, int(np.ceil(config()["validation"].get("wall_keep_m", 0.6) / (sp.cell * f))))
-    near_prot = ndimage.binary_dilation(np.isin(lab, prot), iterations=keep) if prot else np.zeros(lab.shape, bool)
     for did, g in polys:
         x0, y0, x1, y1 = [v / f for v in g.bounds]
         c0, c1 = max(0, int((x0 - sp.origin[0]) / sp.cell)), min(nx, int((x1 - sp.origin[0]) / sp.cell) + 1)
@@ -850,10 +884,9 @@ def carve_polygons(state, fid, polys, protect=()):
         if not inner.is_empty:
             mi = np.zeros((ny, nx), bool)
             mi[r0:r1, c0:c1] = contains_xy(inner, X, Y)
-            op = mi & sp.barrier & ~sp.structure & ~np.isin(lab, prot) & ~near_prot
-            if op.any():
-                sp.barrier[op] = False
-                opened = int(op.sum())
+            # coordinator's rule (fix 2 revised): carving never opens a cell of the engine's wall reading; the polygon
+            # takes free cells only (a wall across it refuses it at validation: ``wall_crossing``)
+            opened = 0
         m &= ~sp.barrier & ~sp.structure & ~np.isin(lab, prot)
         if not m.any():
             continue
