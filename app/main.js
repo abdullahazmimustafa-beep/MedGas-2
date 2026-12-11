@@ -390,7 +390,7 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     cache_dir: dir('projects', projectId, 'cache'), geom_dir: dir('projects', projectId, 'geom'), app_version: APP_VERSION, run_id: runId,
     stage: meta.stage, from_run: kind === 'questions' ? fromOut : null, answers: answersCopy, decisions_from: decisionsOut,
     ...DEC.specExtras(p, kind) };      // task Z: the 4.1 rules the engineer declined (exclude all) for this project
-  if (legend) { spec.mode = 'legend'; spec.learning_store = learningFile(); }
+  if (legend) { spec.mode = 'legend'; spec.learning_store = learningFile(); spec.learning_key = projectId; }   // the store counts a project once
   const specFile = path.join(runDir, 'spec.json');
   writeJson(specFile, spec);
   const log = fs.createWriteStream(path.join(runDir, 'engine.log'));

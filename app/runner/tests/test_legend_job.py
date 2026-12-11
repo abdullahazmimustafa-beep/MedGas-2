@@ -10,7 +10,7 @@ import job  # noqa: E402
 FAKE = '''
 import json
 def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=None, cache_dir=None, rules_file=None, answers_file=None, mode="auto"%s):
-    rec = dict(drawing=drawing, unit=unit, mode=mode, answers_file=answers_file%s)
+    rec = dict(drawing=drawing, unit=unit, mode=mode, answers_file=answers_file, project=project%s)
     open(str(out) + "/called.json", "w").write(json.dumps(rec))
     return {"status": "done", "mode": mode}
 '''
@@ -46,6 +46,17 @@ def test_a_legend_draw_reaches_mode_legend_with_the_learning_store(tmp_path):
     assert rec["mode"] == "legend" and rec["learning_store"] == "/data/learning.json"
     rec = _run(tmp_path, eng, {})
     assert rec["mode"] == "auto" and rec["learning_store"] is None
+
+
+def test_a_legend_draw_passes_the_project_as_the_learning_key(tmp_path):
+    # learned answers are counted once per project, not once per answer round (integration test of 136f68a)
+    eng = _engine(tmp_path, True)
+    rec = _run(tmp_path, eng, {"mode": "legend", "learning_store": "/d/l.json", "learning_key": "P20261211"})
+    assert rec["project"] == {"learning_key": "P20261211"}
+    rec = _run(tmp_path, eng, {"learning_key": "P20261211"})          # not a legend draw: nothing about the store
+    assert rec["project"] is None
+    main = (Path(__file__).resolve().parents[2] / "main.js").read_text(encoding="utf-8")
+    assert "spec.learning_key = projectId;" in main
 
 
 def test_an_engine_without_the_legend_mode_is_run_as_before(tmp_path):

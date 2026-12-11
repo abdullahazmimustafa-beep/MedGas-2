@@ -104,3 +104,35 @@ def test_answers_learned_on_one_drawing_settle_the_same_questions_on_another(tmp
     before = json.loads(open(store).read())
     assert all(e["state"] == "active" for e in before["entries"].values())
     assert sum(e["times_applied"] for e in before["entries"].values()) >= 3
+
+
+def test_times_applied_counts_once_per_drawing_run_not_per_round(tmp_path):
+    # integration test of 136f68a: each answer round of one project's drawing applied the entry again and counted again
+    st = LN.Store.load(tmp_path / "store.json")
+    st.record(card(), BHU3, source="a.dxf", date="d1")
+    sid = LN.signature_id("room_block", card()["signature"]["evidence"])
+    for _ in range(3):                                   # three rounds (draw, answer, continue) of project P1
+        LN.apply_learned([card()], {}, st, run_key="P1")
+    assert st.entries[sid]["times_applied"] == 1
+    LN.apply_learned([card()], {}, st, run_key="P2")     # another project's drawing
+    LN.apply_learned([card()], {}, st, run_key="P2")
+    assert st.entries[sid]["times_applied"] == 2 and st.entries[sid]["applied_in"] == ["P1", "P2"]
+    st.save()
+    assert LN.Store.load(tmp_path / "store.json").listing()[0]["times_applied"] == 2
+
+
+def test_a_legend_run_counts_by_its_learning_key(tmp_path):
+    store = str(tmp_path / "store.json")
+    _stage(None, store)                                  # hospital A answered: recorded
+    other = {"title": "FIRST FLOOR PLAN", "corridor_label": "CORRIDOR",
+             "bottom": [{"label": "WARD A", "beds": 3, "w": 8.0}], "top": [{"label": "WARD B", "beds": 2, "w": 8.0}]}
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "b.dxf")
+    make_e5(p, [other])
+    for i in range(3):                                   # three rounds of one project on one drawing
+        project = dict(PROJECT, learning_store=store, learning_date="d", question_pictures=False, legend_answers={}, learning_key="P9")
+        model = understand(p, os.path.join(d, f"u{i}"), unit="m", project=project, maps=False)
+        LM.run_stage(p, os.path.join(d, f"u{i}"), load_state(os.path.join(d, f"u{i}")), model, project)
+    entries = json.loads(open(store).read())["entries"].values()
+    applied = [e for e in entries if e["times_applied"]]
+    assert applied and all(e["times_applied"] == 1 and e["applied_in"] == ["P9"] for e in applied)

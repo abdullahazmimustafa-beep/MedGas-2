@@ -13,7 +13,8 @@ asked per drawing.
 Reuse: on another drawing a card is answered from the store only when its signature is exactly a stored one and that
 entry is ``active``. Two different answers for one signature make the entry ``DISPUTED``: it is not applied, the card is
 asked again and shows the earlier answers (``annotate``), until the engineer settles it (``settle``) or deletes it.
-Every reuse is counted (``times_applied``) and reported; outputs mark what rests on a learned answer ("learned").
+Every reuse is reported; ``times_applied`` counts the drawing runs that used an entry: once per run key (the
+application's project, ``applied_in``), however many answer rounds that run takes; outputs mark what rests on a learned answer ("learned").
 The file format is documented for the application's page in docs/LEARNING_STORE.md.
 """
 from __future__ import annotations
@@ -121,8 +122,10 @@ def _has(answers, card):
     return card["subjects"][0]["key"] in (answers.get(card["writes"]) or {})
 
 
-def apply_learned(cards, answers, store):
-    """(answers with the learned ones added, used, disputed). An answer the engineer already gave is never replaced."""
+def apply_learned(cards, answers, store, run_key=None):
+    """(answers with the learned ones added, used, disputed). An answer the engineer already gave is never replaced.
+    ``run_key`` names the drawing run (the application's project): an entry is counted once per key, not per round;
+    without a key every use is counted."""
     out = json.loads(json.dumps(answers or {}))
     used, disputed = [], []
     for c in cards:
@@ -134,7 +137,11 @@ def apply_learned(cards, answers, store):
             continue
         a = e["answers"][0]
         _put(out, c, a["answer"])
-        e["times_applied"] += 1
+        if run_key is None:
+            e["times_applied"] += 1
+        elif run_key not in e.setdefault("applied_in", []):
+            e["applied_in"].append(run_key)
+            e["times_applied"] += 1
         used.append({"signature_id": sid, "kind": e["kind"], "subject": c["subjects"][0]["key"], "answer": a["answer"],
                      "source": a["source"], "date": a["date"], "writes": c["writes"]})
     return out, used, disputed

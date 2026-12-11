@@ -15,7 +15,8 @@ application lists it, and lets the engineer edit, settle and delete entries with
    "state": "active",
    "answers": [{"answer": "Patient BHU 3 GASES", "source": "hospital-a.dxf", "date": "2026-12-11", "by": "engineer"}],
    "sources": ["hospital-a.dxf"],
-   "times_applied": 3,
+   "times_applied": 2,
+   "applied_in": ["P20261211061500", "P20261211071000"],
    "text": "Rooms of kind 'ward' take the block: Patient BHU 3 GASES"}}}
 ```
 
@@ -26,7 +27,8 @@ application lists it, and lets the engineer edit, settle and delete entries with
 | `evidence` | the exact evidence the question rested on; any difference is another case |
 | `state` | `active` (reused on an exact match) or `DISPUTED` (two different answers: never applied, asked again) |
 | `answers` | one row when active; every differing answer when disputed, each with source drawing, date and who |
-| `times_applied` | how often the entry answered a question on another drawing |
+| `times_applied` | how many drawing runs the entry answered a question in: once per run key, however many answer rounds |
+| `applied_in` | the run keys counted: `project["learning_key"]` (the application passes its project id), else a hash of the drawing file's path |
 | `text` | the sentence the page shows |
 
 Page operations (all in `learning.Store`): `listing()` rows (text, source, date, times applied, state);

@@ -82,6 +82,8 @@ def _draw(spec, out):
         extra["mode"] = "legend"
         extra["learning_store"] = spec.get("learning_store") or None
     proj = {k: list(spec[k]) for k in ("assumptions_off", "proposals_accepted") if spec.get(k)}   # engine 4.1: his decisions
+    if extra.get("mode") == "legend" and spec.get("learning_key"):
+        proj["learning_key"] = str(spec["learning_key"])   # engine 5.0: learned answers are counted once per project, not per round
     if proj and "project" in have:
         extra["project"] = proj
     src = spec.get("decisions_from")

@@ -136,8 +136,11 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
             learned["recorded"] = LN.record_run(
                 lambda a: PR.propose(state, rec, a, lib, frames=model.get("frames"), pendant_rule=rule)["cards"], engineer, store,
                 source=Path(str(arch)).name, date=(project or {}).get("learning_date") or datetime.date.today().isoformat())
+        # the drawing run the uses are counted for: the application's project, else this drawing file
+        import hashlib
+        run_key = (project or {}).get("learning_key") or "file:" + hashlib.sha256(str(Path(str(arch)).resolve()).encode("utf-8")).hexdigest()[:16]
         for _ in range(8):                                  # learned answers open later questions, like the engineer's
-            answers2, used, disputed = LN.apply_learned(R["cards"], answers, store)
+            answers2, used, disputed = LN.apply_learned(R["cards"], answers, store, run_key=run_key)
             learned["applied"] += used
             learned["disputed"] = sorted({d["signature_id"]: d for d in learned["disputed"] + disputed}.values(), key=lambda d: d["signature_id"])
             if not used:
