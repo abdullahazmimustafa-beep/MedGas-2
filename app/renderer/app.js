@@ -73,9 +73,10 @@
     void b;
   }
 
-  const ctxReady = () => { const c = { h, api, state, view, go, toast, errText, ERR, launch, fmtDate, fmtTime, defaultBundle, architect }; window.MGDetails.init(c); window.MGViewer.init(c); window.MGProblems.init(c); window.MGProject.init(c); window.MGQuestions.init(c); window.MGTakeoff.init(c); };
+  const ctxReady = () => { const c = { h, api, state, view, go, toast, errText, ERR, launch, fmtDate, fmtTime, defaultBundle, architect }; window.MGDetails.init(c); window.MGViewer.init(c); window.MGProblems.init(c); window.MGProject.init(c); window.MGQuestions.init(c); window.MGTakeoff.init(c); window.MGLearned.init(c); };
   // ---------- navigation ----------
   const routes = { start: viewStart, rules: viewRules, new: viewNew, projects: (x) => window.MGProject.viewProjects(x), project: (x) => window.MGProject.viewProject(x), run: (x) => window.MGProject.viewRun(x), questions: (x) => window.MGQuestions.view(x), settings: viewSettings,
+    learned: () => window.MGLearned.view(),           // engine 5.0: what the app learned (learned.js)
     // calculation only (outside the five steps): takeoff.js
     takeoff: () => window.MGTakeoff.viewStart(), takeoffRun: (x) => window.MGTakeoff.viewRun(x), takeoffQuestions: (x) => window.MGTakeoff.viewQuestions(x), takeoffResult: (x) => window.MGTakeoff.viewResult(x) };
   const trail = [];                                 // pages visited, for the back button

@@ -581,3 +581,8 @@ button.chip-btn.on{background:var(--amber);color:#111;border-color:var(--amber)}
 .qs-block-img img { display: block; max-width: 100%; max-height: 180px; background: #fff; border-radius: 6px; }
 .qs-other { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .qs-other select { flex: 1; min-width: 180px; }
+/* engine 5.0: the page "What the app learned" */
+.lr-table { width: 100%; border-collapse: collapse; }
+.lr-table th, .lr-table td { text-align: start; padding: 8px 6px; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); vertical-align: top; }
+.lr-settle { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.lr-rows { margin: 4px 0 0; padding-inline-start: 16px; }

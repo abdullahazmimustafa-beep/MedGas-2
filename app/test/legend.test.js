@@ -205,3 +205,55 @@ test('each legend kind shows its options: riser numbered by the picture and "not
   t = side().textContent;
   assert.match(t, /sheet frame/i); assert.match(t, /Part of the building/);
 });
+
+// ---- B3: "What the app learned"
+const L = require('../lib/learning');
+const storeDoc = { format: 'medgas-learning/1.0', entries: {
+  aaa: { kind: 'room_block', evidence: { room_kind: 'ward' }, state: 'active', answers: [{ answer: 'Patient BHU 3 GASES', source: 'hospital-a.dxf', date: '2026-12-11', by: 'engineer' }],
+    sources: ['hospital-a.dxf'], times_applied: 3, text: "Rooms of kind 'ward' take the block: Patient BHU 3 GASES" },
+  bbb: { kind: 'unit_capacity', evidence: { block: 'ICU Bridge' }, state: 'DISPUTED', answers: [{ answer: 2, source: 'a.dxf', date: '2026-12-10', by: 'engineer' }, { answer: 1, source: 'b.dxf', date: '2026-12-11', by: 'engineer' }],
+    sources: ['a.dxf', 'b.dxf'], times_applied: 0, text: "One 'ICU Bridge' serves 2 patient(s)" } } };
+async function learnedPage(lang, calls, doc) {
+  const p = page(lang);
+  for (const f of ['i18n.js', 'learned.js']) p.load(f);
+  const view = p.h('div', {});
+  let d = doc;
+  const api = { learningList: async () => ({ ok: true, rows: L.listing(d) }),
+    learningSettle: async (id, a) => { calls.push(['settle', id, a]); d = L.settle(d, id, a, '2026-12-12'); return { ok: true, rows: L.listing(d) }; },
+    learningDelete: async (id) => { calls.push(['delete', id]); d = L.remove(d, id); return { ok: true, rows: L.listing(d) }; } };
+  p.win.MGLearned.init({ h: p.h, api, toast() {}, go() {}, view });
+  await p.win.MGLearned.view();
+  return { p, view };
+}
+test('the learned page lists each entry (text, kind, source, date, times applied, state), settles a dispute and deletes with a second click', async () => {
+  for (const lang of ['ar', 'en']) {
+    const calls = [];
+    const { view } = await learnedPage(lang, calls, storeDoc);
+    assert.match(view.byTag('h1')[0].textContent, lang === 'ar' ? /ما تعلّمه التطبيق/ : /What the app learned/);
+    let rows = view.byTag('tbody')[0].children;
+    assert.strictEqual(rows.length, 2);
+    const cells = rows[0].children.map((c) => c.textContent);
+    assert.deepStrictEqual(cells.slice(0, 5), ["Rooms of kind 'ward' take the block: Patient BHU 3 GASES", lang === 'ar' ? 'بلوك نوع الغرفة' : 'Block of a room kind', 'hospital-a.dxf', '2026-12-11', '3']);
+    assert.match(rows[0].textContent, lang === 'ar' ? /نشط/ : /ACTIVE/);
+    assert.match(rows[1].textContent, lang === 'ar' ? /متعارض/ : /DISPUTED/);
+    const pick = rows[1].byTag('button').find((b) => /اعتمد: 1|Use: 1/.test(b.textContent));
+    pick.dispatch('click'); await tick();
+    assert.deepStrictEqual(calls.pop(), ['settle', 'bbb', 1]);
+    rows = view.byTag('tbody')[0].children;
+    assert.match(rows[1].textContent, lang === 'ar' ? /نشط/ : /ACTIVE/);
+    const del = rows[0].byTag('button').find((b) => /احذف|Delete/.test(b.textContent));
+    del.dispatch('click'); await tick();
+    assert.strictEqual(calls.length, 0, 'the first click only asks to confirm');
+    del.dispatch('click'); await tick();
+    assert.deepStrictEqual(calls.pop(), ['delete', 'aaa']);
+    assert.strictEqual(view.byTag('tbody')[0].children.length, 1);
+    if (lang === 'en') assert.ok(!/[؀-ۿ]/.test(view.textContent), 'Arabic left: ' + view.textContent);
+  }
+});
+test('the learned page is in the main navigation and in the page', () => {
+  const fs = require('fs'), path = require('path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
+  assert.match(html, /<button data-go="learned" data-tr>ما تعلّمه التطبيق<\/button>/);
+  assert.match(html, /<script src="learned\.js"><\/script>/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8'), /learned: \(\) => window\.MGLearned\.view\(\)/);
+});
