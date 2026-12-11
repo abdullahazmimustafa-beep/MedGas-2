@@ -124,7 +124,14 @@
       if (qKind) qKind.textContent = tr('الخطوة {0} · {1}', [qN, asks() ? window.MGStages.STATIONS.find((s) => s.key === 'questions').mode : tr('لا تعمل مع هذا المحرّك')]);
       if (qAbout) qAbout.textContent = asks() ? window.MGStages.STATIONS.find((s) => s.key === 'questions').about : tr('لا يسأل المحرّك المختار (قبل 4.0)');
     };
+    // engine 5.0 on: the project runs in legend mode (the engineer's standard blocks, corridors only, picture questions)
+    const legendOf = () => { const v = bundle.value || (def && def.version); const b = list.find((x) => x.version === v); return !!(b && b.legend); };
+    const legendHint = h('div', { class: 'np-wide muted np-legend', hidden: true },
+      h('b', {}, tr('وضع الدليل (المحرّك 5.0)')), ' ',
+      tr('يتعرّف على البلوكات القياسية في دليلك أو يقترحها في الغرف، ويمدّ الأنابيب في الممرات فقط ويدخل كل غرفة من بابها، ويسأل بالصور عمّا لا يحسمه. ملفات الإخراج تقول أولًا: مكتمل أو غير مكتمل.'));
+    const paintLegend = () => { legendHint.hidden = !legendOf(); };
     bundle.addEventListener('change', paintEngine);
+    bundle.addEventListener('change', paintLegend);
     const left = h('section', { class: 'np-main' },
       h('div', { class: 'np-head' }, h('span', { class: 'np-eyebrow' }, tr('ملف المشروع')), title,
         h('span', { class: 'muted' }, tr('شبكة الغازات الطبية: مسارات، أقطار، هبوط ضغط، وكميات'))),
@@ -138,6 +145,7 @@
       cards,
       h('div', { class: 'np-meta' },
         h('div', {}, h('span', { class: 'muted' }, tr('المحرّك')), bundle),
+        legendHint,
         h('div', {}, h('span', { class: 'muted' }, tr('المرجع')), h('span', { class: 'mono' }, 'HTM 02-01')),
         h('div', { class: 'np-wide' }, h('div', { class: 'check' }, agent, h('label', { for: 'useAgent' }, tr('استعمل الـ agent لقراءة أسماء الغرف والرموز غير المقروءة'), state.settings.hasKey ? '' : tr(' (لا يوجد مفتاح محفوظ)')))),
         h('div', { class: 'np-wide muted' }, tr('كل ملف Excel وDXF يُختم باسم التطبيق والحزمة والتاريخ.')),
@@ -147,7 +155,7 @@
       if (!list.length) return toast(tr('لا توجد حزمة منصَّبة.'), true);
       if (agent.checked && !state.settings.hasKey) return toast(ERR['no-key'], true);
       startBtn.disabled = true;
-      const r = await api.createProject({ name: d.name, drawing: d.drawing, unit: d.unit, beds: d.beds });
+      const r = await api.createProject(Object.assign({ name: d.name, drawing: d.drawing, unit: d.unit, beds: d.beds }, legendOf() ? { mode: 'legend' } : {}));
       if (!r.ok) { startBtn.disabled = false; return toast(errText(r), true); }
       const j = await api.startJob({ projectId: r.project.id, kind: 'check', bundleName: 'medgas-architect', bundleVersion: bundle.value, chain: true, chainAgent: agent.checked });
       state.draft = {};
@@ -157,6 +165,7 @@
     fit();
     refreshSteps();
     paintEngine();
+    paintLegend();
     ctx.view.append(h('div', { class: 'np' }, left, right));
     ecg = trace(canvas, () => { if (!hb.isRunning()) hb.beat(); });
   };

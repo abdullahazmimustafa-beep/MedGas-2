@@ -974,6 +974,8 @@
  "ابدأ: الفحص ثم الرسم والحساب": "Start: check, then draw and calculate",
  "لا يسأل المحرّك المختار (قبل 4.0)": "The selected engine asks nothing (before 4.0)",
  "لا تعمل مع هذا المحرّك": "does not run with this engine",
+ "وضع الدليل (المحرّك 5.0)": "Legend mode (engine 5.0)",
+ "يتعرّف على البلوكات القياسية في دليلك أو يقترحها في الغرف، ويمدّ الأنابيب في الممرات فقط ويدخل كل غرفة من بابها، ويسأل بالصور عمّا لا يحسمه. ملفات الإخراج تقول أولًا: مكتمل أو غير مكتمل.": "It recognises your standard blocks or proposes them in the rooms, runs the pipes in corridors only and enters each room by its door, and asks with pictures what it cannot settle. The outputs say first: COMPLETE or INCOMPLETE.",
 };
   const KEY = 'medgas.lang';
   let lang = 'ar';

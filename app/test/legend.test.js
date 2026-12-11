@@ -99,3 +99,35 @@ test('main.js: a legend project runs its draws in legend mode with the learning 
     assert.match(main, new RegExp(`ipcMain\\.handle\\('${ch}'`));
   }
 });
+
+// ---- B1: engine 5.0 in the new-project page
+const { page } = require('./fakedom');
+function newProject(lang, calls) {
+  const p = page(lang);
+  for (const f of ['i18n.js', 'rules-ar.js', 'rules-en.js', 'steps.js', 'stages.js', 'newproject.js']) p.load(f);
+  const view = p.h('div', {});
+  const state = { draft: { drawing: '/x/a.dxf', unit: 'm' }, settings: { hasKey: false }, info: { units: ['mm', 'cm', 'm'], memoryGb: 16 },
+    bundles: [{ name: 'medgas-architect', version: '4.1', asks: true, legend: false }, { name: 'medgas-architect', version: '5.0', asks: true, legend: true }] };
+  const api = { createProject: async (spec) => { calls.push(spec); return { ok: false, error: 'x' }; } };
+  p.win.viewNewProject({ h: p.h, api, state, go() {}, toast() {}, errText: String, ERR: {}, view,
+    architect: () => state.bundles, defaultBundle: () => state.bundles[0] });
+  return { p, view };
+}
+const tick = () => new Promise((r) => setImmediate(r));
+test('new project: the default engine stays as it is; picking 5.0 says so and creates a legend project', async () => {
+  for (const lang of ['ar', 'en']) {
+    const calls = [];
+    const { view } = newProject(lang, calls);
+    const sel = view.byTag('select')[0];
+    const hint = view.byClass('np-legend')[0];
+    assert.ok(hint && hint.hidden, 'the legend hint is hidden with the default engine');
+    view.byClass('np-go')[0].dispatch('click'); await tick();
+    assert.strictEqual(calls[0].mode, undefined);
+    sel.value = '5.0'; sel.dispatch('change');
+    assert.ok(!hint.hidden);
+    if (lang === 'ar') assert.match(hint.textContent, /وضع الدليل/); else assert.match(hint.textContent, /legend mode/i);
+    view.byClass('np-go')[0].disabled = false;
+    view.byClass('np-go')[0].dispatch('click'); await tick();
+    assert.strictEqual(calls[1].mode, 'legend', lang);
+  }
+});
