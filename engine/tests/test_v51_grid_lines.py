@@ -44,3 +44,11 @@ def test_layer_roles_of_grid_and_centre_lines():
         assert layer_role(name) == "annotation", name
     for name in ("A-WALL", "walls", "DUVAR"):            # walls stay walls
         assert layer_role(name) == "wall", name
+
+
+def test_grid_words_need_word_boundaries_and_walls_and_structure_win():
+    """5.1 review: TAXIS is no axis; a wall or structure layer that also names an axis stays a wall or structure."""
+    assert layer_role("TAXIS") == "other"
+    assert layer_role("A-WALL-AXIS") == "wall"
+    assert layer_role("S-AXIS-COL") == "structure"
+    assert layer_role("A-AXIS") == "annotation" and layer_role("center line") == "annotation"

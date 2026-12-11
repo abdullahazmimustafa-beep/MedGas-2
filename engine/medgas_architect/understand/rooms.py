@@ -108,6 +108,9 @@ def layer_role(layer, cfg=None):
     for role in ("gas_network", "annotation", "site", "hidden", "structure", "door", "window", "wall"):
         if _rx(cfg["layer_role_patterns"][role]).search(layer):
             return role
+    # 5.1: grid axes and centre lines, whole words, after walls and structure (A-WALL-AXIS is a wall): annotation
+    if cfg["layer_role_patterns"].get("grid_axis") and _rx(cfg["layer_role_patterns"]["grid_axis"]).search(layer):
+        return "annotation"
     return "other"
 
 
