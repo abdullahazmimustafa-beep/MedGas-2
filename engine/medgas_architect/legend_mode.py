@@ -177,6 +177,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
             LN.annotate(c, store)
         store.save()
     from .legend.recognise import summary as rec_summary
+    R["items"] = R["items"] + list(vis_res.get("items") or [])     # 5.1: a floor whose visual reading failed, listed
     cards = R["cards"]
     doc = write_questions(out, state, cards, pictures=pictures)
     ready = R["ready"]

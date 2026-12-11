@@ -671,7 +671,7 @@ def read(state, out, exchange, recognised, project=None, arch=None, lib=None, fl
     sha = _sha16(arch) if arch else hashlib.sha256(json.dumps(sorted(str(s[:4]) for s in state["drawing"].segments[:2000])).encode()).hexdigest()[:16]
     A = CO.analyse(state, None)
     cfg = config()
-    res = {"status": "run", "reason": None, "prompt": PROMPT_FILE.name, "schema": SCHEMA_ID, "floors": {}, "cost": {}}
+    res = {"status": "run", "reason": None, "prompt": PROMPT_FILE.name, "schema": SCHEMA_ID, "floors": {}, "cost": {}, "items": []}
     f = state["f"]
     for fl in state["floors"]:
         if fl.auxiliary or fl.id not in state["spaces"] or (floors and fl.id not in floors):
@@ -690,8 +690,15 @@ def read(state, out, exchange, recognised, project=None, arch=None, lib=None, fl
 
         def check(reply, geom=geom, raster=raster, handles=handles):
             return validate(geom, raster, reply, set(names), handles)
-        got = exchange.ask_document(TASK, prompt(), request, check, tools=[tool] if uses_tools else None,
-                                    key_of={k: v for k, v in request.items() if k not in ("tiles", "zoom")})
+        try:
+            got = exchange.ask_document(TASK, prompt(), request, check, tools=[tool] if uses_tools else None,
+                                        key_of={k: v for k, v in request.items() if k not in ("tiles", "zoom")})
+        except Exception as ex:                       # noqa: BLE001 - a provider failure never stops the run: this floor
+            why = f"{type(ex).__name__}: {str(ex)[:300]}"  # goes on as without visual reading, and says so
+            res["floors"][fl.id] = {"name": fl.name, "status": "failed", "reason": why}
+            res["items"].append({"code": "L-VISUAL-FAILED", "level": "look", "floor": fl.name,
+                                 "message": f"visual reading failed on floor {fl.name}: {why}. This floor is read as without visual reading."})
+            continue
         fd = out / "visual" / fl.id
         slim = _slim(request)
         _dump(fd / "request.json", slim)
