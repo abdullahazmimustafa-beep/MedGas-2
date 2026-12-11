@@ -1,0 +1,59 @@
+"""Engine 5.1, integration test 9 of ce18163 in the application (data/integ9): fixes, reproduced on synthetic floors."""
+import copy
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_v51_recovery import run_with, again                                  # noqa: E402
+from test_v50_corridor_routing import floor                                    # noqa: E402
+from test_v51_integ8 import SPLIT, cards                                       # noqa: E402
+
+
+def far_room_key(truth, S_f=1.0):
+    T = truth["floors"][0]
+    cx, cy = T["rooms"][0]["centre"]                       # WARD 1, left of the wall across the corridor
+    return T["title"], (cx, cy)
+
+
+def test_1_corridor_links_keep_every_answer_a_join_click_and_then_the_edit_stage():
+    truth, r, q, ans, d, p = run_with(SPLIT)
+    c = next(c for c in q["cards"] if c["kind"] == "corridor_split")
+    key = c["subjects"][0]["key"]
+    T = truth["floors"][0]
+    cx, cy = T["rooms"][2]["centre"]                       # a click on a room region: it becomes a corridor (a join)
+    click = {"kind": "corridor_split", "floor": key, "point": [cx, cy], "source": "engineer-click"}
+    a2 = dict(copy.deepcopy(ans), corridor_links={key: [click, "edit_stage"]})
+    r2 = again(p, d, a2, "run2")
+    st = json.load(open(os.path.join(d, "run2", "legend-stage.json")))
+    from medgas_architect.understand.engine import load_state
+    S = load_state(os.path.join(d, "run2"))
+    fid = next(iter(st["corridors"]))
+    rid = S["spaces"][fid].region_at(cx, cy).id
+    assert rid in st["corridors"][fid]["confirmed"], "the join click was lost"
+    assert not [x for x in cards(d, "run2") if x["kind"] in ("corridor_split", "valve_box_place")], "the edit stage was not applied"
+    assert any(row["state"] == "EDIT STAGE" for row in r2["legend"]["completeness"]["rows"])
+
+
+def test_1b_an_answer_that_cannot_be_applied_is_listed_with_its_reason():
+    """A door answer for a room whose valve box the engineer left to the edit stage (pieces not joined) cannot be used:
+    before, it disappeared with no notice."""
+    from medgas_architect.plan.recovery import room_key
+    from medgas_architect.understand.engine import load_state
+    truth, r, q, ans, d, p = run_with(SPLIT)
+    c = next(c for c in q["cards"] if c["kind"] == "corridor_split")
+    key = c["subjects"][0]["key"]
+    a2 = dict(copy.deepcopy(ans), corridor_links={key: ["edit_stage"]})
+    r2 = again(p, d, a2, "run2")
+    S = load_state(os.path.join(d, "run2"))
+    pl = json.load(open(os.path.join(d, "run2", "plan.json")))
+    units = {u["id"]: u for u in pl["legend"]["units"]}
+    kept = next(row["unit"] for row in r2["legend"]["completeness"]["rows"] if row["state"] == "EDIT STAGE")
+    u = units[kept]
+    rk = room_key(key, S["spaces"][u["floor"]].regions[u["region"]], S["f"])
+    a3 = dict(copy.deepcopy(a2), room_doors={rk: "s0"})
+    r3 = again(p, d, a3, "run3")
+    items = r3["legend"]["completeness"]["other_items"]
+    hit = [i for i in items if i.get("code") == "L-ANSWER-NOT-APPLIED" and rk in i["message"]]
+    assert hit and "edit stage" in hit[0]["message"], [i.get("code") for i in items]

@@ -419,10 +419,10 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                       "message": f"{names.get(x['floor'])}: the confirmed corridor area {x['id']} is not used: {x['reason']}. It is asked again."})
     for fname, v in sorted((answers.get("corridor_links") or {}).items()):   # 5.1: a click joins pieces: the region under it
         fid = next((k for k, n in names.items() if n == fname), None)
-        if fid is None or fid not in confirmed or not isinstance(v, list):
+        if fid is None or fid not in confirmed:
             continue
         sp = state["spaces"][fid]
-        for c_ in v:
+        for c_ in links_of(v):
             g = sp.region_at(*c_["point"]) if isinstance(c_, dict) and c_.get("point") else None
             if g is not None and g.kind not in ("outside", "exterior", "shaft") and g.id not in confirmed[fid]:
                 confirmed[fid] = confirmed[fid] + [g.id]
@@ -929,7 +929,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         for b in boxes:                                    # 5.1: the engineer's answer after a stop (recovery cards)
             if b["floor"] == fl.id:
                 apply_box_place(state, b, answers, cmask, risers[fl.id]["xy"], items)
-        if (answers.get("corridor_links") or {}).get(fl.name) == "edit_stage":
+        if "edit_stage" in links_of((answers.get("corridor_links") or {}).get(fl.name)):
             from . import recovery as RC                   # boxes off the riser's piece of corridor: the edit stage
             g_, ok_, main_ = RC.network(state, fl.id, cmask, risers[fl.id]["xy"])
             for b in boxes:
@@ -981,6 +981,29 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
     for u in units:
         if u.get("edit_stage"):
             u["not_routed_reason"] = "the engineer decides the way into the room at the edit stage"
+    # integration 9: no answer is dropped silently: a room door answer whose room's units are all left to the edit stage
+    # by their valve box (or that could not be applied) is listed with the reason
+    from .recovery import room_key as _rk
+    by_room = {}
+    for u in units:
+        reg = state["spaces"][u["floor"]].regions.get(u["region"])
+        if reg is not None:
+            by_room.setdefault(_rk(u["floor_name"], reg, f), []).append(u)
+    not_applied = {}
+    for key, v in sorted((answers.get("room_doors") or {}).items()):
+        us = by_room.get(key) or []
+        if us and all(u.get("edit_stage_box") for u in us):
+            not_applied[key] = "its units' valve box was left to the edit stage (corridor pieces not joined, or the box kept)"
+    for key, why in sorted((state.get("_room_doors_skipped") or {}).items()):
+        not_applied.setdefault(key, why)
+    for key, why in sorted(not_applied.items()):
+        v = (answers.get("room_doors") or {}).get(key)
+        items.append({"code": "L-ANSWER-NOT-APPLIED", "level": "look", "floor": key.split("|")[0],
+                      "message": f"The room door answer for {key} ({'a clicked point' if isinstance(v, dict) else v}) is not used: {why}."})
+    for c in cards:
+        for s_ in c["subjects"]:
+            if s_.get("key") in not_applied:
+                s_["not_applied"] = not_applied[s_["key"]]
     ready = bool(grouped) and stop is None
     if stop is not None:                         # the engineer chose not to route this drawing here
         cards, why = [], [stop["reason"]]
@@ -1039,6 +1062,12 @@ def _visual_blocks(cards, asked, unknown, visual, lib):
                 c["suggestion"] = {"by": "visual reading", "answers": {name: value}}
 
 
+def links_of(v):
+    """``legend.corridor_links[floor]`` as a list of answers (integration 9: a list keeps every answer; an older file may
+    hold a single "edit_stage")."""
+    return list(v) if isinstance(v, list) else ([v] if v else [])
+
+
 def _poly_area(pts):
     return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
 
@@ -1094,7 +1123,9 @@ def apply_room_doors(state, answers, confirmed, names):
         fname = key.split("|")[0]
         fid = by_name.get(fname)
         if fid is None or fid not in confirmed:
+            state.setdefault("_room_doors_skipped", {})[key] = "the corridors of its floor are not confirmed yet"
             continue
+        state.setdefault("_room_doors_skipped", {}).pop(key, None)
         sp = state["spaces"][fid]
         rid = next((r for r, g in sorted(sp.regions.items(), key=lambda kv: int(kv[0][1:])) if RC.room_key(fname, g, f) == key), None)
         if rid is None:

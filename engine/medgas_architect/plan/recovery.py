@@ -286,7 +286,8 @@ def split_card(state, R, fid, fl, g, ok, main, conf, fails, answers):
     the boxes off the riser's piece to the edit stage. Free text always."""
     from scipy import ndimage
     from .proposals import _card
-    if (answers.get("corridor_links") or {}).get(fl.name) == "edit_stage":
+    from .proposals import links_of
+    if "edit_stage" in links_of((answers.get("corridor_links") or {}).get(fl.name)):
         return None
     if not any(x.get("what") in ("backbone", "avsu") for x in fails):
         return None

@@ -391,7 +391,7 @@
     },
     "corridor_links": {
      "type": "object",
-     "description": "engine 5.1: a floor whose confirmed corridors are separate pieces (the riser on one, valve boxes on others): {floor name: edit_stage | [clicked points]}; each clicked point confirms the region under it as a corridor",
+     "description": "engine 5.1: a floor whose confirmed corridors are separate pieces (the riser on one, valve boxes on others): {floor name: edit_stage | [clicked points]}; each clicked point confirms the region under it as a corridor (integration 9: a list keeps every answer: join clicks and \"edit_stage\")",
      "additionalProperties": {
       "oneOf": [
        {
@@ -400,7 +400,14 @@
        {
         "type": "array",
         "items": {
-         "type": "object"
+         "oneOf": [
+          {
+           "type": "object"
+          },
+          {
+           "const": "edit_stage"
+          }
+         ]
         }
        }
       ]

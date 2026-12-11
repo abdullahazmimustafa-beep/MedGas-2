@@ -74,10 +74,12 @@ function putLegend(a, card, s, value) {
   } else if (w === 'frames') {
     L.frames = (L.frames || []).filter((x) => !sameBox(x.bbox_m, s.bbox_m));
     L.frames.push({ bbox_m: s.bbox_m, answer: value });
-  } else if (w === 'corridor_links' && isObj(value) && value.source === CLICK) {
-    // integ8: each click on a split floor adds a corridor link (the region under it); clicks accumulate
+  } else if (w === 'corridor_links') {
+    // integ8/9: every answer on a split floor is kept in order (join clicks and "edit stage"): a later "edit stage" applies
+    // only to the pieces still unjoined and never erases a join
     const prev = (L.corridor_links || {})[s.key];
-    L.corridor_links = Object.assign({}, L.corridor_links, { [s.key]: (Array.isArray(prev) ? prev : []).concat([value]) });
+    const list = Array.isArray(prev) ? prev : (prev ? [prev] : []);
+    L.corridor_links = Object.assign({}, L.corridor_links, { [s.key]: list.concat([value]) });
   } else if ((w === 'risers' || w === 'valve_box_places' || w === 'room_doors') && isObj(value) && value.source === CLICK) {
     L[w] = Object.assign({}, L[w], { [s.key]: value });
     if (w === 'room_doors') keepHistory(L, s.key, value);
@@ -115,7 +117,7 @@ function legendValue(a, card, s) {
   if (w === 'frames') { const x = (L.frames || []).find((y) => sameBox(y.bbox_m, s.bbox_m)); return x ? x.answer : undefined; }
   const v = (L[w] || {})[s.key];
   if ((w === 'risers' || w === 'valve_box_places' || w === 'room_doors') && isObj(v) && v.source === CLICK) return CLICK;
-  if (w === 'corridor_links' && Array.isArray(v)) return v.length ? CLICK : undefined;
+  if (w === 'corridor_links' && Array.isArray(v)) return !v.length ? undefined : v[v.length - 1] === 'edit_stage' ? 'edit_stage' : CLICK;
   if (w === 'risers' && isObj(v)) { const o = (card.answers || []).find((x) => near(x.xy_m, v.xy_m)); return o ? o.value : undefined; }
   return v;
 }
@@ -247,7 +249,7 @@ function validateShape(answers) {
       }
       for (const [k, v] of Object.entries(isObj(answers.legend.room_door_history) ? answers.legend.room_door_history : {})) if (!Array.isArray(v)) errs.push(`legend.room_door_history.${k}: must be a list`);
       for (const [k, v] of Object.entries(isObj(answers.legend.corridor_links) ? answers.legend.corridor_links : {})) {
-        if (!(v === 'edit_stage' || (Array.isArray(v) && v.every((x) => isObj(x) && x.source === CLICK && isPoint(x.point))))) errs.push(`legend.corridor_links.${k}: "edit_stage" or a list of clicked points`);
+        if (!(v === 'edit_stage' || (Array.isArray(v) && v.every((x) => x === 'edit_stage' || (isObj(x) && x.source === CLICK && isPoint(x.point)))))) errs.push(`legend.corridor_links.${k}: a list of clicked points and "edit_stage"`);
       }
       for (const [k, v] of Object.entries(isObj(answers.legend.corridor_polygons) ? answers.legend.corridor_polygons : {})) {
         if (!Array.isArray(v) || !v.every((x) => isObj(x) && typeof x.id === 'string' && typeof x.corridor === 'boolean' && Array.isArray(x.polygon_m) && x.polygon_m.length >= 3 && x.polygon_m.every(isPoint))) errs.push(`legend.corridor_polygons.${k}: a list of {id, polygon_m: [[x, y], ...], corridor}`);

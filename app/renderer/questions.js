@@ -330,6 +330,7 @@
       if (card.kind === 'branch_blocked') return [h('b', { dir: 'auto' }, s.room || s.region || s.key), h('small', { class: 'muted', dir: 'ltr' }, ' · ' + [s.unit, s.box].filter(Boolean).join(' → ')),
         h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
         h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.reason)]))];
+      if (s.not_applied) return [h('b', { dir: 'auto' }, s.label || s.region || s.key), h('p', { class: 'small warn', dir: 'auto' }, tr('جوابك السابق لم يُستعمل'), h('span', { class: 'muted', dir: 'ltr' }, ' — ' + s.not_applied))];
       if (card.kind === 'room_door' && s.previous) return [h('b', { dir: 'auto' }, s.label || s.region || s.key), h('p', { class: 'small warn', dir: 'auto' }, previousText(s.previous))];
       if (card.kind === 'room_door') return [h('b', { dir: 'auto' }, s.label || s.region || s.key), h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
         h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.state)])),

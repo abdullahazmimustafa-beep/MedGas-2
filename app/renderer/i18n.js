@@ -1213,6 +1213,7 @@
  "النقطة {0}: ": "Point {0}: ",
  "اقتراح التطبيق والقراءة البصرية": "Suggested by the app and the visual reading",
  "اقتراح القراءة البصرية": "Suggested by the visual reading",
+ "جوابك السابق لم يُستعمل": "Your earlier answer was not used",
  "القراءة": "the reading",
  "تعرّف البلوكات": "block recognition",
  "القراءة البصرية": "the visual reading",

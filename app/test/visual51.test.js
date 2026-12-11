@@ -182,6 +182,10 @@ test('integ8 item 6: a split corridor network card; each click adds a link (lege
   assert.strictEqual(a.legend.corridor_links['FIRST FLOOR PLAN'].length, 2);
   assert.deepStrictEqual(A.validateShape(a), []);
   a = A.mergeAnswers(a, card, { action: 'set', values: { 'FIRST FLOOR PLAN': 'edit_stage' } });
-  assert.strictEqual(a.legend.corridor_links['FIRST FLOOR PLAN'], 'edit_stage');
+  // integration 9: "edit stage" after the clicks keeps them (it applies only to the pieces still unjoined)
+  const L = a.legend.corridor_links['FIRST FLOOR PLAN'];
+  assert.strictEqual(L.length, 3); assert.strictEqual(L[2], 'edit_stage'); assert.strictEqual(L[0].source, 'engineer-click');
+  assert.strictEqual(A.choiceOf(a, card).values['FIRST FLOOR PLAN'], 'edit_stage');
+  assert.deepStrictEqual(A.validateShape(a), []);
   assert.match(Q.causeText('corridor network split'), /قطع/);
 });
