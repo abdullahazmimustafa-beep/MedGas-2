@@ -341,14 +341,18 @@ def split_card(state, R, fid, fl, g, ok, main, conf, fails, answers):
         rr, cc = np.nonzero(lab == k)
         x, y = g.origin[0] + (cc.mean() + 0.5) * g.cell, g.origin[1] + (rr.mean() + 0.5) * g.cell
         rs = sorted({f"R{int(v)}" for v in np.unique(g.labels[lab == k]) if v > 0}, key=lambda r: int(r[1:]))
-        pieces.append({"piece": f"P{num[k]}", "area_m2": round(float(sizes[k] * (g.cell * f) ** 2), 1), "regions": rs[:12], "xy_m": _m((x, y), f)})
+        pieces.append({"piece": f"P{num[k]}", "area_m2": round(float(sizes[k] * (g.cell * f) ** 2), 1), "regions": rs, "xy_m": _m((x, y), f)})
         marks.append([x, y, f"P{num[k]}"])
     rx = R["risers"][fid]["xy"]
     marks.append([rx[0], rx[1], "riser"])
+    # integration 9: each piece is filled in its own colour, the same as its P label (fixed palette, by piece number)
+    pal = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22"]
+    picces = [{"label": x["piece"], "colour": pal[i % len(pal)], "regions": x["regions"]} for i, x in enumerate(pieces)]
     c = _card("corridor_split", fid,
               [{"key": fl.name, "pieces": pieces, "riser_piece": f"P{num.get(mk)}" if mk in num else None, "boxes_elsewhere": elsewhere,
                 "units": sum(e["units"] for e in elsewhere)}],
-              {"floor": fid, "bbox": [round(v, 3) for v in fl.bbox], "regions": sorted(conf, key=lambda r: int(r[1:])), "marks": marks},
+              {"floor": fid, "bbox": [round(v, 3) for v in fl.bbox], "regions": sorted(conf, key=lambda r: int(r[1:])), "marks": marks,
+               "pieces": picces},
               [{"value": "edit_stage", "text": "leave the valve boxes off the riser's piece to the edit stage"}], None,
               {"answer": "not connected", "note": "the boxes off the riser's piece stay unconnected and listed"},
               {"floor": fl.name, "recovery": "corridor network split"}, 990)

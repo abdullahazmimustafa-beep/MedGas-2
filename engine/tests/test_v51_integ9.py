@@ -93,3 +93,18 @@ def test_5_a_cached_run_reports_the_same_pending_agent_requests_as_a_full_run():
     b = run_job(p, os.path.join(d, "o2"), unit="m", mode="legend", cache_dir=cache)
     assert a["agent"]["pending_requests"] >= 1
     assert b["agent"]["pending_requests"] == a["agent"]["pending_requests"], (a["agent"], b["agent"])
+
+
+def test_6_each_corridor_piece_has_its_own_colour_matching_its_label():
+    import numpy as np
+    from PIL import Image
+    truth, r, q, ans, d, p = run_with(SPLIT)
+    c = next(c for c in q["cards"] if c["kind"] == "corridor_split")
+    pcs = c["picture"]["pieces"]
+    assert len(pcs) >= 2 and len({x["colour"] for x in pcs}) == len(pcs)
+    assert {x["label"] for x in pcs} <= {m[2] for m in c["picture"]["marks"]}
+    img = np.asarray(Image.open(os.path.join(d, "run", c["image"])).convert("RGB")).astype(int)
+    for x in pcs:
+        rgb = np.array([int(x["colour"][i:i + 2], 16) for i in (1, 3, 5)])
+        near = (np.abs(img - rgb).sum(axis=2) < 60).sum()
+        assert near > 50, f"piece {x['label']} not drawn in its colour {x['colour']}"

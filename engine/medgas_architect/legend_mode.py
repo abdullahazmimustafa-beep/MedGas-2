@@ -81,6 +81,9 @@ def picture(card, state, path, proposal=None, px=1100):
             img[sub == int(s_["region"][1:])] = (0.2, 0.7, 0.9, 0.45) if yes else (1.0, 0.75, 0.2, 0.35)
         if not any("region" in s_ for s_ in card["subjects"]):
             img[np.isin(sub, ids)] = (0.2, 0.7, 0.9, 0.3)
+        for pc in pic.get("pieces") or []:                  # 5.1: corridor pieces, each in its own colour
+            rgb = tuple(int(pc["colour"][i:i + 2], 16) / 255 for i in (1, 3, 5))
+            img[np.isin(sub, [int(r[1:]) for r in pc["regions"]])] = rgb + (0.85,)
         ax.imshow(img, origin="lower", extent=(sp.origin[0] + c0 * sp.cell, sp.origin[0] + (c0 + sub.shape[1] * step) * sp.cell,
                                                sp.origin[1] + r0 * sp.cell, sp.origin[1] + (r0 + sub.shape[0] * step) * sp.cell), zorder=1)
     ax.add_collection(LineCollection(S.reshape(-1, 2, 2), colors="#333333", linewidths=0.4, zorder=2))
@@ -99,9 +102,12 @@ def picture(card, state, path, proposal=None, px=1100):
         ax.add_patch(Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1], fill=False, edgecolor="red", linewidth=2.0, zorder=3))
     for x0_, y0_, x1_, y1_ in pic.get("lines") or []:           # 5.1: the direct line a branch could not take
         ax.plot([x0_, x1_], [y0_, y1_], color="red", linewidth=1.4, linestyle="--", zorder=4)
+    colour_of = {pc["label"]: pc["colour"] for pc in pic.get("pieces") or []}
     for mx, my, text in pic.get("marks") or []:
-        ax.plot([mx], [my], marker="o", color="red", markersize=4, zorder=4)
-        ax.annotate(str(text), (mx, my), color="red", fontsize=9, xytext=(4, 4), textcoords="offset points", zorder=4)
+        col = colour_of.get(str(text), "red")
+        ax.plot([mx], [my], marker="o", color=col, markersize=4, zorder=4)
+        ax.annotate(str(text), (mx, my), color=col, fontsize=11 if col != "red" else 9, fontweight="bold" if col != "red" else None,
+                    xytext=(4, 4), textcoords="offset points", zorder=4)
     fig.savefig(path, dpi=100)
     write_transform(fig, ax, (x0, y0, x1, y1), Path(path).with_suffix(".json"), state.get("f"))
     plt.close(fig)
