@@ -128,12 +128,16 @@ def propose_names(ents, layer_colours):
     return props
 
 
-def add_touch_evidence(props, touch, unit_m, joins=None):
+def add_touch_evidence(props, touch, unit_m, joins=None, joins_proposed=None):
     """Second pass: line ends at gas symbols. ``touch``: {layer: {"ends", "units", "plant", "risers", "boxes"}}.
     ``joins``: {layer: {gas: line ends that meet a confirmed pipe of that gas}} (layers not confirmed only)."""
     joins = joins or {}
+    joins_proposed = joins_proposed or {}
     for layer, p in props.items():
         p["joins"] = dict(sorted(joins.get(layer, {}).items()))
+        # line ends that meet pipes of layers whose NAME proposes a gas but that the engineer has not confirmed yet: enough
+        # to ask about this layer in the first round, never enough to recommend a gas
+        p["joins_proposed"] = dict(sorted(joins_proposed.get(layer, {}).items()))
         t = touch.get(layer, {"ends": 0, "units": 0, "plant": 0, "risers": 0, "boxes": 0})
         p["touch"] = t
         at = t["units"] + t["plant"] + t["risers"] + t["boxes"]
@@ -145,16 +149,20 @@ def add_touch_evidence(props, touch, unit_m, joins=None):
                                  % (at, t["ends"], t["units"], t["plant"], t["risers"], t["boxes"]))
         touches = at >= C.CANDIDATE_MIN_ENDS and share >= C.CANDIDATE_MIN_END_SHARE and p["length_m"] >= C.CANDIDATE_MIN_M
         # a line that continues a confirmed pipe at one end and stands at a gas pipe or symbol at the other is pipe-like
-        joined = sum(p["joins"].values()) >= 1 and sum(p["joins"].values()) + at >= C.CANDIDATE_MIN_JOINS
+        met = sum(p["joins"].values()) + sum(p["joins_proposed"].values())
+        joined = met >= 1 and met + at >= C.CANDIDATE_MIN_JOINS
         if p["joins"]:
             p["evidence"].append("line ends meet confirmed pipes: %s" % ", ".join("%s %d" % kv for kv in p["joins"].items()))
+        if p["joins_proposed"]:
+            p["evidence"].append("line ends meet pipes of layers proposed (not yet confirmed): %s" % ", ".join("%s %d" % kv for kv in p["joins_proposed"].items()))
         p["candidate"] = p["from_name"] or touches or joined
         if p["from_name"]:
             p["confidence"] = "high" if touches else "medium"
             if p.get("gas") and not p["diameter_mm"]:
                 p["evidence"].append("no diameter in the name: size texts beside the pipes are used")
         elif touches or joined:
-            only = list(p["joins"]) if len(p["joins"]) == 1 else []
+            both = sorted(set(p["joins"]) | set(p["joins_proposed"]))
+            only = both if len(both) == 1 else []
             p["gas"] = p.get("colour_gas") or (only[0] if only else None)
             p["confidence"] = "low"
             p["evidence"].append("name gives no gas: the engineer says which gas, if any" + (" (colour suggests %s)" % p["gas"] if p["gas"] else ""))
@@ -162,6 +170,9 @@ def add_touch_evidence(props, touch, unit_m, joins=None):
         # confirmed pipes its lines continue tell the same one gas = medium; the colour alone, or the pipes alone, = weak
         p["strength"] = ("strong" if p["from_name"] and p.get("gas") else "none" if not p.get("gas")
                          else "medium" if p.get("colour_gas") and list(p["joins"]) == [p["colour_gas"]] else "weak")
+        # only the colour of a gas, standing at no unit and continuing no gas pipe (grid lines, centre lines ...): listed
+        # as an "other layer (not used)", answerable, never a blocking question and never counted as excluded pipe
+        p["other"] = bool(p["strength"] == "weak" and not p["joins"] and not p["joins_proposed"] and not t.get("units"))
     return props
 
 

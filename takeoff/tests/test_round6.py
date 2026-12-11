@@ -201,6 +201,7 @@ def test_dead_ends_may_be_declared_units_per_place_with_the_unit_type_and_never_
     res, tk, dead = _stubs(tmp_path, {q["id"]: (both, q["targets"])}, tag="both")
     o2 = tk["calc"]["gases"]["O2"]
     assert dead == [] and o2["units_on_network"] == 8
+    assert sum(x["n"] for x in tk["calc"]["group_flows"] if x["gas"] == "O2") == 8          # declared units are counted too (both, or neither)
     assert [e for e in tk["calc"]["excluded"] if e["kind"] == "pipe_in_no_section"] == []
     declared = sorted(t["demand"] for t in o2["terminals"] if str(t["demand"]).startswith("declared@"))
     assert declared == ["declared@16000,7000", "declared@20000,6500"]
@@ -234,3 +235,164 @@ def test_units_off_the_network_and_unjudged_paths_carry_floor_and_place(tmp_path
     assert "(3 places; all in the Audit sheet)" in nj[0][7]
     audit = [r for r in wb["Audit"].iter_rows(values_only=True) if r[0] == "place: paths not judged O2"]
     assert len(audit) == 3 and all(str(r[1]).startswith("GROUND FLOOR PLAN, x ") for r in audit)
+
+
+# ---------------------------------------------------------------- round 8 item 2: a source question always has options
+def _no_plant(tmp):
+    from medgas_takeoff import calc as CALC, questions as Q, reader
+    from medgas_takeoff.reader import dump as D
+    dxf = tmp / "np.dxf"
+    synthetic.build_organised(str(dxf), variant="no_plant")
+    api.run_takeoff(str(dxf), str(tmp / "first"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp / "first" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    doc = A.from_questions([x for x in q if x["kind"] == "layer_gas"])
+    return dxf, doc, (CALC, Q, reader, D)
+
+
+def test_a_source_question_with_no_candidate_offers_every_open_end_on_whole_floor_pictures(tmp_path):
+    dxf, doc, (CALC, Q, reader, D) = _no_plant(tmp_path)
+    given = A.apply(doc)
+    model = reader.read(str(dxf), 0.001, answers=given, dumped=D.dump(str(dxf)))
+    nets = reader.pipes.networks(model, given)
+    for net in nets.values():
+        net["source_candidates"] = []                # as on a drawing where no trunk end is a candidate
+    calc = CALC.calculate(model, nets, given)
+    top, rest = Q.build(model, nets, calc)
+    src = {q["gas"]: q for q in top + rest if q["kind"] == "source"}
+    assert sorted(src) == ["MA4", "O2", "VAC"]
+    q = src["O2"]
+    assert q["options"][-1] == "not_in_drawing" and len(q["options"]) >= 2      # never a question with nothing to choose
+    ends = [c for p in q["places"] for c in p["marks"]["candidates"]]
+    assert [c["tag"] for c in ends] == list(range(1, len(ends) + 1))
+    assert [c["option"] for c in ends] == q["options"][:-1]
+    assert all(p.get("whole_floor") is True for p in q["places"])
+    # the open end first (the source run's far end), then the pipe ends at riser marks (a source may come up a riser
+    # from a floor that is not drawn): a drawing whose pipes all end at units, boxes and risers still has options
+    assert ends[0]["xy"] == [synthetic.SOURCE_X * 1000.0, 12000.0] and ends[0]["label"] == "open pipe end"
+    assert [c["label"] for c in ends[1:]] == ["pipe end at a riser mark"] * (len(ends) - 1) and len(ends) >= 2
+    assert sorted({p["floor"] for p in q["places"]}) == ["FIRST FLOOR PLAN", "GROUND FLOOR PLAN"]
+    assert q["text"].endswith("(%d options: %d numbered pipe end(s) (open ends, riser marks), or the source is not in this drawing)" % (len(ends) + 1, len(ends)))
+    assert q["recommended"] is None
+
+
+def test_the_source_question_states_the_options_offered_and_takes_not_in_this_drawing(tmp_path):
+    dxf, doc, _ = _no_plant(tmp_path)
+    (tmp_path / "a1.json").write_text(json.dumps(doc), encoding="utf-8")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, answers_file=str(tmp_path / "a1.json"), log=lambda *a: None)
+    qd = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))
+    src = [q for q in qd["questions"] if q["kind"] == "source"]
+    assert len(src) == 3
+    for q in src:
+        assert q["options"][-1] == "not_in_drawing"
+        n = len(q["options"]) - 1
+        assert n >= 1 and "(%d options: %d numbered pipe end(s), or the source is not in this drawing)" % (n + 1, n) in q["text"]
+    o2 = next(q for q in src if q["gas"] == "O2")
+    doc["answers"][o2["id"]] = {"value": "not_in_drawing", "targets": o2["targets"]}
+    (tmp_path / "a2.json").write_text(json.dumps(doc), encoding="utf-8")
+    res = api.run_takeoff(str(dxf), str(tmp_path / "o2"), 0.001, answers_file=str(tmp_path / "a2.json"), log=lambda *a: None)
+    tk = json.loads((tmp_path / "o2" / "takeoff.json").read_text(encoding="utf-8"))
+    qd = json.loads((tmp_path / "o2" / "questions.json").read_text(encoding="utf-8"))
+    assert [q["gas"] for q in qd["questions"] if q["kind"] == "source"] == ["MA4", "VAC"]        # O2 is settled, the others still asked
+    g = tk["calc"]["gases"]["O2"]
+    assert g["status"] == "source_not_in_drawing" and g["source_flow_lpm"] is None and g["index_path"] is None
+    assert g["not_judged_because"] == ["the source is not in this drawing (engineer's answer): flows are given, no pressure drop is calculated"]
+    assert tk["calc"]["building_flows"]["O2"]["flow_lpm"] == 32.0                              # the flows are still given
+    assert [e["gas"] for e in tk["calc"]["excluded"] if e["kind"] == "source_not_in_drawing"] == ["O2"]
+    assert tk["calc"]["status"] == "INCOMPLETE" and tk["meta"]["answers_not_applied"] == 0
+
+
+# ---------------------------------------------------------------- round 8 item 3: an answer per place where it may differ
+def test_ambiguous_size_texts_may_be_answered_per_place(tmp_path):
+    dxf = tmp_path / "amb.dxf"
+    synthetic.build(str(dxf), variant="ambiguous_label")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    doc = A.from_questions([x for x in q if x["kind"] == "layer_gas"])
+
+    def go(tag, extra=None):
+        d = json.loads(json.dumps(doc))
+        d["answers"].update(extra or {})
+        (tmp_path / ("a%s.json" % tag)).write_text(json.dumps(d), encoding="utf-8")
+        api.run_takeoff(str(dxf), str(tmp_path / tag), 0.001, answers_file=str(tmp_path / ("a%s.json" % tag)), log=lambda *a: None)
+        tk = json.loads((tmp_path / tag / "takeoff.json").read_text(encoding="utf-8"))
+        qd = json.loads((tmp_path / tag / "questions.json").read_text(encoding="utf-8"))
+        return tk, [x for x in qd["questions"] + qd["items_to_check_questions"] if x["kind"] == "ambiguous_label"]
+    tk, amb = go("b")
+    assert len(amb) == 1
+    a = amb[0]
+    assert a.get("per_place") is True
+    assert [p.get("target") for p in a["places"]] == a["targets"] and len(a["targets"]) == 1
+    # answered for that place only: applied, the question is settled
+    tk, left = go("c", {a["id"]: {"value": {"per_place": {a["targets"][0]: "nearest"}}, "targets": a["targets"]}})
+    assert left == [] and tk["meta"]["answers_not_applied"] == 0
+    # a place the question does not have, or an option it does not offer: not applied, still asked
+    for n, bad in enumerate(({"per_place": {"FFFF": "nearest"}}, {"per_place": {a["targets"][0]: "maybe"}}, {"per_place": {}})):
+        tk, left = go("d%d" % n, {a["id"]: {"value": bad, "targets": a["targets"]}})
+        assert len(left) == 1 and tk["meta"]["answers_not_applied"] == 1
+
+
+# ---------------------------------------------------------------- round 8 item 5: on the network never exceeds counted
+def test_units_on_the_network_are_counted_as_the_flow_counts_them(tmp_path):
+    import openpyxl
+    dxf = tmp_path / "th.dxf"
+    synthetic.build_organised(str(dxf), variant="theatre")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    q = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    (tmp_path / "a.json").write_text(json.dumps(A.from_questions([x for x in q if x["kind"] == "layer_gas"])), encoding="utf-8")
+    api.run_takeoff(str(dxf), str(tmp_path / "o2"), 0.001, answers_file=str(tmp_path / "a.json"), log=lambda *a: None)
+    tk = json.loads((tmp_path / "o2" / "takeoff.json").read_text(encoding="utf-8"))
+    theatre = [g for g in tk["model"]["groups"] if g["department"] == "theatre"]
+    assert len(theatre) == 1 and theatre[0]["units"]["O2"] == 1 and len(theatre[0]["unit_handles"]["O2"]) == 3
+    # three ward units and one theatre (three pendants behind one valve box): 4 counted, 4 on the network, 6 symbols
+    counted = sum(x["n"] for x in tk["calc"]["group_flows"] if x["gas"] == "O2")
+    assert counted == 4
+    assert tk["calc"]["gases"]["O2"]["units_on_network"] == 4
+    assert tk["calc"]["gases"]["O2"]["unit_symbols_on_network"] == 6
+    sm = openpyxl.load_workbook(next((tmp_path / "o2").glob("* - calculation.xlsx")))["Summary"]
+    head = next(r for r in range(1, sm.max_row + 1) if sm.cell(r, 1).value == "Gas")
+    names = [sm.cell(head, c).value for c in range(1, sm.max_column + 1)]
+    assert names.index("Units counted") + 1 == names.index("Units on the network")
+    row = next(r for r in range(head + 1, sm.max_row + 1) if sm.cell(r, 1).value == "O2")
+    assert (sm.cell(row, names.index("Units counted") + 1).value, sm.cell(row, names.index("Units on the network") + 1).value) == (4, 4)
+
+
+# ---------------------------------------------------------------- round 8 item 5: layers that are only the colour of a gas; generic layers in round one
+def test_a_layer_that_has_only_the_colour_of_a_gas_is_listed_as_not_used_and_blocks_nothing(tmp_path):
+    dxf = tmp_path / "cl.dxf"
+    synthetic.build_organised(str(dxf), variant="centre_lines")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    qd = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))
+    top = {q["id"]: q for q in qd["questions"]}
+    rest = {q["id"]: q for q in qd["items_to_check_questions"]}
+    assert "layer_gas|CL-GRID" not in top                       # it takes none of the question slots
+    cl = rest["layer_gas|CL-GRID"]
+    assert cl["layer"]["other"] is True and cl["layer"]["confidence"] == "weak"
+    assert cl["blocks"]["level"] == "none" and cl["recommended"] is None
+    assert all(q["layer"].get("other") is False for q in top.values() if q["kind"] == "layer_gas")
+    # the named layers confirmed: nothing of the grid layer holds the result back, and it is said
+    (tmp_path / "a.json").write_text(json.dumps(A.from_questions([q for q in top.values() if q["kind"] == "layer_gas"])), encoding="utf-8")
+    res = api.run_takeoff(str(dxf), str(tmp_path / "o2"), 0.001, answers_file=str(tmp_path / "a.json"), log=lambda *a: None)
+    tk = json.loads((tmp_path / "o2" / "takeoff.json").read_text(encoding="utf-8"))
+    assert res["status"] == "done" and tk["calc"]["status"] == "COMPLETE"
+    assert [e for e in tk["calc"]["excluded"] if e["kind"] == "layer_unconfirmed"] == []
+    notes = [n for n in tk["calc"]["notes"] if n["kind"] == "layers_not_used"]
+    assert [(n["layers"], n["line_m"]) for n in notes] == [(["CL-GRID"], 12.0)]
+    # still answerable: said to be O2 15 mm, its lines are read as O2 pipes (connected to no source: listed)
+    doc = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
+    doc["answers"][cl["id"]] = {"value": {"gas": "O2", "diameter_mm": 15}, "targets": cl["targets"]}
+    (tmp_path / "a2.json").write_text(json.dumps(doc), encoding="utf-8")
+    api.run_takeoff(str(dxf), str(tmp_path / "o3"), 0.001, answers_file=str(tmp_path / "a2.json"), log=lambda *a: None)
+    tk3 = json.loads((tmp_path / "o3" / "takeoff.json").read_text(encoding="utf-8"))
+    assert tk3["meta"]["answers_not_applied"] == 0 and tk3["calc"]["status"] == "INCOMPLETE"
+
+
+def test_a_generic_layer_that_continues_strongly_proposed_pipes_is_asked_in_the_first_round(tmp_path):
+    dxf = tmp_path / "dev.dxf"
+    synthetic.build_organised(str(dxf), variant="deviation")
+    api.run_takeoff(str(dxf), str(tmp_path / "o1"), 0.001, log=lambda *a: None)
+    qd = json.loads((tmp_path / "o1" / "questions.json").read_text(encoding="utf-8"))
+    q0 = {q["id"]: q for q in qd["questions"]}.get("layer_gas|0")
+    assert q0 is not None, "layer '0' (4 m continuing the O2 header) is asked only after the named layers are confirmed"
+    assert q0["layer"]["other"] is False and q0["blocks"]["level"] != "none"
+    assert "line ends meet pipes of layers proposed (not yet confirmed): O2 1" in q0["layer"]["evidence"]
+    assert q0["recommended"] is None                            # never recommended on proposals alone

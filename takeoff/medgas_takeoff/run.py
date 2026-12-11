@@ -118,7 +118,7 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
                                    "questions": top, "items_to_check_questions": rest})
     pub = reader.public(model)
     keep = ("scale", "scale_report", "sheets", "layers", "layer_questions", "gases", "groups", "unassigned_units", "symbol_accounting",
-            "unknown_symbols", "conflicts", "blocked_gases", "issues", "group_review", "repairs", "repair_max_gap_m", "attachments", "near_ends", "loaded_via")
+            "unknown_symbols", "conflicts", "blocked_gases", "issues", "group_review", "repairs", "repair_max_gap_m", "attachments", "near_ends", "loaded_via", "other_layers", "declared_units")
     _dump(out / "takeoff.json", {"format": "medgas-takeoff-result/1", "meta": meta, "status": status, "answers": doc.get("answers", {}),
                                  "answers_not_applied": unapplied, "calc": calc, "model": {k: pub.get(k) for k in keep}, "networks": nets})
     xlsx = out / ("%s - calculation.xlsx" % drawing.stem)

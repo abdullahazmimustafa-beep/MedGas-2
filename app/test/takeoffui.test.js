@@ -143,7 +143,8 @@ test('the layer answers are kept per layer name and proposed on the next drawing
     'VAC 35mm': { value: 'not_gas', saved: '2026-12-10T00:00:00Z', name_gas: true, proposal: sig('VAC', 35) } } });
   const rows = T.layerRows(LAYERS.questions, R.emptyAnswers(), mem);
   assert.deepStrictEqual(rows.map((r) => [r.layer, r.value, r.source]), [
-    ['MA4_15', { gas: 'O2', diameter_mm: 15 }, 'earlier'], ['O2-22', { gas: 'O2', diameter_mm: 22 }, 'proposal'], ['VAC 35mm', 'not_gas', 'earlier']]);
+    ['MA4_15', { gas: 'O2', diameter_mm: 15 }, 'earlier'], ['O2-22', { gas: 'O2', diameter_mm: 22 }, 'proposal'],
+    ['VAC 35mm', { gas: 'VAC', diameter_mm: 35 }, 'earlier_not_gas']]);            // round 8: shown, not selected
   // an answer saved in this run wins over the earlier one
   const doc = R.applyAnswers(R.emptyAnswers(), LAYERS.questions, [{ qid: 'layer_gas|MA4_15', value: { gas: 'MA4', diameter_mm: 22 } }]).doc;
   assert.deepStrictEqual(T.layerRows(LAYERS.questions, doc, mem)[0].value, { gas: 'MA4', diameter_mm: 22 });
@@ -402,6 +403,177 @@ test('a dead-end place may be answered "a unit without a symbol", per place or a
   assert.strictEqual(go.getAttribute('disabled'), null);
   go.dispatch('click'); await tick();
   assert.deepStrictEqual(JSON.parse(JSON.stringify(saved)), [[{ qid: q.id, value: { units: ['20000,6500'], unit_type: 'wall_outlet', rest: null } }]]);
+});
+
+test('"the source is not in this drawing" is offered in the language of the page', async () => {
+  const q = { id: 'source|O2', kind: 'source', gas: 'O2', text: 't', options: ['cand:0:9', 'not_in_drawing'], recommended: null, targets: ['0:9'], tier: 1,
+    places: [{ floor: 'G', whole_floor: true, marks: { candidates: [{ tag: 1, option: 'cand:0:9', label: 'open pipe end', xy: [1, 2] }] } }], blocks: { level: 'gas', text: 'x' } };
+  assert.deepStrictEqual(T.optionButtons(q).map((o) => [o.value, o.label]), [['cand:0:9', '1 · open pipe end'], ['not_in_drawing', 'not_in_drawing']]);
+  assert.strictEqual(T.OPTION.not_in_drawing, 'المصدر ليس في هذه الرسمة');
+  assert.strictEqual(english().tr('المصدر ليس في هذه الرسمة'), 'The source is not in this drawing');
+});
+
+// ---------- round 8 item 3: every place of a question, and an answer per place where it may differ ----------
+function threeLabels() {
+  const place = (h, i) => ({ floor: 'GROUND FLOOR PLAN', sheet: 0, xy: [i, 2], xy_m: [i, 2], title: 'GROUND FLOOR PLAN | text ' + h, picture: 'pictures/amb-' + (i + 1) + '.png', thumbnail: 'pictures/amb-' + (i + 1) + '-floor.png', target: h,
+    marks: { texts: [h], candidates: [{ tag: 1, option: 'nearest', label: 'nearest pipe' }, { tag: 2, option: null, label: 'as near' }] } });
+  return { id: 'ambiguous_label|O2|15', kind: 'ambiguous_label', gas: 'O2', per_place: true, text: 'three texts', options: ['nearest', 'ignore'], recommended: 'ignore', targets: ['A1', 'B2', 'C3'], tier: 3,
+    places: ['A1', 'B2', 'C3'].map(place), blocks: { level: 'verdict', gases: ['O2'], units: 0, flow_lpm: 0, text: 'paths are not judged' } };
+}
+
+test('an answer per place: the value keeps the places answered before, and the question is settled when every place has one', () => {
+  const q = threeLabels();
+  assert.deepStrictEqual(T.placeValue(q, 'B2', 'nearest', null), { per_place: { B2: 'nearest' } });
+  const two = T.placeValue(q, 'A1', 'ignore', { per_place: { B2: 'nearest' } });
+  assert.deepStrictEqual(two, { per_place: { A1: 'ignore', B2: 'nearest' } });
+  assert.deepStrictEqual(T.placeValue(q, 'B2', 'ignore', 'nearest'), { per_place: { B2: 'ignore' } });     // after "same for all": that place alone
+  const r1 = R.applyAnswers(R.emptyAnswers(), [q], [{ qid: q.id, value: two }]);
+  assert.deepStrictEqual(r1.doc.answers[q.id], { value: two, targets: ['A1', 'B2', 'C3'] });
+  assert.strictEqual(T.openBlocking([q], r1.doc), 1);                                    // C3 has no answer yet
+  const all = R.applyAnswers(r1.doc, [q], [{ qid: q.id, value: T.placeValue(q, 'C3', 'nearest', two) }]).doc;
+  assert.strictEqual(T.openBlocking([q], all), 0);
+  assert.strictEqual(T.openBlocking([q], R.applyAnswers(R.emptyAnswers(), [q], [{ qid: q.id, value: 'ignore' }]).doc), 0);   // same for all
+  for (const bad of [{ per_place: { ZZ: 'nearest' } }, { per_place: { A1: 'maybe' } }, { per_place: {} }]) assert.strictEqual(R.applyAnswers(R.emptyAnswers(), [q], [{ qid: q.id, value: bad }]).ok, false);
+  // a kind that is not answered per place refuses it
+  const dq = DEAD.questions.find((x) => x.kind === 'dead_end');
+  assert.strictEqual(R.applyAnswers(R.emptyAnswers(), DEAD.questions, [{ qid: dq.id, value: { per_place: { '4C': 'ignore' } } }]).ok, false);
+});
+
+test('the question page shows every place in turn (place 2 of 3) with its own picture, and answers that place or all', async () => {
+  const q = threeLabels();
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const saved = [], asked = [];
+  let doc = R.emptyAnswers();
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: { questions: [q], items_to_check_questions: [] }, answers: doc, memory: R.emptyMemory(), view: R.resultView(null, null) }),
+    takeoffAnswer: async (runId, items) => { saved.push(items); const r = R.applyAnswers(doc, [q], items); if (r.ok) doc = r.doc; return { ok: r.ok, doc: r.doc }; },
+    takeoffImage: async (runId, rel) => { asked.push(rel); return { ok: true, src: 'data:image/png;base64,' + rel }; } };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' }); await tick(); await tick();
+  assert.ok(allText(view).includes('الموضع 1 من 3'));
+  const img = () => view.byTag('img').map((i) => i.getAttribute('src'))[0];
+  assert.strictEqual(img(), 'data:image/png;base64,pictures/amb-1.png');
+  findButton(view, 'الموضع التالي').dispatch('click'); await tick(); await tick();
+  assert.ok(allText(view).includes('الموضع 2 من 3'));
+  assert.strictEqual(img(), 'data:image/png;base64,pictures/amb-2.png');
+  // "for this place": nearest, at place 2
+  view.byClass('qs-ans').find((b) => b.dataset.scope === 'place' && b.dataset.value === 'nearest').dispatch('click'); await tick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(saved)), [[{ qid: q.id, value: { per_place: { B2: 'nearest' } } }]]);
+  // "same for all"
+  view.byClass('qs-ans').find((b) => b.dataset.scope === 'all' && b.dataset.value === 'ignore').dispatch('click'); await tick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(saved[1])), [{ qid: q.id, value: 'ignore' }]);
+  // a question that is not per place has one set of buttons only
+  const dq = DEAD.questions.find((x) => x.kind === 'dead_end');
+  assert.strictEqual(dq.places.length, 2);
+});
+
+// ---------- round 8 item 4 ----------
+test('"other" unit in the header reads number then unit; a symbol is "not a medical-gas unit"; a dead end partly declared is not "answered"', async () => {
+  const sym = { id: 'symbol|QX', kind: 'symbol', gas: null, text: 't', options: ['terminal', 'plant', 'box', 'line_valve', 'bed', 'not_gas'], recommended: null, targets: ['QX'], tier: 2,
+    places: [{ floor: 'G', marks: {} }], blocks: { level: 'units', text: 'x' } };
+  const dq = DEAD.questions.find((x) => x.kind === 'dead_end');
+  const doc = { questions: [dq, sym], items_to_check_questions: [] };
+  const partly = R.applyAnswers(R.emptyAnswers(), doc.questions, [{ qid: dq.id, value: { units: ['16000,7000'], unit_type: 'bedhead', rest: null } }]).doc;
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 0.1 }, questions: doc, answers: partly, memory: R.emptyMemory(), view: R.resultView(FX('takeoff-incomplete.json'), doc) }), takeoffImage: async () => ({ ok: false }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' }); await tick();
+  assert.ok(ltr(view).includes('0.1 m'), JSON.stringify(ltr(view)));                 // one left-to-right run: the number, then the unit
+  // the first question is the dead end, one of its two places declared: it still blocks, so no "answered" badge
+  assert.deepStrictEqual(view.byClass('qs-head')[0].byClass('badge').map((b) => [b.textContent, b.className]), [['أُجيب جزئيًا', 'badge warn']]);
+  assert.strictEqual(view.byClass('qs-li')[0].classList.contains('answered'), false);
+  view.byClass('qs-li')[1].dispatch('click'); await tick();
+  const labels = view.byClass('qs-ans').map((b) => b.textContent);
+  assert.ok(labels.includes('ليس وحدة غاز طبي'), JSON.stringify(labels));
+  assert.ok(!labels.some((x) => x.includes('ليست طبقة غاز')));
+  assert.strictEqual(english().tr('ليس وحدة غاز طبي'), 'Not a medical-gas unit');
+  const res = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view: res, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewResult({ runId: 'T1' });
+  assert.ok(ltr(res).includes('0.1 m'));
+});
+
+// ---------- round 8 item 5 ----------
+test('layers with only the colour of a gas sit collapsed under "other layers (not used)", outside the questions and the count', async () => {
+  const OTHER = FX('questions-other-layer.json');
+  const on = T.onScreen(OTHER);
+  assert.deepStrictEqual([on.shown.map((q) => q.id), on.more, on.others.map((q) => q.id)], [['layer_gas|MA4_15', 'layer_gas|O2-22'], 0, ['layer_gas|CL-GRID']]);
+  assert.strictEqual(T.openBlocking(on.shown.concat(on.others), R.emptyAnswers()), 2);        // the other layer blocks nothing
+  const P = page('ar'); P.load('i18n.js'); P.load('takeoff.js');
+  const saved = [];
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: OTHER, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(null, OTHER) }),
+    takeoffAnswer: async (runId, items) => { saved.push(items); const r = R.applyAnswers(R.emptyAnswers(), OTHER.questions.concat(OTHER.items_to_check_questions), items); return { ok: r.ok, doc: r.doc }; }, takeoffImage: async () => ({ ok: false }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' });
+  const det = view.byTag('details');
+  assert.strictEqual(det.length, 1);
+  assert.strictEqual(det[0].getAttribute('open'), null);                                    // collapsed
+  assert.ok(det[0].byTag('summary')[0].textContent.includes('طبقات أخرى (غير مستعملة): 1'));
+  assert.deepStrictEqual(det[0].byTag('tr').filter((r) => r.byTag('td').length).map((r) => r.byTag('td')[0].textContent), ['CL-GRID']);
+  const main = view.byTag('tr').filter((r) => r.byTag('td').length).map((r) => r.byTag('td')[0].textContent);
+  assert.deepStrictEqual(main, ['MA4_15', 'O2-22', 'CL-GRID']);                              // the two asked layers, then the collapsed one
+  assert.ok(!allText(view).includes('بعد أن تجيب عن هذه'));                                 // it is not "one more question"
+  findButton(view, 'اعتمد الكل').dispatch('click'); await tick();
+  assert.deepStrictEqual(saved[0].map((x) => x.qid), ['layer_gas|MA4_15', 'layer_gas|O2-22']);   // never the other layer
+});
+
+test('a remembered "not a gas layer" on a layer whose name says a gas is shown, not selected, and "confirm all" leaves the row', () => {
+  const mem = R.remember(R.emptyMemory(), LAYERS.questions, [{ qid: 'layer_gas|VAC 35mm', value: 'not_gas' }, { qid: 'layer_gas|MA4_15', value: { gas: 'O2', diameter_mm: 15 } }], 'x');
+  const rows = T.layerRows(LAYERS.questions, R.emptyAnswers(), mem);
+  assert.deepStrictEqual(rows.map((r) => [r.layer, r.value, r.source, r.earlier === undefined ? null : r.earlier]), [
+    ['MA4_15', { gas: 'O2', diameter_mm: 15 }, 'earlier', { gas: 'O2', diameter_mm: 15 }],
+    ['O2-22', { gas: 'O2', diameter_mm: 22 }, 'proposal', null],
+    ['VAC 35mm', { gas: 'VAC', diameter_mm: 35 }, 'earlier_not_gas', 'not_gas']]);
+  const all = T.confirmAll(rows, {});
+  assert.deepStrictEqual([all.items.map((x) => x.qid), all.remaining], [['layer_gas|MA4_15', 'layer_gas|O2-22'], 1]);
+  // the engineer's own choice on that row is confirmed like any other
+  assert.deepStrictEqual(T.confirmAll(rows, { 'layer_gas|VAC 35mm': 'not_gas' }).items.map((x) => x.value)[2], 'not_gas');
+});
+
+// ---------- round 8 item 1: nothing that is not text or an element reaches the page ----------
+// one question of every kind the takeoff asks (the two real fixtures, the others built to the same shape)
+function everyKind() {
+  const place = (cands) => ({ floor: 'GROUND FLOOR PLAN', sheet: 0, xy: [1, 2], xy_m: [1, 2], title: 'GROUND FLOOR PLAN | title', picture: 'pictures/a-1.png', thumbnail: 'pictures/a-1-floor.png', marks: cands ? { candidates: cands } : {} });
+  const q = (kind, options, recommended, cands, level) => ({ id: kind + '|x', kind, gas: 'O2', text: 'English text of ' + kind, options, recommended, targets: ['t1'], tier: 2, places: [place(cands)],
+    blocks: { level: level || 'gas', gases: ['O2'], units: 1, flow_lpm: 10, text: 'gas O2 is not calculated' } });
+  return [].concat(WEAK.questions, DEAD.questions, [
+    q('colour_conflict', ['layer', 'VAC'], 'VAC'), q('gas_conflict', ['layer', 'N2O'], 'layer'),
+    q('diameter_conflict', ['layer', 'text'], 'layer', [{ tag: 1, option: 'layer', label: 'layer 35 mm' }, { tag: 2, option: 'text', label: 'text 28 mm' }]),
+    q('ambiguous_label', ['nearest', 'ignore'], 'ignore', [{ tag: 1, option: 'nearest', label: 'nearest pipe 22 mm' }]),
+    q('attach', ['attach', 'not_attached'], 'attach'), q('source', ['n1'], null, [{ tag: 1, option: 'n1', label: 'open end' }]),
+    q('source_choice', ['n7', 'n9'], 'n7', [{ tag: 1, option: 'n7', label: 'plant A' }, { tag: 2, option: 'n9', label: 'plant B' }]),
+    q('symbol', ['terminal', 'plant', 'box', 'line_valve', 'bed', 'not_gas'], null), q('department', ['ward', 'theatre'], null),
+    q('size_differs', ['keep_written', 'use_computed'], 'keep_written', null, 'none')]);
+}
+const badText = (root) => { const out = []; const walk = (n) => { for (const k of n.children || []) { if (k.nodeType === 3 && /\[object|\bnull\b|\bundefined\b/.test(k.textContent)) out.push(k.textContent); walk(k); } }; walk(root); return out; };
+
+test('no view shows "[object …]", "null" or "undefined": every page, every question kind, both languages', async () => {
+  const qs = everyKind();
+  assert.deepStrictEqual(Array.from(new Set(qs.map((x) => x.kind))).sort(), Object.keys(T.KIND_TITLE).sort());
+  const doc = { questions: qs, items_to_check_questions: [] };
+  for (const lang of ['ar', 'en']) {
+    for (const tk of [FX('takeoff-incomplete.json'), FX('takeoff-complete.json'), { status: 'stopped', reason: 'UnitSanityError: x', units_that_pass: [0.01] }]) {
+      const P = page(lang); P.load('i18n.js'); P.load('takeoff.js');
+      const partly = R.applyAnswers(R.emptyAnswers(), qs, [{ qid: 'dead_end|O2|GROUND FLOOR PLAN', value: { units: ['16000,7000'], unit_type: 'bedhead', rest: null } }, { qid: 'attach|x', value: 'attach' }]).doc;
+      const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 0.1 }, questions: doc, answers: partly, memory: R.emptyMemory(), view: R.resultView(tk, doc), result: { status: 'x', message: 'm' } }),
+        takeoffImage: async () => ({ ok: true, src: 'data:image/png;base64,AA==' }), takeoffList: async () => ({ ok: true, runs: [{ id: 'T1', drawing: 'p.dxf', unit: '0.1 m', started: 'd', result: 'INCOMPLETE', questions: true }] }), pickDxf: async () => null };
+      for (const name of ['viewStart', 'viewRun', 'viewQuestions', 'viewResult']) {
+        const view = P.h('main', {});
+        P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { units: ['mm', 'cm', 'm'], busy: false } }, fmtDate: String, fmtTime: String });
+        await P.win.MGTakeoff[name]({ runId: 'T1' });
+        assert.deepStrictEqual(badText(view), [], lang + ' ' + name + ' first question');
+        if (name === 'viewQuestions') {
+          const items = view.byClass('qs-li');
+          for (let k = 0; k < items.length; k++) {                      // every picture question in turn
+            view.byClass('qs-li')[k].dispatch('click'); await tick(); await tick();
+            assert.deepStrictEqual(badText(view), [], lang + ' question ' + k);
+          }
+        }
+      }
+    }
+  }
 });
 
 // ---------- the bridge, main and the steps ----------

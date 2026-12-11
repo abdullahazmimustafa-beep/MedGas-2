@@ -13,6 +13,7 @@ Order: tier, then the flow blocked, then the units blocked, then the id. At most
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from collections import defaultdict
 
@@ -76,6 +77,41 @@ def _sheet_of(model, xy):
     return best["id"] if best else None
 
 
+def _open_ends(model, net, gas):
+    """Every open end of the gas's pipes (an end at no symbol), then every pipe end at a riser mark (the source may come
+    up a riser from a floor that is not drawn), trunk ends first, as source options:
+    [{"id": "cand:<node>", "node", "sheet", "xy"}]. Used when no source candidate can be proven."""
+    s = model["scale"]
+    tol = max(C.NODE_TOL_M, C.HEAL_MAX_M) / s
+    deg = defaultdict(int)
+    for e in net["edges"]:
+        if e["kind"] in ("pipe", "assumed"):
+            deg[e["a"]] += 1
+            deg[e["b"]] += 1
+    loose = defaultdict(list)
+    for n, d in deg.items():
+        if d == 1:
+            loose[net["nodes"][n]["sheet"]].append(n)
+    out, seen = [], set()
+    for c in model.get("components", []):
+        if c["gas"] != gas:
+            continue
+        for e in c["ends"]:
+            if e["kind"] not in ("open", "riser"):
+                continue
+            near = min(loose.get(c["sheet"], []), key=lambda n: (math.hypot(net["nodes"][n]["xy"][0] - e["p"][0], net["nodes"][n]["xy"][1] - e["p"][1]), n), default=None)
+            if near is None or near in seen or math.hypot(net["nodes"][near]["xy"][0] - e["p"][0], net["nodes"][near]["xy"][1] - e["p"][1]) > tol:
+                continue
+            seen.add(near)
+            out.append({"id": "cand:%s" % near, "node": near, "sheet": c["sheet"], "xy": list(net["nodes"][near]["xy"]),
+                        "label": "open pipe end" if e["kind"] == "open" else "pipe end at a riser mark",
+                        "rank": (e["kind"] != "open", c.get("role") == "zone", c["sheet"], -c.get("len_m", 0.0), near)})
+    out.sort(key=lambda c: c["rank"])
+    for c in out:
+        c.pop("rank")
+    return out
+
+
 def _gas_flow(calc, gas):
     b = calc.get("building_flows", {}).get(gas)
     if not b:
@@ -93,25 +129,31 @@ def build(model, networks, calc):
     gases_all = [g for g in C.GAS_ORDER]
 
     # ---- layer table
-    for p in model.get("layer_questions", []):
+    others = []                                     # layers with only the colour of a gas: answerable, outside the cap
+    for p in list(model.get("layer_questions", [])) + list(model.get("other_layers", [])):
         gas = p.get("gas")
+        other = bool(p.get("other"))
+        add = others.append if other else qs.append
         xy = p.get("at") or [0, 0]
         title = "the lines in blue are on layer %r: which gas and diameter? (proposed %s)" % (p["layer"], ("%s %s mm" % (gas, p.get("diameter_mm")) if p.get("diameter_mm") else gas) if gas else "nothing")
         add({"id": "layer_gas|%s" % p["layer"], "kind": "layer_gas", "gas": gas,
              # the app's layer table shows these as columns (it never parses the text)
              "layer": {"name": p["layer"], "length_m": round(float(p["length_m"]), 1),
                        "proposed": {"gas": gas, "diameter_mm": p.get("diameter_mm")} if gas else None,
-                       "confidence": p.get("strength", "none"),
+                       "confidence": p.get("strength", "none"), "other": other,
                        "tube_mm": list(C.TUBE_MM), "evidence": list(p.get("evidence", []))},
              "places": [_place(model, _sheet_of(model, xy), xy, {"layers": [p["layer"]]}, title)],
              "text": "Layer %r (%.1f m of lines): which gas and diameter? %s" % (p["layer"], p["length_m"], "; ".join(p.get("evidence", []))),
              "options": [{"gas": g, "diameter_mm": None} for g in gases_all] + ["not_gas"],
              # a weak proposal (colour alone, or pipes alone) is never recommended: the engineer chooses
              "recommended": ({"gas": gas, "diameter_mm": p.get("diameter_mm")} if p.get("strength") in ("strong", "medium") else None) if gas else "not_gas",
-             "targets": [p["layer"]], "tier": 1 if gas else 3,
-             "blocks": {"level": "gas" if gas else "none", "gases": [gas] if gas else [], "units": _gas_units(model, gas) if gas else 0,
-                        "flow_lpm": _gas_flow(calc, gas) if gas else 0.0,
-                        "text": "lines of this layer are not calculated" + (" (proposed %s)" % gas if gas else "")}})
+             "targets": [p["layer"]], "tier": 9 if other else 1 if gas else 3,
+             "blocks": {"level": "gas" if (gas and not other) else "none", "gases": [gas] if (gas and not other) else [],
+                        "units": _gas_units(model, gas) if (gas and not other) else 0,
+                        "flow_lpm": _gas_flow(calc, gas) if (gas and not other) else 0.0,
+                        "text": "other layer (not used): only its colour suggests %s; its lines are not pipes unless you say so" % gas if other
+                                else "lines of this layer are not calculated" + (" (proposed %s)" % gas if gas else "")}})
+    add = qs.append
     # ---- colour conflicts
     for c in model.get("conflicts", []):
         if c.get("answer") is not None:
@@ -162,12 +204,16 @@ def build(model, networks, calc):
             if lb["state"] == "ambiguous":
                 grp[lb["mm"]].append(lb)
         for mm, ls in sorted(grp.items()):
+            ls = sorted(ls, key=lambda lb: str(lb["handle"]))
             add({"id": "ambiguous_label|%s|%s" % (gas, mm), "kind": "ambiguous_label", "gas": gas,
-                 "places": [_place(model, _sheet_of(model, lb["point"]), lb["point"], {"texts": [str(lb["handle"])], "candidates": [
+                 # each place is one size text (its "target"): the answer may be one option for all, or
+                 # {"per_place": {target: option}} (answers.check_value)
+                 "per_place": True,
+                 "places": [dict(_place(model, _sheet_of(model, lb["point"]), lb["point"], {"texts": [str(lb["handle"])], "candidates": [
                      {"tag": i + 1, "option": "nearest" if i == 0 else None, "label": "nearest pipe" if i == 0 else "as near", "segments": segs}
                      for i, segs in enumerate(lb.get("chain_segments") or [])]},
                      "%s: text '%d mm' in blue; 1 = nearest pipe (answer nearest), %s; ignore = size none"
-                     % (gas, mm, ", ".join(str(i + 1) for i in range(1, len(lb.get("chain_segments") or []))) + " as near" if len(lb.get("chain_segments") or []) > 1 else "no other")) for lb in ls],
+                     % (gas, mm, ", ".join(str(i + 1) for i in range(1, len(lb.get("chain_segments") or []))) + " as near" if len(lb.get("chain_segments") or []) > 1 else "no other")), target=str(lb["handle"])) for lb in ls],
                  "text": "%s: %d size text(s) '%d mm' stand as near to two or more pipes: use each for the nearest pipe, or ignore?" % (gas, len(ls), mm),
                  "options": ["nearest", "ignore"], "recommended": "ignore", "targets": sorted({str(lb["handle"]) for lb in ls}), "tier": 3,
                  "blocks": {"level": "verdict", "gases": [gas], "units": 0, "flow_lpm": 0.0,
@@ -184,13 +230,32 @@ def build(model, networks, calc):
                  "blocks": {"level": "gas", "gases": [gas], "units": _gas_units(model, gas), "flow_lpm": _gas_flow(calc, gas),
                             "text": "paths of %s are not judged" % gas}})
         elif net.get("source") is None and net.get("source_candidates") is not None and calc["gases"].get(gas, {}).get("status") == "no_source":
-            ch = net["source_candidates"][:10]
+            ch = net["source_candidates"][:C.SOURCE_OPTIONS_MAX]
+            if ch:
+                places = [_place(model, c["sheet"], net["nodes"][c["node"]]["xy"], {"candidates": [{"tag": i + 1, "option": c["id"], "label": c["why"], "xy": net["nodes"][c["node"]]["xy"]}]},
+                                 "%s: which numbered pipe end is the source? (candidate %d of %d)" % (gas, i + 1, len(ch))) for i, c in enumerate(ch)]
+                said = "%d numbered pipe end(s)" % len(ch)
+            else:
+                # no candidate can be proven: every open end of the gas's pipes is offered, numbered on whole-floor pictures
+                ch = _open_ends(model, net, gas)[:C.SOURCE_OPEN_ENDS_MAX]
+                places, by_sheet = [], defaultdict(list)
+                for i, c in enumerate(ch):
+                    by_sheet[c["sheet"]].append({"tag": i + 1, "option": c["id"], "label": c["label"], "xy": c["xy"]})
+                for sid, cands in sorted(by_sheet.items(), key=lambda kv: kv[1][0]["tag"]):
+                    b = next(sh["bbox"] for sh in model["sheets"] if sh["id"] == sid)
+                    pl = _place(model, sid, [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], {"candidates": cands},
+                                "%s pipes in red, the whole floor: which numbered pipe end is the source (%s), or is the source not in this drawing?"
+                                % (gas, ", ".join(str(c["tag"]) for c in cands)))
+                    pl["whole_floor"] = True
+                    places.append(pl)
+                said = "%d numbered pipe end(s) (open ends, riser marks)" % len(ch)
+            options = [c["id"] for c in ch] + ["not_in_drawing"]
             add({"id": "source|%s" % gas, "kind": "source", "gas": gas,
-                 "places": [_place(model, c["sheet"], net["nodes"][c["node"]]["xy"], {"candidates": [{"tag": i + 1, "option": c["id"], "label": c["why"], "xy": net["nodes"][c["node"]]["xy"]}]},
-                                   "%s: which numbered pipe end is the source? (candidate %d of %d)" % (gas, i + 1, len(ch))) for i, c in enumerate(ch)]
-                           or [_place(model, model["sheets"][0]["id"], model["sheets"][0]["bbox"][:2])],
-                 "text": "%s: no pipe end touches a plant symbol. Which pipe end is the source? (%d candidate(s))" % (gas, len(net["source_candidates"])),
-                 "options": [c["id"] for c in ch], "recommended": ch[0]["id"] if ch else None, "targets": [c["node"] for c in ch], "tier": 1,
+                 "places": places or [_place(model, model["sheets"][0]["id"], model["sheets"][0]["bbox"][:2])],
+                 "text": "%s: no pipe end touches a plant symbol. Which pipe end is the source? (%d options: %s, or the source is not in this drawing)"
+                         % (gas, len(options), said),
+                 # "not_in_drawing": the gas's flows are given, no pressure drop is calculated, the result is INCOMPLETE
+                 "options": options, "recommended": ch[0]["id"] if (ch and net["source_candidates"]) else None, "targets": [c["node"] for c in ch], "tier": 1,
                  "blocks": {"level": "gas", "gases": [gas], "units": _gas_units(model, gas), "flow_lpm": _gas_flow(calc, gas),
                             "text": "nothing of %s along its pipes is calculated" % gas}})
     # ---- unknown blocks at pipe ends
@@ -273,7 +338,8 @@ def build(model, networks, calc):
                  "options": ["keep_written", "use_computed"], "recommended": "keep_written",
                  "targets": ["row:%s:%d" % (c["row"], cmp_) for c in cs], "tier": 9,
                  "blocks": {"level": "none", "gases": [gas], "units": 0, "flow_lpm": 0.0, "text": "information only"}})
-    return rank_and_cap(qs, CAP)
+    top, rest = rank_and_cap(qs, CAP)
+    return top, rest + sorted(others, key=lambda q: q["id"])
 
 
 def _flow_key(q):

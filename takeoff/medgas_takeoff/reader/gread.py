@@ -304,14 +304,19 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
     model["confirmed_gases"] = sorted({t["gas"] for t in table.values()}, key=C.GAS_ORDER.index)
     circ_all = [e for e in ents if e["t"] == "CIRCLE" and e["r"] * s <= C.RISER_RADIUS_MAX_M]
     circ = [e for e in circ_all if e["l"] in table]
-    model["layers"] = L.add_touch_evidence(props, _touch(ents, syms, circ_all, s), s, _joins(ents, segs, table, s))
+    # layers whose name proposes a gas and that are not answered yet: a generic layer continuing THEIR pipes is asked now
+    named = {k: p["gas"] for k, p in props.items() if p.get("from_name") and p.get("gas") and k not in table and k not in (answers.get("layers") or {})}
+    segs_named = segments(ents, lambda e: named.get(e["l"]))
+    model["layers"] = L.add_touch_evidence(props, _touch(ents, syms, circ_all, s), s, _joins(ents, segs, table, s),
+                                           _joins(ents, segs_named, dict(table, **named), s) if segs_named else None)
     for p in props.values():                       # the touch evidence can make a layer a candidate
         if p["state"] in ("unconfirmed", "not_candidate"):
             p["state"] = "unconfirmed" if p["candidate"] else "not_candidate"
     for k, p in sorted(props.items()):
-        if p["candidate"] and p["state"] == "unconfirmed":
+        if p["candidate"] and p["state"] == "unconfirmed" and not p.get("other"):
             model["issues"].append("layer %r is not confirmed (%s): its %.1f m of lines are NOT calculated" % (k, "; ".join(p["evidence"]) or "no evidence", p["length_m"]))
-    model["layer_questions"] = [p for k, p in sorted(props.items()) if p["candidate"] and p["state"] == "unconfirmed"]
+    model["layer_questions"] = [p for k, p in sorted(props.items()) if p["candidate"] and p["state"] == "unconfirmed" and not p.get("other")]
+    model["other_layers"] = [p for k, p in sorted(props.items()) if p["candidate"] and p["state"] == "unconfirmed" and p.get("other")]
     # a layer the engineer answered "not a gas layer" whose lines stand at gas units or continue confirmed gas pipes:
     # excluded by the answer, never silently (calc lists it with its metres and the units that lose their pipe)
     model["layers_excluded_by_answer"] = []

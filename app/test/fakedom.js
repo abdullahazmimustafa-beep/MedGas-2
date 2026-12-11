@@ -12,7 +12,9 @@ class Node0 {
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
-  append(...kids) { for (const k of kids) this.children.push(typeof k === 'string' ? text(k) : k); }
+  // as the browser does: anything that is not a node becomes a text node of its string form (null -> "null",
+  // an array holding an element -> "[object HTMLSpanElement]"), so a view that passes such a thing shows it here too
+  append(...kids) { for (const k of kids) this.children.push(k && typeof k === 'object' && k.nodeType ? k : text(Array.isArray(k) ? k.map((x) => (x && x.nodeType === 1 ? '[object HTMLElement]' : String(x))).join(',') : String(k))); }
   replaceChildren(...kids) { this.children = []; this.append(...kids); }
   remove() {}
   get classList() {

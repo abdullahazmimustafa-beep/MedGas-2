@@ -20,11 +20,14 @@
   const OPTION = {
     ignore: tr('تجاهلها في الحساب'), remove: tr('احذفها من الحساب'), layer: tr('كما تقول الطبقة'), text: tr('كما يقول النص'), nearest: tr('لأقرب أنبوب'),
     attach: tr('موصولة'), not_attached: tr('غير موصولة'), terminal: tr('مخرج'), plant: tr('محطة'), box: tr('صندوق صمامات'), line_valve: tr('صمام خط'),
-    bed: tr('سرير'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'),
+    bed: tr('سرير'), not_in_drawing: tr('المصدر ليس في هذه الرسمة'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'),
   };
   const VERDICT = { 'within limit': tr('ضمن الحد'), 'over limit': tr('يتجاوز الحد'), 'not judged': tr('لم يُحكم'), 'flow only': tr('جريان فقط') };
   const UNIT_TYPE = { bedhead: tr('وحدة رأس السرير'), wall_outlet: tr('مخرج جداري'), pendant: tr('وحدة سقفية (pendant)') };
-  const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح'), undecided: tr('لم يُحدَّد') };
+  // the words of an option; the same value reads differently by the kind of question (a symbol is not a "layer")
+  const OPTION_BY_KIND = { symbol: { not_gas: tr('ليس وحدة غاز طبي') } };
+  const optionText = (q, value) => (typeof value === 'string' ? ((OPTION_BY_KIND[q.kind] || {})[value] || OPTION[value]) : undefined);
+  const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح'), undecided: tr('لم يُحدَّد'), earlier_not_gas: tr('جوابك السابق: ليست طبقة غاز') };
   const CONFIDENCE = { strong: tr('قوي: الاسم يذكر الغاز'), medium: tr('متوسط: اللون والأنابيب الموصولة'), weak: tr('ضعيف: اللون وحده'), none: tr('لا دليل على غاز') };
 
   // ---------- pure parts ----------
@@ -46,9 +49,12 @@
       let value = (confidence === 'strong' || confidence === 'medium') && q.recommended !== undefined ? q.recommended : null;
       let source = value === null ? 'undecided' : 'proposal';
       const before = earlierAnswer(mem[name], L, confidence);
+      let earlier;
       if (saved[q.id]) { value = saved[q.id].value; source = 'saved'; }
-      else if (before !== undefined) { value = before; source = 'earlier'; }
-      return { qid: q.id, layer: name, length_m: L.length_m === undefined ? null : L.length_m, evidence: (L.evidence || []).slice(),
+      // an earlier "not a gas layer" on a layer whose NAME says a gas: shown beside the proposal, never selected for him
+      else if (before === 'not_gas' && confidence === 'strong') { earlier = before; source = 'earlier_not_gas'; }
+      else if (before !== undefined) { value = before; earlier = before; source = 'earlier'; }
+      return { earlier, other: !!L.other, qid: q.id, layer: name, length_m: L.length_m === undefined ? null : L.length_m, evidence: (L.evidence || []).slice(),
         proposed: L.proposed === undefined ? null : L.proposed, confidence, value, source, gases: gasesOf(q), tubes: (L.tube_mm || []).slice() };
     });
   }
@@ -62,9 +68,9 @@
   // "confirm all": the strong rows as shown, and every row the engineer chose himself; the rest are counted, not confirmed
   function confirmAll(rows, edits) {
     const has = (r) => !!edits && Object.prototype.hasOwnProperty.call(edits, r.qid) && edits[r.qid] !== null;
-    const take = rows.filter((r) => has(r) || (r.confidence === 'strong' && r.value !== null && r.source !== 'saved'));
+    const take = rows.filter((r) => has(r) || (r.confidence === 'strong' && r.value !== null && r.source !== 'saved' && r.source !== 'earlier_not_gas' && !r.other));
     const taken = new Set(take.map((r) => r.qid));
-    return { items: layerItems(take, edits), remaining: rows.filter((r) => !taken.has(r.qid) && r.source !== 'saved').length };
+    return { items: layerItems(take, edits), remaining: rows.filter((r) => !taken.has(r.qid) && r.source !== 'saved' && !r.other).length };
   }
   // the answers the rows give, with the engineer's edits {qid: value} over what each row shows
   const layerItems = (rows, edits) => rows.map((r) => ({ qid: r.qid, value: edits && Object.prototype.hasOwnProperty.call(edits, r.qid) ? edits[r.qid] : r.value }));
@@ -81,8 +87,11 @@
   // what the questions page shows: at most CAP questions; the others are counted ("n more after you answer these")
   const CAP = 25;
   function onScreen(doc) {
-    const top = (doc && doc.questions) || [], rest = (doc && doc.items_to_check_questions) || [];
-    return { shown: top.slice(0, CAP), more: rest.length + Math.max(0, top.length - CAP) };
+    const isOther = (q) => q.kind === 'layer_gas' && !!(q.layer && q.layer.other);
+    const top = ((doc && doc.questions) || []).filter((q) => !isOther(q)), rest = ((doc && doc.items_to_check_questions) || []).filter((q) => !isOther(q));
+    // layers with only the colour of a gas: not questions, listed collapsed under the layer table
+    const others = ((doc && doc.questions) || []).concat((doc && doc.items_to_check_questions) || []).filter(isOther);
+    return { shown: top.slice(0, CAP), more: rest.length + Math.max(0, top.length - CAP), others };
   }
   // the questions that still block (a gas, units or a verdict) and have no saved answer in this run's answers file
   // answered: a saved answer; for dead ends answered place by place, every place now asked is a declared unit or the
@@ -90,8 +99,17 @@
   function settled(q, saved) {
     if (!saved) return false;
     const v = saved.value;
+    if (v && typeof v === 'object' && v.per_place) return (q.places || []).every((p) => p.target === undefined || Object.prototype.hasOwnProperty.call(v.per_place, p.target));
     if (q.kind !== 'dead_end' || !v || typeof v !== 'object') return true;
     return !!v.rest || deadPlaces(q).every((p) => (v.units || []).includes(p.key));
+  }
+  // an answer for one place of a question that may differ per place: the places answered before are kept
+  function placeValue(q, target, option, before) {
+    const kept = before && typeof before === 'object' && before.per_place ? before.per_place : {};
+    const per = Object.assign({}, kept, { [target]: option });
+    const out = {};
+    for (const k of Object.keys(per).sort()) out[k] = per[k];
+    return { per_place: out };
   }
   const openBlocking = (qs, doc) => (qs || []).filter((q) => q.blocks && q.blocks.level !== 'none' && !settled(q, ((doc && doc.answers) || {})[q.id])).length;
   // the numbered places of a dead-end question (each may be declared a unit without a symbol)
@@ -109,7 +127,11 @@
 
   // ---------- the pages ----------
   let C = null;
-  const h = (...a) => C.h(...a);
+  // Children are flattened to any depth and null/undefined/false dropped HERE, before the page's helper sees them: the
+  // browser turns anything that is not a node into text ("null", "[object HTMLSpanElement]").
+  const clean = (kids) => kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false);
+  const h = (tag, attrs, ...kids) => C.h(tag, attrs, ...clean(kids));
+  const put = (el, ...kids) => el.replaceChildren(...clean(kids).map((k) => (k.nodeType ? k : root.document.createTextNode(String(k)))));
   // numbers with their units and the drawing's own words stay left-to-right inside Arabic text ("0.0821 / 3 psi", "15 mm")
   const lr = (text) => h('span', { dir: 'ltr' }, text);
   const header = (title, sub) => h('header', { class: 'ph' }, h('div', {}, h('h1', {}, title), sub ? h('div', { class: 'meta' }, sub) : null));
@@ -184,13 +206,13 @@
     const r = await load(runId);
     if (!r) return;
     // at most CAP questions at a time (the takeoff's own order: what blocks most first); the rest wait in "Items to check"
-    const { shown: qs, more: moreN } = onScreen(r.questions);
+    const { shown: qs, more: moreN, others: otherLayers } = onScreen(r.questions);
     const more = [];
     const all = qs;
     let doc = r.answers;
     const edits = {};
     const top = h('div', { class: 'qs-sum' });
-    const paintTop = () => top.replaceChildren(...[
+    const paintTop = () => put(top, ...[
       h('span', { class: 'chip' }, trn(all.length, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا'])),
       h('span', { class: 'chip' + (openBlocking(all, doc) ? ' warn' : ' ok') }, tr('تمنع الحكم بلا جواب: {0}', [openBlocking(all, doc)])),
       moreN ? h('span', { class: 'chip' }, trn(moreN, ['سؤال آخر بعد أن تجيب عن هذه', 'سؤالان آخران بعد أن تجيب عن هذه', '{0} أسئلة أخرى بعد أن تجيب عن هذه', '{0} سؤالًا آخر بعد أن تجيب عن هذه']), ' · ', tr('في «بنود للتحقق»')) : null].filter(Boolean));
@@ -207,9 +229,10 @@
     const layerBox = h('section', { class: 'panel' });
     function paintLayers() {
       const rows = layerRows(qs.concat(more), doc, r.memory);
-      if (!rows.length) { layerBox.hidden = true; return; }
+      const otherRows = layerRows(otherLayers, doc, r.memory);
+      if (!rows.length && !otherRows.length) { layerBox.hidden = true; return; }
       const cur = (row) => (Object.prototype.hasOwnProperty.call(edits, row.qid) ? edits[row.qid] : row.value);
-      const body = rows.map((row) => {
+      const rowEl = (row) => {
         const v = cur(row);
         const gas = h('select', { 'aria-label': tr('غاز الطبقة {0}', [row.layer]), onchange: (ev) => {
           const g = ev.currentTarget.value; const old = cur(row);
@@ -225,49 +248,73 @@
           h('td', {}, h('span', { class: 'badge' + (row.confidence === 'strong' ? ' ok' : ' warn') }, CONFIDENCE[row.confidence] || row.confidence),
             row.confidence !== 'strong' && row.proposed && row.proposed.gas ? h('small', { class: 'muted', dir: 'ltr' }, ' ' + row.proposed.gas + '?') : null),
           h('td', { class: 'muted', dir: 'ltr' }, row.evidence.join('; ')),
-          h('td', {}, h('span', { class: 'badge' + (row.source === 'saved' ? ' ok' : row.source === 'earlier' ? ' warn' : '') }, SOURCE[row.source])),
+          h('td', {}, h('span', { class: 'badge' + (row.source === 'saved' ? ' ok' : row.source === 'earlier' || row.source === 'earlier_not_gas' ? ' warn' : '') }, SOURCE[row.source])),
           h('td', {}, h('button', { disabled: v === null, onclick: () => save(layerItems([row], edits)) }, tr('اعتمد'))));
-      });
+      };
+      const body = rows.map(rowEl);
+      const heads = () => h('tr', {}, [tr('الطبقة'), tr('الطول (م)'), tr('الغاز'), tr('القطر'), tr('قوة الاقتراح'), tr('الدليل'), tr('المصدر'), ''].map((t) => h('th', {}, t)));
+      // layers that have only the colour of a gas: not used, not asked, kept closed; the engineer may still name one
+      const otherBox = otherRows.length ? h('details', { class: 'card' }, h('summary', {}, tr('طبقات أخرى (غير مستعملة): {0}', [otherRows.length])),
+        h('p', { class: 'muted small' }, tr('لها لون غاز فقط: لا تقف عند وحدة ولا تكمل أنبوب غاز، فلا تدخل الحساب ولا تمنع النتيجة. إن كانت إحداها أنابيب فاختر غازها واعتمدها.')),
+        h('div', { class: 'tablewrap' }, h('table', { class: 'calc-t' }, heads(), otherRows.map(rowEl)))) : null;
       layerBox.hidden = false;
-      layerBox.replaceChildren(h('header', {}, h('h2', {}, tr('جدول الطبقات')),
+      put(layerBox, h('header', {}, h('h2', {}, tr('جدول الطبقات')),
         h('p', { class: 'muted' }, tr('كل طبقة أنابيب: الغاز والقطر المقترحان ودليلهما وقوة الاقتراح. عدّل ما يلزم ثم اعتمد. الطبقة التي لا تُعتمد لا تدخل الحساب.'))),
       h('div', { class: 'tablewrap' }, h('table', { class: 'calc-t' },
-        h('tr', {}, [tr('الطبقة'), tr('الطول (م)'), tr('الغاز'), tr('القطر'), tr('قوة الاقتراح'), tr('الدليل'), tr('المصدر'), ''].map((t) => h('th', {}, t))), body)),
+        heads(), body)),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
-        const all = confirmAll(rows, edits);
+        const all = confirmAll(rows.concat(otherRows), edits);
         if (all.items.length && !(await save(all.items))) return;
         if (all.remaining) C.toast(trn(all.remaining, ['بقيت طبقة واحدة تحتاج اختيارك.', 'بقيت طبقتان تحتاجان اختيارك.', 'بقيت {0} طبقات تحتاج اختيارك.', 'بقيت {0} طبقة تحتاج اختيارك.']));
       } }, tr('اعتمد الكل (الاقتراحات القوية وما اخترته)')),
-      h('span', { class: 'muted' }, tr('الاقتراح الضعيف لا يُعتمد إلا باختيارك.'))));
+      h('span', { class: 'muted' }, tr('الاقتراح الضعيف لا يُعتمد إلا باختيارك.'))),
+      otherBox);
     }
 
     // the picture questions
     const others = otherQuestions(all);
-    const state = { idx: 0, images: new Map() };
+    const state = { idx: 0, images: new Map(), place: {} };
     const list = h('nav', { class: 'qs-list', 'aria-label': tr('الأسئلة') });
     const stage = h('div', { class: 'qs-stage' });
     const side = h('div', { class: 'qs-side' });
     const answered = (q) => settled(q, ((doc && doc.answers) || {})[q.id]);
     const ticks = {};                                // dead ends: question id -> {place key: true}, and the chosen unit type
     const unitType = {};
+    // The options as buttons. A question whose answer may differ per place (per_place) has them twice: for the place
+    // shown, and "the same for all places".
+    function answerButtons(q, saved) {
+      const sv = saved ? saved.value : undefined;
+      const pl = (q.places || [])[placeOf(q)] || {};
+      const perPlace = !!q.per_place && pl.target !== undefined && (q.places || []).length > 1;
+      const mine = sv && typeof sv === 'object' && sv.per_place ? sv.per_place[pl.target] : undefined;
+      const row = (scope) => h('div', { class: 'qs-answers' }, optionButtons(q).map((o) => {
+        const on = scope === 'place' ? (mine !== undefined ? same(mine, o.value) : (sv !== undefined && same(sv, o.value))) : (sv !== undefined && same(sv, o.value));
+        return h('button', {
+          class: ['qs-ans', on ? 'on' : '', !saved && o.recommended ? 'pre' : ''].filter(Boolean).join(' '), 'data-scope': scope, 'data-value': typeof o.value === 'string' ? o.value : JSON.stringify(o.value),
+          'aria-pressed': on ? 'true' : 'false',
+          onclick: () => save([{ qid: q.id, value: scope === 'place' ? placeValue(q, pl.target, o.value, sv) : o.value }]),
+          style: 'white-space:normal;height:auto;overflow-wrap:anywhere;text-align:start',       // a long option wraps inside its button
+        }, optionText(q, o.value) ? [optionText(q, o.value), o.label !== String(o.value) ? [' ', lr('(' + o.label + ')')] : null] : lr(o.label),
+        o.recommended ? h('span', { class: 'qs-sug' }, tr('المقترح')) : null);
+      }));
+      if (!perPlace) return row('all');
+      return [h('b', { class: 'small' }, tr('لهذا الموضع ({0} من {1})', [placeOf(q) + 1, q.places.length])), row('place'),
+        h('b', { class: 'small' }, tr('الجواب نفسه لكل المواضع')), row('all')];
+    }
+    const placeOf = (q) => Math.max(0, Math.min((state.place[q.id] || 0), (q.places || []).length - 1));
     function paintOthers() {
       if (!others.length) return;
-      list.replaceChildren(...others.map((q, k) => h('button', { class: 'qs-li ' + (answered(q) ? 'answered' : 'open') + (k === state.idx ? ' on' : ''), onclick: () => show(k) },
+      put(list, ...others.map((q, k) => h('button', { class: 'qs-li ' + (answered(q) ? 'answered' : 'open') + (k === state.idx ? ' on' : ''), onclick: () => show(k) },
         h('span', { class: 'n' }, String(k + 1)), h('span', { class: 'st' }), h('span', { class: 'tt' }, KIND_TITLE[q.kind] || q.kind),
         h('span', { class: 'fl' }, ((q.places || [])[0] || {}).floor || ''))));
       const q = others[state.idx];
       const saved = ((doc && doc.answers) || {})[q.id];
-      side.replaceChildren(
+      put(side, 
         h('div', { class: 'qs-head' }, h('span', { class: 'qs-kind' }, q.gas || ''), h('h2', {}, KIND_TITLE[q.kind] || q.kind),
-          h('span', { class: 'badge ' + (saved ? 'ok' : 'warn') }, saved ? tr('أُجيب') : tr('بلا جواب'))),
+          h('span', { class: 'badge ' + (answered(q) ? 'ok' : 'warn') }, answered(q) ? tr('أُجيب') : saved ? tr('أُجيب جزئيًا') : tr('بلا جواب'))),
         h('p', { class: 'muted small', dir: 'ltr' }, q.text || ''),
         q.blocks && q.blocks.level !== 'none' ? h('p', { class: 'small' }, tr('إن لم تجب: '), lr(q.blocks.text || '')) : h('p', { class: 'muted small' }, tr('معلومة: لا تمنع الحكم.')),
-        h('div', { class: 'qs-answers' }, optionButtons(q).map((o) => h('button', {
-          class: ['qs-ans', saved && same(saved.value, o.value) ? 'on' : '', !saved && o.recommended ? 'pre' : ''].filter(Boolean).join(' '),
-          'aria-pressed': saved && same(saved.value, o.value) ? 'true' : 'false', onclick: () => save([{ qid: q.id, value: o.value }]),
-          style: 'white-space:normal;height:auto;overflow-wrap:anywhere;text-align:start',       // a long option wraps inside its button
-        }, OPTION[o.value] ? [OPTION[o.value], o.label !== String(o.value) ? [' ', lr('(' + o.label + ')')] : null] : lr(o.label),
-        o.recommended ? h('span', { class: 'qs-sug' }, tr('المقترح')) : null))),
+        answerButtons(q, saved),
         declareBox(q, saved),
         h('div', { class: 'row qs-nav' },
           h('button', { disabled: state.idx === 0, onclick: () => show(state.idx - 1) }, tr('السابق')),
@@ -313,13 +360,21 @@
       state.idx = Math.max(0, Math.min(k, others.length - 1));
       paintOthers();
       const my = ++token;
-      const place = (others[state.idx].places || [])[0] || {};
+      const q = others[state.idx];
+      const n = (q.places || []).length;
+      const pi = placeOf(q);
+      const place = (q.places || [])[pi] || {};
       const [pic, thumb] = await Promise.all([picture(place.picture), picture(place.thumbnail)]);
       if (my !== token) return;
-      stage.replaceChildren(...[
+      const turn = (d) => { state.place[q.id] = pi + d; show(state.idx); };
+      put(stage, ...[
+        // every place of the question in turn, each with its own picture and numbered tags
+        n > 1 ? h('div', { class: 'row' }, h('button', { disabled: pi === 0, onclick: () => turn(-1) }, tr('الموضع السابق')),
+          h('span', { class: 'muted small' }, tr('الموضع {0} من {1}', [pi + 1, n])),
+          h('button', { disabled: pi >= n - 1, onclick: () => turn(1) }, tr('الموضع التالي'))) : null,
         pic ? h('div', { class: 'qs-pic' }, h('img', { src: pic, alt: tr('صورة السؤال: المنطقة مكبّرة'), style: 'position:static;width:100%;height:100%;object-fit:contain' }))
           : h('div', { class: 'pv-none' }, h('b', {}, tr('لا صورة لهذا السؤال.'))),
-        h('p', { class: 'muted small pv-cap', dir: 'auto' }, place.title || '', (others[state.idx].places || []).length > 1 ? ' · ' + tr('{0} مواضع', [(others[state.idx].places || []).length]) : ''),
+        h('p', { class: 'muted small pv-cap', dir: 'auto' }, place.title || ''),
         thumb ? h('img', { src: thumb, alt: tr('الطابق كله'), style: 'max-width:220px;max-height:140px;align-self:flex-start;border:1px solid var(--line)' }) : null].filter(Boolean));
     }
 
@@ -335,7 +390,7 @@
 
     C.view.className = 'qs-view';
     C.view.append(h('div', { class: 'wrap qs-wrap' },
-      header(tr('أسئلة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String(r.meta.drawing || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [unitText(r.meta.unit)]))]),
+      header(tr('أسئلة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String(r.meta.drawing || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة'), ' ', lr(unitText(r.meta.unit)))]),
       h('p', { class: 'sub' }, tr('هذه ما لم يحسمه الحساب من الرسمة وحدها. كل جواب يُحفظ في مجلد هذا التشغيل.')),
       top, layerBox,
       others.length ? h('div', { class: 'qs' }, list, h('section', { class: 'qs-main' }, stage, side)) : null,
@@ -359,7 +414,7 @@
       h('td', {}, h('span', { class: 'badge ' + (g.verdict === 'within limit' ? 'ok' : 'warn') }, VERDICT[g.verdict] || g.verdict)),
       h('td', { class: 'muted', dir: 'ltr' }, (g.notJudgedBecause || []).join('; '))));
     C.view.append(h('div', { class: 'wrap' },
-      header(tr('نتيجة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String((r.meta && r.meta.drawing) || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة {0}', [unitText(r.meta && r.meta.unit)]))]),
+      header(tr('نتيجة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String((r.meta && r.meta.drawing) || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة'), ' ', lr(unitText(r.meta && r.meta.unit)))]),
       v.ok ? [
         h('section', { class: 'panel' }, h('div', { class: 'pbody' },
           h('h2', { class: ok ? 'ok' : 'warn', dir: 'ltr' }, v.result),
@@ -385,7 +440,7 @@
           h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى')))));
   }
 
-  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, onScreen, CAP, deadPlaces, declareValue, settled, optionButtons, openBlocking, layerQuestions, otherQuestions };
+  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, onScreen, CAP, deadPlaces, declareValue, settled, placeValue, optionButtons, openBlocking, layerQuestions, otherQuestions };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGTakeoff = Object.assign(api, { init(ctx) { C = ctx; }, viewStart, viewRun, viewQuestions, viewResult, onProgress });
 })(typeof window !== 'undefined' ? window : globalThis);

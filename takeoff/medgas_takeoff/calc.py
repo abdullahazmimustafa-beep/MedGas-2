@@ -88,7 +88,10 @@ def calculate(model, networks, answers=None, sizing=None):
         g_out = {"status": "calculated", "rows": [], "terminals": [], "index_path": None, "worst_path": None, "limit": None, "unit": None,
                  "pressure": pressure, "comparison": [], "source_flow_lpm": None, "source_name": net.get("source_name"),
                  "unconnected": sorted(u["unit"] for u in net.get("unconnected", [])),
-                 "units_on_network": len(net.get("terminals", [])), "source_candidates": net.get("source_candidates", []),
+                 # counted as the flow counts them (a theatre counts per valve box: several pendants are one item), so the
+                 # number never exceeds the units counted; the symbols themselves are given beside it
+                 "units_on_network": len({(t["group"], t["item"]) for t in net.get("terminals", [])}),
+                 "unit_symbols_on_network": len(net.get("terminals", [])), "source_candidates": net.get("source_candidates", []),
                  "blocked_by": list(net.get("blocked", [])), "source_flow_partial": None, "excluded_flow_lpm": None}
         out["gases"][gas] = g_out
         note = lambda text: out["issues"].append("%s: %s" % (gas, text))
@@ -97,6 +100,13 @@ def calculate(model, networks, answers=None, sizing=None):
             g_out["status"] = "blocked"
             note("BLOCKED by %s: nothing along the pipes is calculated until the engineer answers; group and floor flows are given" % ", ".join(net["blocked"]))
             _not_calculated(out, g_out, gas, "the gas is blocked by an unanswered conflict (%s)" % ", ".join(net["blocked"]), model)
+            continue
+        if net.get("source") is None and net.get("source_outside"):
+            g_out["status"] = "source_not_in_drawing"
+            why = "the source is not in this drawing (engineer's answer): flows are given, no pressure drop is calculated"
+            note(why)
+            out["excluded"].append({"kind": "source_not_in_drawing", "gas": gas, "units": 0, "metres": 0.0, "reason": why})
+            _not_calculated(out, g_out, gas, why, model)
             continue
         if net.get("source") is None:
             g_out["status"] = "no_source"
@@ -527,6 +537,11 @@ def _model_exclusions(out, model):
                                 "reason": "layer not confirmed (%.1f m of lines): " % p["length_m"] + ("; ".join(p.get("evidence", [])) or "no evidence")})
         out["questions"].append({"kind": "layer_gas", "layer": p["layer"], "proposed_gas": p.get("gas"), "proposed_mm": p.get("diameter_mm"),
                                  "confidence": p.get("confidence")})
+    other = model.get("other_layers", [])
+    if other:                                       # said, not counted as excluded pipe: nothing but a colour makes them gas
+        out["notes"].append({"kind": "layers_not_used", "layers": [p["layer"] for p in other], "line_m": round(sum(p["length_m"] for p in other), 1),
+                             "text": "%d other layer(s) not used (only the colour of a gas, at no unit, continuing no gas pipe): %s"
+                                     % (len(other), ", ".join(p["layer"] for p in other))})
     for x in model.get("layers_excluded_by_answer", []):
         at = x.get("at")
         lose = "; %d units of gas %s lose their pipe" % (x["units"], x["gas"]) if x["units"] and x["gas"] else \

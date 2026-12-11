@@ -107,6 +107,11 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
     pts += [pt for pt in marks.get("points", [])]          # e.g. the units of a valve-box group
     for px, py in pts:                                  # grow the crop to show every candidate of the question
         half = max(half, min(CROP_MAX_M / s, max(abs(px - x), abs(py - y)) * 1.15))
+    if p.get("whole_floor"):                           # the whole sheet, with only this place's numbered candidates
+        b = next((sh["bbox"] for sh in model["sheets"] if sh["id"] == p.get("sheet")), None)
+        if b:
+            half = max(b[2] - b[0], b[3] - b[1]) * 0.53
+        all_cands = marks.get("candidates", [])
     x0, y0, x1, y1 = x - half, y - half, x + half, y + half
     fig, ax = plt.subplots(figsize=(5.2, 5.6))
     m = idx.in_box(x0, y0, x1, y1)
@@ -128,6 +133,7 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
         order = np.argsort([w for w in width], kind="stable")       # focus drawn last, on top
         ax.add_collection(LineCollection(sel[order].reshape(-1, 2, 2), colors=[colour[k] for k in order], linewidths=[width[k] for k in order]))
     pts_per_unit = 5.2 * 72 / (2 * half)
+    wide = bool(p.get("whole_floor"))
     for c in idx.circles:
         if x0 <= c["p"][0] <= x1 and y0 <= c["p"][1] <= y1:
             ax.add_patch(Circle((c["p"][0], c["p"][1]), c.get("r", 0.0), fill=False, edgecolor=OTHER_GAS if gas_of.get(c["l"]) else PLAIN, linewidth=0.8))
@@ -150,6 +156,8 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
         if not (x0 <= e["p"][0] <= x1 and y0 <= e["p"][1] <= y1):
             continue
         on = str(e["h"]) in focus_t
+        if wide and not on and (e.get("ht") or 0.0) * pts_per_unit * 1.4 < 4.0:
+            continue                                   # a whole floor: texts too small to read at this scale are left out
         size = max(4.0, min(10.0, (e.get("ht") or 0.0) * pts_per_unit * 1.4))
         ax.text(e["p"][0], e["p"][1], gread.plain(e["s"])[:40], fontsize=size + (1.5 if on else 0), color=FOCUS if on else "#333333",
                 rotation=e.get("rot") or 0.0, rotation_mode="anchor", clip_on=True, fontweight="bold" if on else "normal",
@@ -157,6 +165,8 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
     for m_ in idx.leaders:                               # leader labels: the text and its leader line to the tip
         tip = m_["lines"][0][0] if m_.get("lines") and m_["lines"][0] else None
         tp = m_.get("tp") or tip
+        if wide:
+            continue                                   # size labels are unreadable on a whole floor
         if not ((x0 <= tp[0] <= x1 and y0 <= tp[1] <= y1) or (tip and x0 <= tip[0] <= x1 and y0 <= tip[1] <= y1)):
             continue
         on = str(m_["h"]) in focus_t
@@ -186,7 +196,8 @@ def _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, rel):
                     arrowprops=dict(arrowstyle="-", color=col, lw=1.0))
     for pt in marks.get("points", []):
         ax.plot([pt[0]], [pt[1]], marker="o", markersize=6, color="#d62728", markeredgecolor="black", markeredgewidth=0.5)
-    ax.add_patch(Circle((x, y), 0.8 / s, fill=False, edgecolor=FOCUS, linewidth=1.0, linestyle="--"))
+    if not p.get("whole_floor"):                       # the place itself; a whole-floor picture has no single place
+        ax.add_patch(Circle((x, y), 0.8 / s, fill=False, edgecolor=FOCUS, linewidth=1.0, linestyle="--"))
     bar = 1.0 if half * s < 12 else 5.0
     ax.plot([x0 + half * 0.08, x0 + half * 0.08 + bar / s], [y0 + half * 0.08] * 2, color="black", linewidth=2.5)
     ax.text(x0 + half * 0.08, y0 + half * 0.11, "%g m" % bar, fontsize=7)

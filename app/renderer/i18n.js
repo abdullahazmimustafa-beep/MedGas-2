@@ -4,6 +4,18 @@
 'use strict';
 (function (root) {
   const EN = {
+ "طبقات أخرى (غير مستعملة): {0}": "Other layers (not used): {0}",
+ "لها لون غاز فقط: لا تقف عند وحدة ولا تكمل أنبوب غاز، فلا تدخل الحساب ولا تمنع النتيجة. إن كانت إحداها أنابيب فاختر غازها واعتمدها.": "They have only the colour of a gas: they stand at no unit and continue no gas pipe, so they are not calculated and do not hold the result back. If one of them is pipes, choose its gas and confirm it.",
+ "جوابك السابق: ليست طبقة غاز": "Your earlier answer: not a gas layer",
+ "ليس وحدة غاز طبي": "Not a medical-gas unit",
+ "الوحدة": "Unit",
+ "أُجيب جزئيًا": "Partly answered",
+ "لهذا الموضع ({0} من {1})": "For this place ({0} of {1})",
+ "الجواب نفسه لكل المواضع": "The same answer for all places",
+ "الموضع السابق": "Previous place",
+ "الموضع التالي": "Next place",
+ "الموضع {0} من {1}": "Place {0} of {1}",
+ "المصدر ليس في هذه الرسمة": "The source is not in this drawing",
  "هذه وحدات بلا رمز": "These are units without a symbol",
  "نوع الوحدة": "Unit type",
  "— نوع الوحدة —": "— unit type —",

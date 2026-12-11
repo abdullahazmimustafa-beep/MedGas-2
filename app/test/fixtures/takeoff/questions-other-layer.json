@@ -1,0 +1,306 @@
+{
+ "drawing": "cl.dxf",
+ "format": "medgas-takeoff-questions/1",
+ "items_to_check_questions": [
+  {
+   "blocks": {
+    "flow_lpm": 0.0,
+    "gases": [],
+    "level": "none",
+    "text": "other layer (not used): only its colour suggests O2; its lines are not pipes unless you say so",
+    "units": 0
+   },
+   "gas": "O2",
+   "id": "layer_gas|CL-GRID",
+   "kind": "layer_gas",
+   "layer": {
+    "confidence": "weak",
+    "evidence": [
+     "colour 3 is the colour of the O2 layer(s)",
+     "6 of 6 line ends at gas symbols (units 0, plant 0, riser marks 6, valve boxes 0)",
+     "name gives no gas: the engineer says which gas, if any (colour suggests O2)"
+    ],
+    "length_m": 12.0,
+    "name": "CL-GRID",
+    "other": true,
+    "proposed": {
+     "diameter_mm": null,
+     "gas": "O2"
+    },
+    "tube_mm": [
+     12,
+     15,
+     22,
+     28,
+     35,
+     42,
+     54,
+     76,
+     108
+    ]
+   },
+   "options": [
+    {
+     "diameter_mm": null,
+     "gas": "O2"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "N2O"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "MA4"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "SA7"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "VAC"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "AGSS"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "CO2"
+    },
+    "not_gas"
+   ],
+   "places": [
+    {
+     "floor": "GROUND FLOOR PLAN",
+     "marks": {
+      "layers": [
+       "CL-GRID"
+      ]
+     },
+     "sheet": 0,
+     "title": "GROUND FLOOR PLAN | the lines in blue are on layer 'CL-GRID': which gas and diameter? (proposed O2)",
+     "xy": [
+      30000.0,
+      20000.0
+     ],
+     "xy_m": [
+      30.0,
+      20.0
+     ]
+    }
+   ],
+   "recommended": null,
+   "targets": [
+    "CL-GRID"
+   ],
+   "text": "Layer 'CL-GRID' (12.0 m of lines): which gas and diameter? colour 3 is the colour of the O2 layer(s); 6 of 6 line ends at gas symbols (units 0, plant 0, riser marks 6, valve boxes 0); name gives no gas: the engineer says which gas, if any (colour suggests O2)",
+   "tier": 9
+  }
+ ],
+ "questions": [
+  {
+   "blocks": {
+    "flow_lpm": "unknown",
+    "gases": [
+     "MA4"
+    ],
+    "level": "gas",
+    "text": "lines of this layer are not calculated (proposed MA4)",
+    "units": 0
+   },
+   "gas": "MA4",
+   "id": "layer_gas|MA4_15",
+   "kind": "layer_gas",
+   "layer": {
+    "confidence": "strong",
+    "evidence": [
+     "name gives gas MA4 and diameter 15 mm",
+     "6 of 12 line ends at gas symbols (units 6, plant 0, riser marks 0, valve boxes 0)"
+    ],
+    "length_m": 18.0,
+    "name": "MA4_15",
+    "other": false,
+    "proposed": {
+     "diameter_mm": 15,
+     "gas": "MA4"
+    },
+    "tube_mm": [
+     12,
+     15,
+     22,
+     28,
+     35,
+     42,
+     54,
+     76,
+     108
+    ]
+   },
+   "options": [
+    {
+     "diameter_mm": null,
+     "gas": "O2"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "N2O"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "MA4"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "SA7"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "VAC"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "AGSS"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "CO2"
+    },
+    "not_gas"
+   ],
+   "places": [
+    {
+     "floor": "GROUND FLOOR PLAN",
+     "marks": {
+      "layers": [
+       "MA4_15"
+      ]
+     },
+     "picture": "pictures/layer-gas-MA4-15-307595a3-1.png",
+     "sheet": 0,
+     "thumbnail": "pictures/layer-gas-MA4-15-307595a3-1-floor.png",
+     "title": "GROUND FLOOR PLAN | the lines in blue are on layer 'MA4_15': which gas and diameter? (proposed MA4 15 mm)",
+     "xy": [
+      14400.0,
+      6000.0
+     ],
+     "xy_m": [
+      14.4,
+      6.0
+     ]
+    }
+   ],
+   "recommended": {
+    "diameter_mm": 15,
+    "gas": "MA4"
+   },
+   "targets": [
+    "MA4_15"
+   ],
+   "text": "Layer 'MA4_15' (18.0 m of lines): which gas and diameter? name gives gas MA4 and diameter 15 mm; 6 of 12 line ends at gas symbols (units 6, plant 0, riser marks 0, valve boxes 0)",
+   "tier": 1
+  },
+  {
+   "blocks": {
+    "flow_lpm": "unknown",
+    "gases": [
+     "O2"
+    ],
+    "level": "gas",
+    "text": "lines of this layer are not calculated (proposed O2)",
+    "units": 0
+   },
+   "gas": "O2",
+   "id": "layer_gas|O2-22",
+   "kind": "layer_gas",
+   "layer": {
+    "confidence": "strong",
+    "evidence": [
+     "name gives gas O2 and diameter 22 mm",
+     "2 of 12 line ends at gas symbols (units 0, plant 0, riser marks 0, valve boxes 2)"
+    ],
+    "length_m": 23.2,
+    "name": "O2-22",
+    "other": false,
+    "proposed": {
+     "diameter_mm": 22,
+     "gas": "O2"
+    },
+    "tube_mm": [
+     12,
+     15,
+     22,
+     28,
+     35,
+     42,
+     54,
+     76,
+     108
+    ]
+   },
+   "options": [
+    {
+     "diameter_mm": null,
+     "gas": "O2"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "N2O"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "MA4"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "SA7"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "VAC"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "AGSS"
+    },
+    {
+     "diameter_mm": null,
+     "gas": "CO2"
+    },
+    "not_gas"
+   ],
+   "places": [
+    {
+     "floor": "GROUND FLOOR PLAN",
+     "marks": {
+      "layers": [
+       "O2-22"
+      ]
+     },
+     "picture": "pictures/layer-gas-O2-22-d2afca5c-1.png",
+     "sheet": 0,
+     "thumbnail": "pictures/layer-gas-O2-22-d2afca5c-1-floor.png",
+     "title": "GROUND FLOOR PLAN | the lines in blue are on layer 'O2-22': which gas and diameter? (proposed O2 22 mm)",
+     "xy": [
+      10400.0,
+      5000.0
+     ],
+     "xy_m": [
+      10.4,
+      5.0
+     ]
+    }
+   ],
+   "recommended": {
+    "diameter_mm": 22,
+    "gas": "O2"
+   },
+   "targets": [
+    "O2-22"
+   ],
+   "text": "Layer 'O2-22' (23.2 m of lines): which gas and diameter? name gives gas O2 and diameter 22 mm; 2 of 12 line ends at gas symbols (units 0, plant 0, riser marks 0, valve boxes 2)",
+   "tier": 1
+  }
+ ],
+ "sha256": "b2b0c1404cd43726042236c8a931fcb9d4e3d08d6666072bc8f35771715e94c0"
+}

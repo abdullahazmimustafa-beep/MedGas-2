@@ -58,8 +58,12 @@ def apply(doc):
             for h in targets:
                 a["label_use"][h] = "ignore" if v == "layer" else "text"
         elif kind == "ambiguous_label":
-            for h in targets:
-                a["label_use"][h] = v
+            if isinstance(v, dict):                    # an answer per size text
+                for h, use in sorted((v.get("per_place") or {}).items()):
+                    a["label_use"][h] = use
+            else:
+                for h in targets:
+                    a["label_use"][h] = v
         elif kind == "attach":
             for h in targets:
                 a["attach"][h] = v == "attach"
@@ -109,6 +113,16 @@ def check_value(question, value):
             return "the unit type %r is not one of %s" % (value.get("unit_type"), "/".join(C.DECLARED_UNIT_TYPES))
         if value.get("rest") not in (None, "ignore", "remove"):
             return "\"rest\" must be ignore, remove or nothing"
+        return None
+    if question.get("per_place") and isinstance(value, dict):
+        # {"per_place": {target: option}}: an answer for some or all of the question's places
+        per = value.get("per_place")
+        if not isinstance(per, dict) or not per or set(value) != {"per_place"}:
+            return "\"per_place\" must give an option for at least one place"
+        if not set(per) <= set(question["targets"]):
+            return "a place answered is not a place of this question"
+        if not all(not isinstance(x, (dict, list)) and x in question["options"] for x in per.values()):
+            return "an option given for a place is not one of %s" % question["options"]
         return None
     if isinstance(value, (dict, list)):
         return "the value %r is not one of the offered options %s" % (value, question["options"])
