@@ -499,7 +499,7 @@
   const causeOf = (r) => { const Q = root.MGQuestions || (typeof module !== 'undefined' && module.exports ? require('./questions.js') : null); return Q && Q.causeText ? Q.causeText(r) : String(r || ''); };
   function headlineAr(h) {
     let m = /^COMPLETE: every service of all (\d+) units is connected$/.exec(h);
-    if (m) return tr('مكتمل: كل غازات الوحدات الـ{0} موصولة', [m[1]]);
+    if (m) return tr('كل غازات الوحدات الـ{0} موصولة', [m[1]]);       // the status word is shown beside it (integration 9)
     m = /^INCOMPLETE: (.*)$/.exec(h);
     if (!m) return null;
     const parts = m[1].split('; ').map((x) => {
@@ -511,7 +511,7 @@
       if (/^no unit was placed$/.test(x)) return tr('لم توضع أي وحدة');
       return null;
     });
-    return parts.every((x) => x) ? tr('غير مكتمل: {0}', [parts.join(tr('؛ '))]) : null;
+    return parts.every((x) => x) ? parts.join(tr('؛ ')) : null;
   }
   function legendHeadline(L) {
     const h = String(L.headline || '');

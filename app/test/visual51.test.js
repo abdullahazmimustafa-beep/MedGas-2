@@ -207,3 +207,11 @@ test('integ9 item 3: a door option carries its place; the card shows its picture
   assert.match(Q.answerText({ value: 's895_595', mark: 's1' }, { kind: 'branch_blocked', stage: 'legend' }), /s1/);
   assert.match(Q.answerText({ value: 'd-120_40', mark: 'd2' }, { kind: 'branch_blocked', stage: 'legend' }), /d2/);
 });
+
+test('integ9 item 4: the status word is not repeated before the headline', () => {
+  const S = require('../renderer/stages.js');
+  const a = S.legendOf({ status: 'INCOMPLETE', headline: 'INCOMPLETE: 46 of 122 units miss a service', items: [] });
+  assert.doesNotMatch(a.headline, /^غير مكتمل/);
+  const b = S.legendOf({ status: 'COMPLETE', headline: 'COMPLETE: every service of all 12 units is connected', items: [] });
+  assert.doesNotMatch(b.headline, /^مكتمل/);
+});
