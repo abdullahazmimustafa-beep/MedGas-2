@@ -210,3 +210,18 @@ def test_the_cache_key_holds_the_provider_and_the_prompt_and_not_the_picture_byt
     finally:
         V2.draw = real
     assert c.calls == 0, "the cache key depends on the picture's bytes"
+
+
+def test_a_room_door_answer_that_matches_no_room_is_listed_as_an_orphan():
+    d, p, truth, S, rec = built()
+    R0, ans = None, {}
+    for _ in range(8):
+        R0 = PR.propose(S, rec, ans)
+        more = PR.recommended(R0["cards"], ans)
+        if more == ans:
+            break
+        ans = more
+    a2 = dict(copy.deepcopy(ans), room_doors={f"{truth['floors'][0]['title']}|99.00|99.00": "s0"})
+    R = PR.propose(S, rec, a2)
+    it = [i for i in R["items"] if i["code"] == "L-ANSWER-ORPHAN" and "room door" in i["message"]]
+    assert it and it[0]["where_m"] == [99.0, 99.0]

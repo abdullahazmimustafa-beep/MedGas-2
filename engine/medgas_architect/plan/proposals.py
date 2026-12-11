@@ -428,6 +428,11 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
     door_conf = dict(confirmed, **{fid: sorted((r for r, yes in earlier.get(fid, {}).items() if yes), key=lambda r: int(r[1:]))
                                    for fid in stale if earlier.get(fid)})
     doors_used = apply_room_doors(state, answers, door_conf, names)
+    for key in state.get("_room_door_orphans") or []:     # 5.1 review: a door answer about a room the reading no longer has
+        parts = key.split("|")
+        items.append({"code": "L-ANSWER-ORPHAN", "level": "fix", "floor": parts[0],
+                      "where_m": [float(parts[1]), float(parts[2])] if len(parts) == 3 else None,
+                      "message": f"A room door answer ({parts[0]}, room at {', '.join(parts[1:])} m) matches no room of this drawing: not applied."})
     A = CO.analyse(state, confirmed)
     through_neighbour(state, A, answers, names)
     for fid in sorted(stale):                            # asked again until every corridor proposal of the floor is answered
@@ -1054,6 +1059,8 @@ def apply_room_doors(state, answers, confirmed, names):
     (``through_neighbour``); "edit_stage" marks the room's units. Returns {room key: cells opened}."""
     from . import recovery as RC
     rd = answers.get("room_doors") or {}
+    orphans = state.setdefault("_room_door_orphans", [])
+    orphans.clear()
     if not rd:
         return {}
     f = state["f"]
@@ -1069,6 +1076,7 @@ def apply_room_doors(state, answers, confirmed, names):
         sp = state["spaces"][fid]
         rid = next((r for r, g in sorted(sp.regions.items(), key=lambda kv: int(kv[0][1:])) if RC.room_key(fname, g, f) == key), None)
         if rid is None:
+            orphans.append(key)
             continue
         point = None
         if isinstance(v, str) and v.startswith("d"):      # a door at Python's opening n of the floor (as the card showed)
