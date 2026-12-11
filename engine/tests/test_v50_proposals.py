@@ -18,7 +18,7 @@ from medgas_architect.legend import library                                   # 
 from medgas_architect.legend.recognise import recognise                       # noqa: E402
 from medgas_architect import answers as AN                                    # noqa: E402
 
-PROJECT = {"programme": {"approved": True, "source": "synthetic test"}, "door_swings": True}
+PROJECT = {"programme": {"approved": True, "source": "synthetic test"}, "door_swings": True, "drawn_pipes_out": True}
 BHU3, BR12, WT2, REC6 = "Patient BHU 3 GASES", "Bridge 12 GASES O2. MA4. VAC", "Wall Trunk 2 GASES O2. VAC", "Recovery BHU 6 GASES"
 
 
@@ -158,3 +158,167 @@ def test_a_floor_that_is_settled_is_routed_while_another_still_waits():
     waiting = [u for u in R2["units"] if u["floor_name"] != first]
     assert waiting and all("no riser is settled" in u["not_routed_reason"] for u in waiting)
     assert all("not_routed_reason" not in u for u in R2["units"] if u["floor_name"] == first)
+
+
+# ---- fix round of 2026-12-11 (first real drawing prepared with the legend)
+
+def _legend_def(doc, name, s):
+    """The legend's definition of a standard block, brought into the drawing under its own name (legend millimetres)."""
+    from ezdxf.addons import Importer
+    src = ezdxf.readfile(str(library.dxf_path()))
+    imp = Importer(src, doc)
+    imp.import_block(name, rename=False)
+    imp.finalize()
+    return 0.001 * s                                    # insert scale that draws it at its real size
+
+
+def _with_unknown_blocks(doc):
+    msp = doc.modelspace()
+    doc.layers.add("O2"); doc.layers.add("FURNITURE")
+    old = doc.blocks.new("ZZ MODULE 2 GAS")              # no legend block, but it reads as a unit: name, layer, gas texts
+    old.add_lwpolyline([(0, 0), (0.3, 0), (0.3, 0.15), (0, 0.15)], close=True)
+    old.add_text("O2", height=0.03).set_placement((0.05, 0.05)); old.add_text("VAC", height=0.03).set_placement((0.2, 0.05))
+    tank = doc.blocks.new("BIG TANK 9")
+    tank.add_circle((0, 0), 0.6); tank.add_line((-0.6, 0), (0.6, 0))
+    chair = doc.blocks.new("CHAIR")
+    chair.add_lwpolyline([(0, 0), (0.5, 0), (0.5, 0.5), (0, 0.5)], close=True)
+    for x in (2.0, 8.0, 14.0):
+        msp.add_blockref("ZZ MODULE 2 GAS", (x, 0.3), dxfattribs={"layer": "O2"})
+    msp.add_blockref("BIG TANK 9", (15.0, 3.0), dxfattribs={"layer": "O2"})
+    for x in (3.0, 9.0):
+        msp.add_blockref("CHAIR", (x, 3.0), dxfattribs={"layer": "FURNITURE"})
+
+
+def test_an_unknown_block_that_looks_like_medical_gas_is_one_question_per_name_never_ignored():
+    truth, S, rec, _ = read(edit=_with_unknown_blocks)
+    R = PR.propose(S, rec, {})
+    cards = {c["subjects"][0]["key"]: c for c in R["cards"] if c["kind"] == "unknown_block"}
+    assert sorted(cards) == ["BIG TANK 9", "ZZ MODULE 2 GAS"]                       # the chair is not asked about
+    c = cards["ZZ MODULE 2 GAS"]
+    assert c["subjects"][0]["inserts"] == 3 and c["writes"] == "legend_blocks" and c["title"] == "Which standard block is this?"
+    values = [a["value"] for a in c["answers"]]
+    assert values[-2:] == ["none", "plant"] and set(values[:-2]) == {b["name"] for b in library.load().blocks} and len(values) == 40
+    assert "layer" in c["subjects"][0]["clues"] and "name" in c["subjects"][0]["clues"]
+    assert c["suggestion"] is None and cards["BIG TANK 9"]["suggestion"]["answers"] == {"BIG TANK 9": "plant"}
+    assert len(c["picture"]["marks"]) == 3                                           # every place of the group is marked
+    assert not [i for i in R["items"] if "ignored" in i["message"]]
+
+
+def test_the_answer_to_an_unknown_block_makes_it_a_unit_plant_or_nothing():
+    truth, S, rec, _ = read(edit=_with_unknown_blocks)
+    R = PR.propose(S, rec, {"legend_blocks": {"ZZ MODULE 2 GAS": WT2, "BIG TANK 9": "plant"}})
+    assert not [c for c in R["cards"] if c["kind"] == "unknown_block"]
+    mine = [u for u in R["units"] if u["block"] == WT2 and u["drawn"]]
+    assert len(mine) == 3 and all(u["evidence"] == "engineer" for u in mine)
+    plant = [i for i in R["items"] if i["code"] == "L-PLANT"]
+    assert len(plant) == 1 and "BIG TANK 9" in plant[0]["message"] and plant[0]["level"] == "look"
+    R = PR.propose(S, rec, {"legend_blocks": {"ZZ MODULE 2 GAS": "none", "BIG TANK 9": "none"}})
+    assert not [u for u in R["units"] if u["drawn"]] and not [c for c in R["cards"] if c["kind"] == "unknown_block"]
+
+
+def test_a_drawn_standard_unit_is_a_unit_in_any_room_and_its_room_gets_no_proposal():
+    def edit(doc):
+        k = _legend_def(doc, BHU3, 1.0)
+        msp = doc.modelspace()
+        msp.add_blockref(BHU3, (13.0, 0.4), dxfattribs={"xscale": k, "yscale": k})      # in STORE: no room kind of the legend
+        msp.add_blockref(BHU3, (1.0, 0.4), dxfattribs={"xscale": k, "yscale": k})       # in WARD 1
+    truth, S, rec, _ = read(edit=edit)
+    R = PR.propose(S, rec, {})
+    drawn = sorted((u["room_label"], u["block"], u["evidence"], u["basis"]) for u in R["units"] if u["drawn"])
+    assert drawn == [("STORE", BHU3, "name", "drawn legend block"), ("WARD 1", BHU3, "name", "drawn legend block")]
+    ward = next(c for c in R["cards"] if c["kind"] == "room_block" and c["subjects"][0]["key"] == "ward")
+    assert ward["subjects"][0]["rooms"] == 2                       # WARD 2 and WARD 3: WARD 1 holds a drawn unit
+    store = next(u for u in R["units"] if u["room_label"] == "STORE")
+    assert store["room_kind"] is None and store["department"] is None
+
+
+def _with_pipes(doc, units=True, short=False):
+    doc.layers.add("O2"); doc.layers.add("VAC")
+    msp = doc.modelspace()
+    if units:
+        k = _legend_def(doc, BHU3, 1.0)
+        for x in (2.25, 8.25, 14.25):                                   # placed units the branches end at
+            msp.add_blockref(BHU3, (x, 0.4), dxfattribs={"xscale": k, "yscale": k})
+    if short:                                                            # a mark beside the shaft: 3 m, reaching nothing
+        msp.add_line((20.0, 7.0), (23.0, 7.0), dxfattribs={"layer": "O2"})
+        return
+    for layer, y in (("O2", 7.0), ("VAC", 7.3)):
+        msp.add_line((0.5, y), (23.0, y), dxfattribs={"layer": layer})
+        for x in (3.0, 9.0, 15.0):
+            msp.add_line((x, y), (x, 0.6), dxfattribs={"layer": layer})          # branches through the corridor wall to the units
+
+
+def test_a_drawing_that_already_has_a_pipe_network_is_asked_about_first_and_never_routed_over_silently():
+    truth0, S0, _, _ = read()
+    truth, S, rec, _ = read(edit=_with_pipes)
+    dp = S["drawn_pipes"]
+    assert dp["in_floors_m"] == pytest.approx(22.5 + 3 * 6.4 + 22.5 + 3 * 6.7, abs=0.2) and sorted(dp["by_gas"]) == ["O2", "VAC"]
+    # the drawn pipes are not walls: the rooms read as without them
+    assert len(S["spaces"][next(iter(S["spaces"]))].regions) == len(S0["spaces"][next(iter(S0["spaces"]))].regions)
+    R = PR.propose(S, rec, {})
+    c = R["cards"][0]
+    assert c["kind"] == "drawn_pipes" and R["ready"] is False and c["subjects"][0]["units_reached"] == 3
+    assert [a["value"] for a in c["answers"]] == ["calculation_only", "route_anew", "stop"]
+    assert c["suggestion"] is None and c["writes"] == "drawn_pipes"
+    assert any("already has pipes" in w for w in R["why_not_ready"])
+    R = PR.propose(S, rec, {"drawn_pipes": {"drawing": "route_anew"}})
+    assert not [c for c in R["cards"] if c["kind"] == "drawn_pipes"] and R["stop"] is None
+    assert [i for i in R["items"] if i["code"] == "L-DRAWN-PIPES" and "ignored" in i["message"]]
+    for a in ("calculation_only", "stop"):
+        R = PR.propose(S, rec, {"drawn_pipes": {"drawing": a}})
+        assert R["ready"] is False and R["stop"]["answer"] == a and R["cards"] == []
+    assert "Calculation only" in PR.propose(S, rec, {"drawn_pipes": {"drawing": "calculation_only"}})["stop"]["reason"]
+
+
+def test_lines_on_gas_layers_that_are_no_network_are_listed_and_not_asked_about():
+    # long lines that reach no placed unit (plant detail), and a short mark: neither is a network
+    for edit, metres in ((lambda doc: _with_pipes(doc, units=False), 84.3), (lambda doc: _with_pipes(doc, short=True), 3.0)):
+        truth, S, rec, _ = read(edit=edit)
+        assert S["drawn_pipes"]["in_floors_m"] == pytest.approx(metres, abs=0.2)
+        R = PR.propose(S, rec, {})
+        assert not [c for c in R["cards"] if c["kind"] == "drawn_pipes"] and R["stop"] is None
+        it = [i for i in R["items"] if i["code"] == "L-GAS-LAYER-LINES"]
+        assert len(it) == 1 and it[0]["level"] == "look" and "not taken as a pipe network" in it[0]["message"]
+
+
+def test_a_drawing_without_pipes_is_not_asked_about_them():
+    truth, S, rec, _ = read()
+    assert S["drawn_pipes"]["in_floors_m"] == 0.0
+    R = PR.propose(S, rec, {})
+    assert not [c for c in R["cards"] if c["kind"] == "drawn_pipes"] and R["stop"] is None
+    assert not [i for i in R["items"] if i["code"] == "L-GAS-LAYER-LINES"]
+
+
+def test_drawn_valve_boxes_are_kept_and_proposed_with_the_units_nearest_to_each():
+    AV3, AV2, AV1 = "AVSu 3 GASES O2. MA4. VAC", "AVSU 2 GASES O2 and VAC", "AVSU 1 GAS O2"
+
+    def edit(doc):
+        k = _legend_def(doc, BHU3, 1.0)
+        for n in (AV3, AV2, AV1):
+            _legend_def(doc, n, 1.0)
+        msp = doc.modelspace()
+        for x in (1.0, 7.0, 19.0):                                     # WARD 1, WARD 2, WARD 3: drawn bed heads (O2, MA4, VAC)
+            msp.add_blockref(BHU3, (x, 0.4), dxfattribs={"xscale": k, "yscale": k})
+        msp.add_blockref(AV3, (3.0, 6.3), dxfattribs={"xscale": k, "yscale": k})        # in the corridor, at its lower wall
+        msp.add_blockref(AV3, (19.0, 6.3), dxfattribs={"xscale": k, "yscale": k})
+        msp.add_blockref(AV2, (7.0, 6.3), dxfattribs={"xscale": k, "yscale": k})        # nearest to WARD 2, but it carries no MA4
+        msp.add_blockref(AV1, (12.0, 6.3), dxfattribs={"xscale": k, "yscale": k})       # no unit needs oxygen alone
+    truth, S, rec, _ = read(edit=edit)
+    R, ans = settle(S, rec)
+    room = lambda i: next(u["room_label"] for u in R["units"] if u["id"] == i)
+    gases = lambda i: set(next(u["gases"] for u in R["units"] if u["id"] == i))
+    boxes = sorted((b for b in R["valve_boxes"] if b.get("drawn")), key=lambda b: b["xy"][0])
+    assert [(b["block"], b["accepted"], b["block_basis"]) for b in boxes] == [(n, True, "drawn valve box, kept as placed") for n in (AV3, AV2, AV3)]
+    wards = [sorted(r for r in map(room, b["units"]) if r.startswith("WARD")) for b in boxes]
+    assert wards == [["WARD 1", "WARD 2"], [], ["WARD 3"]]            # WARD 2 goes to the nearest box that carries its gases
+    assert boxes[1]["units"] and all(gases(i) <= {"O2", "VAC"} for i in boxes[1]["units"])
+    assert all(gases(i) <= {"O2", "MA4", "VAC"} for b in (boxes[0], boxes[2]) for i in b["units"])
+    assert all(abs(b["xy"][0] - x) < 1.6 and 6.0 <= b["xy"][1] <= 8.4 for b, x in zip(boxes, (3.2, 7.2, 19.2)))       # in the corridor, at the box
+    unused = [i for i in R["items"] if i["code"] == "L-DRAWN-BOX-UNUSED"]
+    assert len(unused) == 1 and AV1 in unused[0]["message"] and unused[0]["level"] == "confirm"
+    # nothing is used before the engineer accepts: the first card about the boxes offers the drawn ones
+    ans0 = {k: v for k, v in ans.items() if k != "valve_boxes"}
+    R0 = PR.propose(S, rec, ans0)
+    card = next(c for c in R0["cards"] if c["kind"] == "valve_box")
+    assert sum(1 for s in card["subjects"] if s["block_basis"].startswith("drawn valve box")) == 3
+    assert not any(b["accepted"] for b in R0["valve_boxes"])

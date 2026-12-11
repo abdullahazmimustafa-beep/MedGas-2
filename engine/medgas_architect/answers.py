@@ -69,6 +69,8 @@ def to_project(answers, project=None):
         project["legend_answers"] = dict(project.get("legend_answers") or {}, **answers["legend"])
         if answers["legend"].get("frames"):
             project["frame_answers"] = list(answers["legend"]["frames"])
+        if answers["legend"].get("floor_parts"):          # what lies outside a floor's sheet frame (understand/frames.py)
+            project["floor_part_answers"] = dict(answers["legend"]["floor_parts"])
     ov = []
     for r in answers.get("regions", []):
         ov.append({"floor": r["floor"], "region": r["region"], **_entry(r, r["kind"])})

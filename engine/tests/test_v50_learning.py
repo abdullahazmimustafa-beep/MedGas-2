@@ -144,3 +144,73 @@ def test_the_legend_stop_reason_names_no_internal_file():
     assert "questions.json" not in src[i:i + 300] and "Answer the legend questions and run again." in src[i:i + 300]
     api = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "medgas_architect", "api.py"), encoding="utf-8").read()
     assert '"open": list((lg.get("stage") or lg).get("why_not_ready") or [])' in api
+
+
+# ---- fix round of 2026-12-11: unknown blocks learned by content, the engineer's free text kept and never applied
+
+def _unknown_drawing(tmp_path, name, block_name, variant=False):
+    """One ward floor with a block that is no legend block, on a gas layer, drawn three times."""
+    p = str(tmp_path / name)
+    truth = make_e5(p, [WARD_FLOOR], save=False)
+    doc = truth["doc"]
+    doc.layers.add("O2")
+    blk = doc.blocks.new(block_name)
+    blk.add_lwpolyline([(0, 0), (0.3, 0), (0.3, 0.15), (0, 0.15)], close=True)
+    blk.add_text("O2", height=0.03).set_placement((0.05, 0.05)); blk.add_text("VAC", height=0.03).set_placement((0.2, 0.05))
+    if variant:
+        blk.add_circle((0.15, 0.075), 0.05); blk.add_circle((0.25, 0.075), 0.02)
+    for x in (2.0, 8.0, 14.0):
+        doc.modelspace().add_blockref(block_name, (x, 0.3), dxfattribs={"layer": "O2"})
+    doc.saveas(p)
+    return p
+
+
+def _stage2(p, tmp_path, tag, store, answers):
+    out = tmp_path / tag
+    project = dict(PROJECT, drawn_pipes_out=True, learning_store=store, learning_date="2026-12-11", question_pictures=False, legend_answers=answers)
+    model = understand(p, out, unit="m", project=project, maps=False)
+    return LM.run_stage(p, out, load_state(out), model, project, pictures=False)
+
+
+def test_an_unknown_block_is_learned_by_its_content_not_by_its_name(tmp_path):
+    WT2 = "Wall Trunk 2 GASES O2. VAC"
+    store = str(tmp_path / "store.json")
+    a = _unknown_drawing(tmp_path, "a.dxf", "OLD MODULE 2 GAS")
+    st = _stage2(a, tmp_path, "a1", store, {})
+    assert [c["subjects"][0]["key"] for c in st["R"]["cards"] if c["kind"] == "unknown_block"] == ["OLD MODULE 2 GAS"]
+    _stage2(a, tmp_path, "a2", store, {"legend_blocks": {"OLD MODULE 2 GAS": WT2}})                  # the engineer answers
+    entries = [e for e in LN.Store.load(store).entries.values() if e["kind"] == "unknown_block"]
+    assert len(entries) == 1 and set(entries[0]["evidence"]) == {"fingerprint"} and "OLD MODULE 2 GAS" in entries[0]["text"] and WT2 in entries[0]["text"]
+    # the same content on another drawing, under another name: not asked again, and marked learned
+    b = _unknown_drawing(tmp_path, "b.dxf", "MOD-2G (copy)")
+    st = _stage2(b, tmp_path, "b1", store, {})
+    assert not [c for c in st["R"]["cards"] if c["kind"] == "unknown_block"]
+    assert [(x["kind"], x["subject"], x["answer"]) for x in st["learned"]["applied"] if x["kind"] == "unknown_block"] == [("unknown_block", "MOD-2G (copy)", WT2)]
+    assert sum(1 for u in st["R"]["units"] if u["drawn"] and u["block"] == WT2) == 3
+    # another content under the first name: asked again
+    c = _unknown_drawing(tmp_path, "c.dxf", "OLD MODULE 2 GAS", variant=True)
+    st = _stage2(c, tmp_path, "c1", store, {})
+    assert [c_["subjects"][0]["key"] for c_ in st["R"]["cards"] if c_["kind"] == "unknown_block"] == ["OLD MODULE 2 GAS"]
+
+
+def test_free_text_alone_is_kept_listed_and_never_applied(tmp_path):
+    store = str(tmp_path / "store.json")
+    a = _unknown_drawing(tmp_path, "a.dxf", "OLD MODULE 2 GAS")
+    st = _stage2(a, tmp_path, "a1", store, {})
+    card_ = next(c for c in st["R"]["cards"] if c["kind"] == "unknown_block")
+    corr = next(c for c in st["R"]["cards"] if c["kind"] == "corridors")
+    st = _stage2(a, tmp_path, "a2", store, {"descriptions": {card_["id"]: "a two-gas wall module of the old ward, same as the trunk", corr["id"]: "the long middle strip"}})
+    q = json.loads((tmp_path / "a2" / "questions.json").read_text())
+    assert q["summary"]["described"] == 2 and q["summary"]["open"] == q["summary"]["cards"] - 2
+    got = next(c for c in q["cards"] if c["id"] == card_["id"])
+    assert got["described"].startswith("a two-gas wall module")                       # still there: he can answer it later
+    assert not [u for u in st["R"]["units"] if u["drawn"]] and st["ready"] is False    # the words unblock nothing
+    items = [i for i in st["stage"]["items"] if i["code"] == "L-DESCRIBED"]
+    assert len(items) == 2 and all("described by the engineer, not applied automatically" in i["message"] for i in items)
+    notes = [e for e in LN.Store.load(store).entries.values() if e["kind"] == "description"]
+    assert len(notes) == 2 and all(e["state"] == "described" and e["text"].startswith("Engineer's description, not applied automatically") for e in notes)
+    assert any(r["kind"] == "description" for r in LN.Store.load(store).listing())
+    # on another drawing the description answers nothing
+    b = _unknown_drawing(tmp_path, "b.dxf", "OLD MODULE 2 GAS")
+    st = _stage2(b, tmp_path, "b1", store, {})
+    assert [c["kind"] for c in st["R"]["cards"]].count("unknown_block") == 1 and st["learned"]["applied"] == []

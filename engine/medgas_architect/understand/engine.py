@@ -74,8 +74,15 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
     f, unit_ev = FL.determine_unit(d, unit or project.get("unit"))
     from . import frames as FR                             # 5.0: sheet frames and far-off entities leave the reading
     d, frame_report = FR.clean(d, f, project.get("frame_answers"))
+    from . import drawn_pipes as DP
+    pipes = []
+    if project.get("drawn_pipes_out"):                     # 5.0 (legend mode): pipes already drawn are not walls
+        d, pipes = DP.split(d)
     floors = [x for x in FL.find_floors(d, f)]
+    # a detail drawn outside a floor's sheet frame: asked; cut from the floor when the engineer says so
+    outside_sheets = FR.bound_floors(floors, frame_report, d, f, project.get("floor_part_answers"))
     plan_floors = [x for x in floors if not x.auxiliary]
+    drawn_pipes = DP.measure(pipes, floors, f) if project.get("drawn_pipes_out") else None
     # Room labels no vocabulary reads go to the agent once per distinct text (never per room).
     RM.LABEL_OVERRIDES.clear()
     RM.LABEL_SOURCE.clear()
@@ -164,7 +171,8 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
         "answers": answers_info,
         "frames": {"rectangles": [dict(r, bbox=list(r["bbox"])) for r in frame_report["rectangles"] if r["verdict"] in ("frame", "uncertain")],
                    "questions": frame_report["questions"], "far_off": frame_report["far_off"],
-                   "removed_segments": frame_report["removed_segments"]},
+                   "removed_segments": frame_report["removed_segments"], "outside_sheets": outside_sheets},
+        "drawn_pipes": drawn_pipes,
         "pictures": pictures["entries"],
         "registry_summary": summ,
         "programme": {"by_department": programme, "approved": approved,
@@ -178,7 +186,8 @@ def understand(dxf, outdir, *, unit=None, project=None, provider=None, decisions
     (out / "understanding.json").write_text(json.dumps(model, indent=1, ensure_ascii=False, default=str))
     (out / "demand-registry.json").write_text(json.dumps(DM.registry_json(demands), indent=1, ensure_ascii=False, default=str))
     with open(out / "state.pkl", "wb") as fh:
-        pickle.dump({"drawing": d, "f": f, "floors": floors, "spaces": spaces, "classes": classes, "demands": demands}, fh)
+        pickle.dump({"drawing": d, "f": f, "floors": floors, "spaces": spaces, "classes": classes, "demands": demands,
+                     "drawn_pipes": drawn_pipes, "drawn_pipe_segments": pipes}, fh)
     if maps:
         from . import maps as M
         (out / "maps").mkdir(exist_ok=True)

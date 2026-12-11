@@ -28,6 +28,14 @@ Thresholds, all provisional (no measured evidence yet; they live here with their
   DOUBLE_GAP_M 1.0 two rectangles this close are the two faces of one wall or a double frame
   DOOR_NEAR_M 0.6  a door symbol this near an edge stands on it
   FAR_GAP_M 1000   wider than any building (the engine's own MAX_BLOCK_M assumption)
+  SHEET_SHARE 0.8  a removed frame holding at least this share of a floor's line work is that floor's sheet
+
+A floor's sheet (``bound_floors``): the floor finder joins what lies within its closing distance, so a detail drawn just
+outside a sheet frame (a plant layout above the sheet) joins the floor. The smallest removed frame that holds at least
+SHEET_SHARE of the floor's line work (counted in occupied 1 m cells) is the floor's sheet; what the floor's region holds
+outside it is a question for the engineer ("is this part of the floor?", with "not part of the floor" suggested). Only
+his answer cuts the floor at the frame; unanswered, the floor stays as read. A small framed box beside a plan holds too
+little of the plan and raises nothing.
 """
 from __future__ import annotations
 
@@ -46,6 +54,7 @@ DOUBLE_GAP_M = 1.0
 DOOR_NEAR_M = 0.6
 FAR_GAP_M = 1000.0
 ANSWER_MATCH_M = 0.5
+SHEET_SHARE = 0.8
 PIECE_M = 1.0
 
 
@@ -55,13 +64,28 @@ def _array(d):
 
 
 def _merge(lines, tol):
-    """lines: [(c, a, b)] (constant coordinate, span). Collinear touching or overlapping pieces become one."""
-    out = []
-    for c, a, b in sorted(lines, key=lambda l: (round(l[0] / tol), l[1], l[2])):
-        if out and abs(out[-1][0] - c) <= tol and a <= out[-1][2] + tol:
-            out[-1][2] = max(out[-1][2], b)
-        else:
-            out.append([c, a, b])
+    """lines: [(c, a, b)] (constant coordinate, span). Collinear touching or overlapping pieces become one.
+    Pieces are grouped by their constant coordinate first (within ``tol`` of the group's first), then joined along the
+    span inside a group only: two lines at almost the same coordinate with separate spans (the frame edges of two
+    sheets side by side) stay two lines."""
+    out, group = [], []
+
+    def flush():
+        cur = None
+        for c, a, b in sorted(group, key=lambda l: (l[1], l[2], l[0])):
+            if cur is not None and a <= cur[2] + tol:
+                cur[2] = max(cur[2], b)
+            else:
+                cur = [c, a, b]
+                out.append(cur)
+
+    for l in sorted(lines):
+        if group and l[0] - group[0][0] > tol:
+            flush()
+            group = []
+        group.append(l)
+    if group:
+        flush()
     return out
 
 
@@ -215,8 +239,39 @@ def find_frames(d, f, answers=None):
                 if gap < CLEAR_M:
                     why.append(f"the plan comes within {max(gap, 0):.1f} m of it")
                 rec.update(verdict="uncertain", basis="; ".join(why))
-        rec["title"] = title if rec.get("verdict") == "frame" else None
+        rec["title"] = title
+        rec["_strip"] = strip
+        rec["_free"] = edges_touched == 0 and n_door == 0
         out[R] = rec
+    # the lines of one frame: a rectangle the rules above left uncertain, with nothing attached to it and no door on it,
+    # is a frame when it is the next line of a multi-line frame (within DOUBLE_GAP_M of a frame on every side), or when
+    # every edge of it lies on a frame's edge or in that frame's title strip (the drawing field above a title strip)
+    changed = True
+    while changed:
+        changed = False
+        for R in sorted(out):
+            rec = out[R]
+            if rec["verdict"] != "uncertain" or not rec["_free"]:
+                continue
+            why = None
+            for Q in sorted(out):
+                q = out[Q]
+                if Q == R or q["verdict"] != "frame":
+                    continue
+                if max(abs(Q[0] - R[0]), abs(Q[1] - R[1]), abs(Q[2] - R[2]), abs(Q[3] - R[3])) * f <= DOUBLE_GAP_M:
+                    why = "a line of a multi-line frame (nothing is attached to it, no door stands on it)"
+                    break
+                st = q["_strip"]
+                if st is not None and all(abs(R[i] - Q[i]) <= tol or (st[i % 2] - tol <= R[i] <= st[i % 2 + 2] + tol) for i in range(4)):
+                    why = "formed by a frame and the top line of its title strip"
+                    break
+            if why:
+                rec.update(verdict="frame", basis=why)
+                changed = True
+    for rec in out.values():
+        rec.pop("_free", None); rec.pop("_strip", None)
+        if rec["verdict"] != "frame":
+            rec["title"] = None
     # a rectangle just outside a frame is a frame too only by its own test; the engineer's answers settle the rest
     for a in answers or []:
         for R, rec in out.items():
@@ -312,3 +367,68 @@ def clean(d, f, answers=None):
     rep["far_off"] = far
     rep["removed_segments"] = int(drop.sum()) if drop is not None else 0
     return d2, rep
+
+
+def bound_floors(floors, report, d, f, answers=None):
+    """What a plan floor's region holds outside its sheet frame (module docstring), and the engineer's word on it.
+    ``answers``: {key: "outside" | "floor"}. Unanswered, the floor stays as read and the part is a question (the frame is
+    evidence, the decision is the engineer's); answered "outside", ``floor.bbox`` is cut at the frame on that side (in
+    place). Returns [{"key", "floor", "floor_id", "side", "bbox", "bbox_m", "segments", "blocks": [names], "texts",
+    "answer": None | "outside" | "floor"}], sorted."""
+    answers = answers or {}
+    frames = [tuple(r["bbox"]) for r in report.get("rectangles", []) if r["verdict"] == "frame"]
+    if not frames or not len(d.segments):
+        return []
+    A = _array(d)
+    mx = (A[:, 0] + A[:, 2]) / 2; my = (A[:, 1] + A[:, 3]) / 2
+    tol = TOL_M / f
+    out = []
+    for fl in floors:
+        if fl.auxiliary:
+            continue
+        b = fl.bbox
+        infl = (mx >= b[0]) & (mx <= b[2]) & (my >= b[1]) & (my <= b[3])
+        if not infl.any():
+            continue
+        # the share is counted in occupied 1 m cells, not in segments: a detail drawn with very fine line work (a
+        # plant copied from a maker's drawing) must not outweigh the plan
+        cell = 1.0 / f
+        cells = lambda m: len(set(zip(((mx[m] - b[0]) // cell).astype(int).tolist(), ((my[m] - b[1]) // cell).astype(int).tolist())))
+        n = cells(infl)
+        best = None
+        for R in sorted(frames, key=lambda R: ((R[2] - R[0]) * (R[3] - R[1]), R)):
+            if R[0] <= b[0] + tol and R[1] <= b[1] + tol and R[2] >= b[2] - tol and R[3] >= b[3] - tol:
+                continue                                    # holds the whole region: bounds nothing
+            inside = infl & (mx >= R[0] - tol) & (mx <= R[2] + tol) & (my >= R[1] - tol) & (my <= R[3] + tol)
+            if inside.any() and cells(inside) >= SHEET_SHARE * n:
+                best = (R, inside)
+                break
+        if best is None:
+            continue
+        R, inside = best
+        cut = [max(b[0], R[0]), max(b[1], R[1]), min(b[2], R[2]), min(b[3], R[3])]
+        new = list(b)
+        for side, box, i in (("above", (b[0], cut[3], b[2], b[3]), 3), ("below", (b[0], b[1], b[2], cut[1]), 1),
+                             ("left", (b[0], cut[1], cut[0], cut[3]), 0), ("right", (cut[2], cut[1], b[2], cut[3]), 2)):
+            if box[2] - box[0] <= tol or box[3] - box[1] <= tol:
+                continue
+            m = infl & ~inside & (mx >= box[0]) & (mx <= box[2]) & (my >= box[1]) & (my <= box[3])
+            blocks = sorted(x.name for x in d.blocks if x.depth == 0 and box[0] <= x.centre[0] <= box[2] and box[1] <= x.centre[1] <= box[3])
+            texts = sum(1 for t in d.texts if t.owner is None and box[0] <= t.x <= box[2] and box[1] <= t.y <= box[3])
+            if not m.any() and not blocks:
+                continue                                    # nothing drawn there (texts alone: a sheet title)
+            xs = np.concatenate([A[m, 0], A[m, 2]]) if m.any() else np.array([box[0], box[2]])
+            ys = np.concatenate([A[m, 1], A[m, 3]]) if m.any() else np.array([box[1], box[3]])
+            bb = [float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())]
+            bbm = [round(v * f, 2) for v in bb]
+            key = f"{fl.name}|{side}|" + "|".join(str(v) for v in bbm)
+            ans = answers.get(key) if answers.get(key) in ("outside", "floor") else None
+            out.append({"key": key, "floor": fl.name, "floor_id": fl.id, "side": side, "bbox": bb, "bbox_m": bbm,
+                        "segments": int(m.sum()), "blocks": blocks, "texts": texts, "answer": ans,
+                        "rule": "drawn outside the sheet frame that holds the floor's plan: asked; not part of the floor when answered so"})
+            if ans == "outside":
+                new[i] = cut[i]
+        if tuple(new) != tuple(b):
+            fl.bbox = tuple(new)
+            fl.notes = list(fl.notes) + [f"cut at its sheet frame as the engineer answered ({', '.join(str(round(v * f, 2)) for v in R)} m)"]
+    return sorted(out, key=lambda o: (o["floor"], o["side"]))

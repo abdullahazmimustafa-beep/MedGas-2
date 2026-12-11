@@ -105,6 +105,34 @@
       "type": "string"
      }
     },
+    "floor_parts": {
+     "type": "object",
+     "description": "line work a floor's region holds outside its sheet frame: {key: outside | floor}",
+     "additionalProperties": {
+      "enum": [
+       "outside",
+       "floor"
+      ]
+     }
+    },
+    "descriptions": {
+     "type": "object",
+     "description": "the engineer's free text on a legend question, by card id: stored and listed, never applied automatically",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "drawn_pipes": {
+     "type": "object",
+     "description": "pipes already drawn in the drawing: {\"drawing\": calculation_only | route_anew | stop}",
+     "additionalProperties": {
+      "enum": [
+       "calculation_only",
+       "route_anew",
+       "stop"
+      ]
+     }
+    },
     "corridors": {
      "type": "array",
      "items": {

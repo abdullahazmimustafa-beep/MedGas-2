@@ -7,7 +7,8 @@
 An answer is stored with its case signature: the question kind and the exact evidence the question rested on (for
 example ``room_block`` + the room kind and the candidate blocks). Only questions whose evidence does not belong to one
 drawing are stored (``card["signature"]["reusable"]``: the block of a room kind, the capacity of a bridge or column, the
-placing rule of a room kind, a look-alike legend block). Corridors, risers, valve boxes and sheet frames are always
+placing rule of a room kind, a look-alike legend block, an unknown block by the fingerprint of its content: the same
+content on another drawing is not asked again, another content under the same name is). Corridors, risers, valve boxes and sheet frames are always
 asked per drawing.
 
 Reuse: on another drawing a card is answered from the store only when its signature is exactly a stored one and that
@@ -40,6 +41,9 @@ def _text(kind, evidence, answer):
     if kind == "unit_place":
         how = "one unit at each drawn patient position" if e.get("basis") == "bed head" else "one unit on the wall facing the door when no position is drawn (assumed)"
         return f"'{e.get('room_kind')}' rooms: {how}: {'placed' if answer == 'accept' else 'not placed'}"
+    if kind == "unknown_block":
+        what = {"none": "not a medical-gas item", "plant": "plant or source equipment"}.get(answer, f"the standard block {answer}")
+        return f"A block with this content (first met as '{e.get('first_name', '?')}') is: {what}"
     if kind == "legend_block":
         return f"A block close to {', '.join(e.get('candidates') or [])} (drawn as '{e.get('block_name')}') is: {answer}"
     return f"{kind}: {answer}"
@@ -77,7 +81,7 @@ class Store:
         if e is None:
             self.entries[sid] = {"kind": sig["kind"], "evidence": sig["evidence"], "subject": card["subjects"][0]["key"],
                                  "writes": card["writes"], "state": "active", "answers": [row], "sources": [source],
-                                 "times_applied": 0, "text": _text(sig["kind"], sig["evidence"], answer)}
+                                 "times_applied": 0, "text": _text(sig["kind"], dict(sig["evidence"], first_name=card["subjects"][0]["key"]), answer)}
             return sid
         if any(a["answer"] == answer for a in e["answers"]):
             if source not in e["sources"]:
@@ -87,7 +91,19 @@ class Store:
         if source not in e["sources"]:
             e["sources"].append(source)
         e["state"] = "DISPUTED"
-        e["text"] = "DISPUTED: " + " / ".join(_text(e["kind"], e["evidence"], a["answer"]) for a in e["answers"])
+        e["text"] = "DISPUTED: " + " / ".join(_text(e["kind"], dict(e["evidence"], first_name=e["subject"]), a["answer"]) for a in e["answers"])
+        return sid
+
+    def describe(self, card, text, source, date):
+        """Keep the engineer's free text on a question he did not answer. It is listed on the page and never applied: the
+        entry's kind is ``description`` and no card's signature leads to it."""
+        sig = card.get("signature") or {}
+        sid = signature_id("description", {"kind": sig.get("kind"), "evidence": sig.get("evidence"), "source": source})
+        subject = ", ".join(str(s_["key"]) for s_ in card["subjects"][:3])
+        self.entries[sid] = {"kind": "description", "evidence": {"question": sig.get("kind"), "subject": subject}, "subject": subject,
+                             "writes": None, "state": "described", "answers": [{"answer": text, "source": source, "date": date, "by": "engineer"}],
+                             "sources": [source], "times_applied": 0,
+                             "text": f"Engineer's description, not applied automatically ({sig.get('kind')}: {subject}): {text}"}
         return sid
 
     def settle(self, sid, answer, date, by="engineer"):
@@ -95,7 +111,7 @@ class Store:
         e = self.entries[sid]
         e["answers"] = [{"answer": answer, "source": "settled by the engineer", "date": date, "by": by}]
         e["state"] = "active"
-        e["text"] = _text(e["kind"], e["evidence"], answer)
+        e["text"] = _text(e["kind"], dict(e["evidence"], first_name=e["subject"]), answer)
 
     def delete(self, sid):
         self.entries.pop(sid, None)
@@ -130,7 +146,7 @@ def apply_learned(cards, answers, store, run_key=None):
     used, disputed = [], []
     for c in cards:
         sid, e = store.lookup(c)
-        if e is None or _has(out, c):
+        if e is None or _has(out, c) or e.get("kind") == "description":
             continue
         if e["state"] != "active":
             disputed.append({"signature_id": sid, "kind": e["kind"], "subject": c["subjects"][0]["key"], "answers": [a["answer"] for a in e["answers"]]})

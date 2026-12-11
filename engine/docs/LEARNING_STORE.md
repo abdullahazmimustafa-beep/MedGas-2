@@ -23,7 +23,7 @@ application lists it, and lets the engineer edit, settle and delete entries with
 | Field | Meaning |
 |---|---|
 | signature id | first 20 hex digits of SHA-256 over `{"kind", "evidence"}` (keys sorted): the case signature |
-| `kind` | question kind: `room_block`, `unit_capacity`, `unit_place`, `legend_block` (only these are stored) |
+| `kind` | question kind: `room_block`, `unit_capacity`, `unit_place`, `legend_block`, `unknown_block` (evidence: the fingerprint of the block's content), or `description` (the engineer's free text on a question: state `described`, listed, never applied) |
 | `evidence` | the exact evidence the question rested on; any difference is another case |
 | `state` | `active` (reused on an exact match) or `DISPUTED` (two different answers: never applied, asked again) |
 | `answers` | one row when active; every differing answer when disputed, each with source drawing, date and who |

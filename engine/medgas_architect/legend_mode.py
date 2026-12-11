@@ -84,6 +84,10 @@ def picture(card, state, path, proposal=None, px=1100):
         ax.imshow(img, origin="lower", extent=(sp.origin[0] + c0 * sp.cell, sp.origin[0] + (c0 + sub.shape[1] * step) * sp.cell,
                                                sp.origin[1] + r0 * sp.cell, sp.origin[1] + (r0 + sub.shape[0] * step) * sp.cell), zorder=1)
     ax.add_collection(LineCollection(S.reshape(-1, 2, 2), colors="#333333", linewidths=0.4, zorder=2))
+    if pic.get("pipes"):                                    # the pipes already drawn (taken out of the line work), in colour
+        P = [p for p in state.get("drawn_pipe_segments") or [] if min(p[0], p[2]) <= x1 and max(p[0], p[2]) >= x0 and min(p[1], p[3]) <= y1 and max(p[1], p[3]) >= y0]
+        if P:
+            ax.add_collection(LineCollection([[(p[0], p[1]), (p[2], p[3])] for p in P], colors="#d81b60", linewidths=1.6, zorder=3))
     for b in pic.get("units") or []:
         ax.add_patch(Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1], fill=True, facecolor="#00b7c7", edgecolor="#005f6b", linewidth=1.0, zorder=3))
     if pic.get("outline"):
@@ -147,6 +151,11 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
                 break
             answers = answers2
             R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project))
+        if not answers.get("_recommended") and (project or {}).get("learning_record", True):
+            import datetime                                  # the engineer's free text: kept and listed, never applied
+            for dsc in R.get("described") or []:
+                c = next(c for c in R["cards"] if c["id"] == dsc["card"])
+                store.describe(c, dsc["text"], source=Path(str(arch)).name, date=(project or {}).get("learning_date") or datetime.date.today().isoformat())
         LN.mark_learned(R, learned["applied"])
         for c in R["cards"]:                                # a disputed or earlier answer is shown as a proposal
             LN.annotate(c, store)
@@ -157,7 +166,9 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
     for c in cards:
         by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + 1
     doc = {"format": "medgas-questions/1.0", "stage": "legend", "page_size": PAGE_SIZE,
-           "summary": {"cards": len(cards), "by_kind": dict(sorted(by_kind.items())), "without_suggestion": sum(1 for c in cards if not c["suggestion"])},
+           "summary": {"cards": len(cards), "by_kind": dict(sorted(by_kind.items())), "without_suggestion": sum(1 for c in cards if not c["suggestion"]),
+                       # a question the engineer described in his own words keeps its default and no longer waits
+                       "described": sum(1 for c in cards if c.get("described")), "open": sum(1 for c in cards if not c.get("described"))},
            "cards": cards}
     _json(out / "questions.json", doc)
     if pictures:
@@ -177,7 +188,8 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
                                  "openings": len(a["openings"]),
                                  "access": {s: sum(1 for x in a["access"].values() if x["state"] == s) for s in sorted({x["state"] for x in a["access"].values()})}}
                            for fid, a in R["analysis"].items()},
-             "items": R["items"], "ready": ready, "why_not_ready": R["why_not_ready"], "questions": doc["summary"],
+             "items": R["items"], "stop": R.get("stop"), "plant": R.get("plant") or {}, "kept": kept_as_placed(R, rec, lib, state),
+             "ready": ready, "why_not_ready": R["why_not_ready"], "questions": doc["summary"],
              "learned": learned, "answers_used": answers}
     _json(out / "legend-stage.json", stage)
     res = {"R": R, "ready": ready, "stage": stage, "answers": answers, "learned": learned, "recognised": rec}
@@ -185,6 +197,107 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
         res["equipment"] = FLg.equipment(state, R, lib)
         res["masks"] = FLg.corridor_masks(state, R)
     return res
+
+
+def kept_as_placed(R, rec, lib, state):
+    """What the drawing already holds of the legend and what becomes of it: counts by role of the recognised blocks on
+    the floors, the drawn units used as placed and the drawn valve boxes accepted so far."""
+    floors = [fl for fl in state["floors"] if not fl.auxiliary and fl.id in state["spaces"]]
+    mid = lambda r: ((r["bbox"][0] + r["bbox"][2]) / 2, (r["bbox"][1] + r["bbox"][3]) / 2)
+    on = lambda r: any(fl.bbox[0] <= mid(r)[0] <= fl.bbox[2] and fl.bbox[1] <= mid(r)[1] <= fl.bbox[3] for fl in floors)
+    by_role = {}
+    for r in R["found"]:
+        role = lib.by_name[r["block"]]["role"]
+        e = by_role.setdefault(role, {"on_floors": 0, "outside_floors": 0})
+        e["on_floors" if on(r) else "outside_floors"] += 1
+    return {"by_role": dict(sorted(by_role.items())),
+            "units_kept_as_placed": sum(1 for u in R["units"] if u.get("drawn")),
+            "valve_boxes_drawn": by_role.get("valve_box", {}).get("on_floors", 0),
+            "valve_boxes_kept_as_placed": sum(1 for b in R["valve_boxes"] if b.get("drawn") and b["accepted"]),
+            "valve_boxes_note": "a drawn valve box is offered with the units nearest to it once the floor's corridors and riser are settled; it is used when accepted",
+            "shaft_marks": by_role.get("shaft_mark", {}).get("on_floors", 0),
+            "plant_answered": sum((R.get("plant") or {}).values())}
+
+
+def check(arch, out, *, unit, project=None, cache_dir=None):
+    """The drawing check of the legend mode (the app's check stage for a 5.0 project): read the drawing, recognise the
+    standard blocks, and say what will be asked. Nothing is routed, nothing is answered, no picture is drawn and the
+    learning store is not touched. Returns a JSON-safe report in the legend's own terms (no marked-drawing vocabulary):
+
+      {"mode": "legend", "ready": True, "floors": [...], "frames": {...}, "outside_sheets": [...],
+       "recognised": [{"block", "role", "unit_type", "count", "evidence": {level: n}, "floors": {name: n}, "gases"}],
+       "to_ask": [{"name", "count", "kind": "legend_block" | "unknown_block", "reason" | "clues", "candidates", "floors", "where"}],
+       "outside_floors": [{"name", "count"}], "drawn_pipes": {...} | None, "pipes_question": bool,
+       "questions": {"cards", "by_kind"}, "items": [...], "counts": {...}, "seconds"}"""
+    import time
+    from .understand.engine import understand, load_state
+    from .legend.recognise import summary as rec_summary
+    t0 = time.time()
+    out = Path(out); out.mkdir(parents=True, exist_ok=True)
+    project = dict(project or {}, door_swings=True, drawn_pipes_out=True)
+    model = understand(str(arch), out, unit=unit, project=project, cache_dir=cache_dir, maps=False)
+    state = load_state(out)
+    lib = library.load()
+    f = state["f"]
+    rec = _recognise(arch, f)
+    R = PR.propose(state, rec, {}, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project))
+    floors = [fl for fl in state["floors"] if not fl.auxiliary and fl.id in state["spaces"]]
+    fl_of = lambda xy: next((fl for fl in floors if fl.bbox[0] <= xy[0] <= fl.bbox[2] and fl.bbox[1] <= xy[1] <= fl.bbox[3]), None)
+    mid = lambda r: ((r["bbox"][0] + r["bbox"][2]) / 2, (r["bbox"][1] + r["bbox"][3]) / 2)
+    name_of = lambda xy: (lambda fl: fl.name if fl else "outside the floors")(fl_of(xy))
+    recog = {}
+    for r in rec:
+        if not r["block"]:
+            continue
+        b = lib.by_name[r["block"]]
+        e = recog.setdefault(b["name"], {"block": b["name"], "role": b["role"], "unit_type": b.get("unit_type"), "gases": list(b.get("gases") or []),
+                                         "count": 0, "evidence": {}, "floors": {}, "drawn_as": {}})
+        e["count"] += 1
+        ev = r["evidence"] + (" (content close to the legend's)" if r.get("content") == "close" else "")
+        e["evidence"][ev] = e["evidence"].get(ev, 0) + 1
+        e["floors"][name_of(mid(r))] = e["floors"].get(name_of(mid(r)), 0) + 1
+        e["drawn_as"][r["name"]] = e["drawn_as"].get(r["name"], 0) + 1
+    order = {b["name"]: i for i, b in enumerate(lib.blocks)}
+    to_ask, outside = {}, {}
+    for r in rec:
+        clues = r.get("gas_clues") or []
+        if r["block"] or not (r["question"] or clues) or (not r["question"] and r.get("role_by_name") == "annotation"):
+            continue
+        fl = fl_of(mid(r))
+        if fl is None and not r["question"]:
+            outside[r["name"]] = outside.get(r["name"], 0) + 1
+            continue
+        e = to_ask.setdefault(r["name"], {"name": r["name"], "count": 0, "kind": "legend_block" if r["question"] else "unknown_block",
+                                          "reason": (r["question"] or {}).get("reason"), "clues": clues, "candidates": list(r["candidates"]),
+                                          "floors": {}, "where": []})
+        e["count"] += 1
+        e["floors"][name_of(mid(r))] = e["floors"].get(name_of(mid(r)), 0) + 1
+        if len(e["where"]) < 60:
+            e["where"].append({"floor": fl.id if fl else None, "xy": [round(mid(r)[0], 3), round(mid(r)[1], 3)], "id": r["handle"], "name": r["name"]})
+    by_kind = {}
+    for c in R["cards"]:
+        by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + 1
+    fr = model.get("frames") or {}
+    units = sum(e["count"] for e in recog.values() if e["role"] == "terminal_unit")
+    rep = {"mode": "legend", "ready": True,
+           "floors": [{"id": fl.id, "name": fl.name} for fl in floors],
+           "frames": {"removed": sum(1 for x in fr.get("rectangles", []) if x["verdict"] == "frame"), "asked": len(fr.get("questions") or []),
+                      "removed_segments": fr.get("removed_segments", 0)},
+           "outside_sheets": [{k: v for k, v in o.items() if k != "bbox"} for o in fr.get("outside_sheets") or []],
+           "recognised": sorted(recog.values(), key=lambda e: order[e["block"]]),
+           "recognition": rec_summary(rec),
+           "to_ask": sorted(to_ask.values(), key=lambda e: (e["kind"], -e["count"], e["name"])),
+           "outside_floors": [{"name": k, "count": v} for k, v in sorted(outside.items())],
+           "drawn_pipes": state.get("drawn_pipes"), "pipes_question": any(c["kind"] == "drawn_pipes" for c in R["cards"]),
+           "questions": {"cards": len(R["cards"]), "by_kind": dict(sorted(by_kind.items()))},
+           "kept": kept_as_placed(R, rec, lib, state),
+           "items": R["items"],
+           "counts": {"units": units, "valve_boxes": sum(e["count"] for e in recog.values() if e["role"] == "valve_box"),
+                      "standard_blocks": sum(e["count"] for e in recog.values()), "block_names_to_ask": len(to_ask),
+                      "questions": len(R["cards"]), "floors": len(floors)},
+           "seconds": round(time.time() - t0, 1)}
+    _json(out / "legend-check.json", rep)
+    return rep
 
 
 def plan_block(stage, state):
@@ -257,7 +370,7 @@ def settle_recommended(arch, out, *, unit, project=None, cache_dir=None, rounds=
     ``_recommended``): a test harness's answers, never the engineer's."""
     from .understand.engine import understand, load_state
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
-    project = dict(project or {}, door_swings=True)
+    project = dict(project or {}, door_swings=True, drawn_pipes_out=True)
     model = understand(str(arch), out, unit=unit, project=project, cache_dir=cache_dir, maps=False)
     state = load_state(out)
     rec = _recognise(arch, state["f"])

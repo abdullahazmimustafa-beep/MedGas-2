@@ -312,12 +312,46 @@ def read_legend(src):
     for b in blocks:
         key = json.dumps([b["fingerprint"]["types"], b["fingerprint"]["texts"]], sort_keys=True)
         twins.setdefault(key, []).append(b["name"])
-    return doc, {"format": "medgas-legend/1.0",
+    aliases, ambiguous = find_aliases(doc, blocks)
+    for b in blocks:
+        b["aliases"] = aliases[b["name"]]
+    return doc, {"format": "medgas-legend/1.1",
+                 "aliases_note": "aliases: other definitions of the legend file with the same fingerprint (the same block under an older name); "
+                                 "ambiguous_aliases: an old definition equal to several standard blocks, with its candidates",
+                 "ambiguous_aliases": ambiguous,
                  "source": {"file": Path(src).name, "sha256": hashlib.sha256(Path(src).read_bytes()).hexdigest()},
                  "units": {"metres_per_unit": unit_m, "note": "fingerprint sizes: 'size' in the legend drawing's units, 'size_m' in metres"},
                  "blocks": blocks,
                  "fingerprint_twins": sorted(v for v in twins.values() if len(v) > 1),
                  "problems": problems}
+
+
+ANONYMOUS = re.compile(r"^(\*|A\$C[0-9A-F]+$)", re.I)      # layouts, anonymous blocks and exporter-made names: not names
+
+
+def find_aliases(doc, blocks):
+    """({standard block: [old names]}, {old name: [standard blocks]}): the other definitions of the legend file that are
+    the same block under an older name: equal fingerprints (primitives after expanding nested blocks, texts, proportions:
+    the recognition's own "exact" test). A definition equal to several standard blocks is ambiguous: it is recorded with
+    its candidates and is an alias of none. Exporter-made names (A$C..., *U...) are not names and are left out."""
+    from medgas_architect.legend.recognise import ASPECT_TOL, _aspect_close
+    standard = {b["name"] for b in blocks}
+    limit = 2 * max(sum(b["fingerprint"]["types"].values()) for b in blocks)
+    aliases, ambiguous = {b["name"]: [] for b in blocks}, {}
+    for blk in doc.blocks:
+        name = blk.name
+        if name in standard or ANONYMOUS.match(name):
+            continue
+        fp = FP.of_block(doc, name, limit)
+        if fp is None or not fp["n_geometry"]:
+            continue
+        same = sorted(b["name"] for b in blocks if fp["types"] == b["fingerprint"]["types"] and fp["texts"] == b["fingerprint"]["texts"]
+                      and _aspect_close(fp["aspect"], b["fingerprint"]["aspect"], ASPECT_TOL))
+        if len(same) == 1:
+            aliases[same[0]].append(name)
+        elif same:
+            ambiguous[name] = same
+    return {k: sorted(v) for k, v in aliases.items()}, dict(sorted(ambiguous.items()))
 
 
 def write_legend_dxf(doc, names, out_path, unit_m):

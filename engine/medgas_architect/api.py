@@ -113,7 +113,7 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
         # 5.0: COMPLETE / INCOMPLETE first; the cards of questions.json (stage "legend") are what the engineer answers next
         lg = r.get("legend") or {}
         res["legend"] = {"status": lg.get("status", "INCOMPLETE"), "headline": lg.get("headline") or (r.get("stopped") or {}).get("reason"),
-                         "questions": str(out / "questions.json"), "open_questions": ((lg.get("stage") or lg).get("questions") or {}).get("cards"),
+                         "questions": str(out / "questions.json"), "open_questions": (lambda q: q.get("open", q.get("cards")))((lg.get("stage") or lg).get("questions") or {}),
                          "open": list((lg.get("stage") or lg).get("why_not_ready") or []),
                          "learned": ((lg.get("stage") or lg).get("learned") or {}).get("applied", []),
                          "recommended_answers": bool(lg.get("recommended_answers"))}

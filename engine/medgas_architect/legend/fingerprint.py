@@ -35,6 +35,22 @@ def _text(e):
         return ""
 
 
+def _ring(e):
+    """The outline points of a hatch in the drawing's coordinates. A hatch stores its outline in its own plane (OCS):
+    with the extrusion (0, 0, -1) that plane is mirrored, and the stored x is the negative of the drawn x."""
+    from ..understand.extract import _hatch_ring
+    ring = _hatch_ring(e)
+    if not ring:
+        return []
+    try:
+        if e.dxf.extrusion.z < 0:
+            ocs = e.ocs()
+            return [(w.x, w.y) for w in (ocs.to_wcs((p[0], p[1], 0.0)) for p in ring)]
+    except Exception:
+        pass
+    return list(ring)
+
+
 def _walk(entities, depth, state, limit):
     """Depth-first over entities, expanding INSERTs in place (world coordinates of the outermost container)."""
     for e in entities:
@@ -60,7 +76,7 @@ def _walk(entities, depth, state, limit):
 
 
 def of_entities(entities, limit=None):
-    from ..understand.extract import _entity_points_segments, obb_of, _hatch_ring
+    from ..understand.extract import _entity_points_segments, obb_of
     state = {"n": 0, "over": False, "nested": set(), "unreadable": 0}
     types, texts, pts, n_geo = {}, [], [], 0
     for e in _walk(entities, 0, state, limit):
@@ -72,8 +88,7 @@ def of_entities(entities, limit=None):
                 texts.append(s)
             continue
         if t == "HATCH":
-            ring = _hatch_ring(e)
-            p = list(ring) if ring else []
+            p = _ring(e)
         else:
             p, _ = _entity_points_segments(e)
         if p:
@@ -101,7 +116,7 @@ def of_block(doc, name, limit=None):
 
 def geometry_points(entities):
     """All geometry points of the entities (nested INSERTs expanded), for boxes."""
-    from ..understand.extract import _entity_points_segments, _hatch_ring
+    from ..understand.extract import _entity_points_segments
     state = {"n": 0, "over": False, "nested": set(), "unreadable": 0}
     pts = []
     for e in _walk(entities, 0, state, None):
@@ -109,8 +124,7 @@ def geometry_points(entities):
         if t in TEXT_TYPES:
             continue
         if t == "HATCH":
-            ring = _hatch_ring(e)
-            pts += list(ring) if ring else []
+            pts += _ring(e)
         else:
             pts += _entity_points_segments(e)[0]
     return pts

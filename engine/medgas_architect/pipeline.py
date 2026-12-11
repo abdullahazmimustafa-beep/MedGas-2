@@ -63,7 +63,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
     project = project or {}
     if legend:                                 # 5.0: the legend mode reads doors with their swings (understand/corridors.py)
-        project = dict(project, door_swings=True)
+        project = dict(project, door_swings=True, drawn_pipes_out=True)   # and takes pipes already drawn out of the wall reading
     cp = []
     t0 = time.time()
     from .rules import load_rules, RuleError
@@ -104,6 +104,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
             why = "; ".join(stage["stage"]["why_not_ready"]) or "no unit was accepted"
             reason = {"stage": "legend questions", "stopped": True, "questions": stage["stage"]["questions"],
                       "reason": f"INCOMPLETE: nothing is routed yet. Open: {why}. Answer the legend questions and run again."}
+            if stage["stage"].get("stop"):          # the engineer's own choice for a drawing that already has pipes
+                reason["reason"] = "INCOMPLETE: " + stage["stage"]["stop"]["reason"]
             cp.append(reason); _json(out / "checkpoints.json", cp)
             _json(out / "legend-result.json", {"status": "INCOMPLETE", "headline": reason["reason"], "stage": stage["stage"]})
             return {"understanding": model, "legend": stage["stage"], "stopped": reason, "mode": "legend"}

@@ -55,6 +55,46 @@ drawings and run on three earlier hospitals without their pipes; their generalis
   filled (`shows`), so the card text can state it. Before, the picture showed line work only and a click in a visible
   but unconfirmed corridor was refused ("no confirmed corridor within 3 m"). The transform is unchanged (a corridor-cell
   centre to pixels and back within 1 px).
+- **Fix round of 2026-12-11 (the first real drawing partly prepared with the legend; it is now a regression case, not
+  proof of generality).** Principle kept: what is not understood is asked as a picture question with ranked suggestions,
+  and may be described in free text; nothing is ignored and nothing proposed is used without an answer.
+  - *Check in legend terms* (`legend_mode.check`, `legend-check.json`): the application's check of a 5.0 project ran the
+    marked-drawing reader (units "outside every MG-ZONE polygon", blocks "ignored"). The legend check lists the standard
+    blocks by kind, count, floor and evidence, what will be asked, what was kept as placed, frames removed; no
+    marked-drawing item exists in it.
+  - *Old names from the legend file* (`tools/build_legend.py find_aliases`, `legend.json` 1.1 `aliases`,
+    `ambiguous_aliases`): other definitions of the legend file with the same fingerprint are the block's old names
+    (12 blocks have one). Evidence level "alias name" when the content is the legend's; an old name on a close older
+    drawing of the block, a block drawn at another size than the legend's (also under its exact name), and an old name
+    standing for several blocks are questions listing only their candidates, the likely one suggested. The fingerprint
+    itself was already invariant to scale, mirroring and rotation (tested again here).
+  - *Unknown blocks* (`recognise.py gas_clues`, `nearest`, `fingerprint_id`; card `unknown_block`): a block that is no
+    legend block but looks like medical gas (its layer, its name in the existing equipment vocabulary, outlet symbols or
+    gas texts inside it) is one question per block name, every place marked: the nearest legend blocks first (share of
+    primitives in common, with the reason), then the rest of the legend, "not a medical-gas item", "plant or source
+    equipment". Learned by the fingerprint of its content: the same content on another drawing is not asked again,
+    another content under the same name is. Blocks too large to fingerprint are asked on every drawing.
+  - *Free text* (`answers.legend.descriptions`, by card id): a question described in the engineer's words keeps its
+    default, is listed (`L-DESCRIBED`), is kept in the learning store as "Engineer's description, not applied
+    automatically", no longer counts as waiting (`questions.summary.open`) and unblocks nothing.
+  - *Placed blocks are kept*: a recognised terminal unit is a unit wherever it stands on a floor (before: only in a room
+    whose text reads as a legend room kind and whose block was answered); its room gets no proposal. Drawn valve boxes
+    are offered with the units nearest to each (nearest drawn box of the floor that carries the unit's gases) and used
+    when accepted; a drawn box no unit goes to is listed. A unit in no room the reading found is listed (`L-UNIT-NO-ROOM`).
+  - *Where a block stands*: hatches drawn in a mirrored plane (extrusion (0, 0, -1)) were read without their own
+    coordinate system, so a block's box reached to the mirror image of its place; a block is placed by the middle of
+    its geometry, not by its insertion point (a base point can lie far off).
+  - *Sheet frames* (`understand/frames.py`): the line merge swallowed the frame edges of sheets side by side whose
+    coordinates differed by a few centimetres (cause of three "uncertain" frames); every line of a multi-line frame
+    and the field above its title strip is a frame when nothing is attached to it and no door stands on it. What a
+    floor's region holds outside its sheet frame (a plant detail above the sheet) is a question (`floor_part`, "not part
+    of the floor" suggested; `answers.legend.floor_parts`); only the answer cuts the floor, and the blocks there wait.
+  - *Pipes already drawn* (`understand/drawn_pipes.py`): lines drawn directly on gas layers are never walls in legend
+    mode. A drawn network (at least 10 m on the floors AND reaching at least 2 placed units or boxes within 0.5 m; all
+    provisional) is asked about first (`drawn_pipes`: calculation only / route anew / stop); other such lines are listed
+    with their length (`L-GAS-LAYER-LINES`).
+  - Tests: `tests/test_v50_check.py`, and additions to `test_v50_legend.py`, `test_v50_frames.py`,
+    `test_v50_proposals.py`, `test_v50_learning.py`.
 - Thresholds of 5.0 are provisional and say so where they are defined.
 - Tests: `tests/test_v50_*.py`, builder `tests/synthetic_e5.py`.
 

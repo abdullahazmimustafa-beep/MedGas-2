@@ -59,8 +59,31 @@ class Legend:
         self.by_norm = {}
         for b in self.blocks:
             self.by_norm.setdefault(norm_name(b["name"]), []).append(b)
+        # old names of the same blocks, from the legend file itself (tools/build_legend.py find_aliases): exact, then normalised
+        self.by_alias, self.by_alias_norm = {}, {}
+        for b in self.blocks:
+            for a in b.get("aliases") or []:
+                self.by_alias.setdefault(a, []).append(b)
+                self.by_alias_norm.setdefault(norm_name(a), []).append(b)
+        for a, names in (data.get("ambiguous_aliases") or {}).items():
+            self.by_alias[a] = [self.by_name[n] for n in names if n in self.by_name]
+            self.by_alias_norm.setdefault(norm_name(a), []).extend(self.by_alias[a])
         self.unit_m = data["units"]["metres_per_unit"]
         self.max_primitives = max(sum(b["fingerprint"]["types"].values()) for b in self.blocks)
+
+    def aliased(self, name):
+        """The standard blocks an old name stands for ([] when it is no old name): the exact old name, else its
+        normalised form; a standard block's own normalised name is never an alias."""
+        if name in self.by_alias:
+            return list(self.by_alias[name])
+        n = norm_name(name)
+        if n in self.by_norm:
+            return []
+        seen, out = set(), []
+        for b in self.by_alias_norm.get(n, []):
+            if b["name"] not in seen:
+                seen.add(b["name"]); out.append(b)
+        return out
 
     def units_for_room_kind(self, kind):
         """Terminal-unit blocks whose description row names the room kind, in legend order."""
