@@ -33,6 +33,7 @@ SETTINGS = {
     "point_snap_m": 3.0,         # a clicked box point moves at most this far to the corridor network (riser_click_snap_m)
     "riser_avoid_m": 3.0,        # a riser suggested after a refusal lies farther than this from the refused point (the
                                  # click tolerance: anything nearer is the same place for the engineer and the router)
+    "max_failed": 2,             # after this many failed answers for one room only the edit stage, a click and free text
     "riser_min_share": 0.05,     # the router's own rule (grid.nearest_free_main): a riser joins a corridor piece that holds
                                  # at least this share of the floor's passable corridor cells
 }
@@ -108,9 +109,10 @@ def nearest_on(g, mask, xy, max_m=None):
     return (float(X[i]), float(Y[i])), dm
 
 
-def cards(state, R, net, masks, prefs=None):
+def cards(state, R, net, masks, prefs=None, answers=None):
     """New cards for what the router could not do (see the module text). ``R``: plan/proposals.propose result;
-    ``net``: the routed network; ``masks``: from_legend.corridor_masks."""
+    ``net``: the routed network; ``masks``: from_legend.corridor_masks; ``answers``: the legend answers of the run (a room
+    asked again keeps one thread: ``thread``)."""
     from .proposals import _card, _bbox_of, _region_sig
     f = state["f"]
     names = {fl.id: fl.name for fl in state["floors"] if fl.id in state["spaces"]}
@@ -235,7 +237,41 @@ def cards(state, R, net, masks, prefs=None):
                          "shows": "the room and its neighbours; click on the wall where the door is"}
             c["recovery"] = {"cause": a["state"], "units": len(rooms[rid])}
             out.append(c)
-    return out
+    return [thread(c, answers or {}) for c in out]
+
+
+def _answer_text(v):
+    return "a clicked point" if isinstance(v, dict) else str(v)
+
+
+def thread(c, answers):
+    """One recovery thread per room (integration of 2026-12-11: a room was asked under changing card kinds and never
+    connected). A room that already has an answer in ``legend.room_doors`` and is still not reached is asked again as the
+    SAME card (kind room_door, same id), showing the earlier answer and why it did not work; after ``max_failed`` failed
+    answers (``legend.room_door_history``, kept by the application) only "the edit stage", a click and free text remain."""
+    if c["kind"] not in ("room_door", "branch_blocked"):
+        return c
+    s = c["subjects"][0]
+    key = s["key"]
+    prev = (answers.get("room_doors") or {}).get(key)
+    if prev is None:
+        return c
+    hist = (answers.get("room_door_history") or {}).get(key) or [prev]
+    failed = max(1, len(hist))
+    why = c["recovery"]["cause"]
+    if c["kind"] == "branch_blocked":                    # the same card as the room's first one
+        from .proposals import _hash, TITLES, WRITES
+        c["kind"] = "room_door"
+        c["id"] = _hash(["room_door", c["floor"], [key]])
+        c["image"] = f"questions/{c['id']}.png"
+        c["title"], c["writes"] = TITLES["room_door"], WRITES["room_door"]
+        c["pick"]["transform"] = f"questions/{c['id']}.json"
+        c["signature"]["kind"] = "room_door"
+    s["previous"] = {"answer": _answer_text(prev), "failed": failed, "why": why}
+    if failed >= SETTINGS["max_failed"]:
+        c["answers"] = [a for a in c["answers"] if a["value"] == "edit_stage"] or [{"value": "edit_stage", "text": "I decide the way in at the edit stage"}]
+        c["suggestion"] = None
+    return c
 
 
 def unreachable(state, fid, g, masks, units, p):

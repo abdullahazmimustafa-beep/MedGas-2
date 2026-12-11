@@ -191,6 +191,9 @@
   // fix 2 revised: a corridor area that overlaps a region the engine reads as a room is shown with this warning and is
   // never pre-selected (the engineer's explicit choice)
   const warningText = (w) => { const m = /^overlaps a region read as a room \((.*)\)$/.exec(String(w || '')); return m ? tr('تتداخل مع منطقة قرأها التطبيق غرفةً ({0}): لا تُختار إلا باختيارك', [m[1]]) : String(w || ''); };
+  // integ8 item 3: a room asked again shows its earlier answer and why it did not connect the room
+  const previousText = (pv) => (!pv ? '' : tr('جوابك السابق ({0}) لم يُوصل الغرفة: {1}', [pv.answer === 'a clicked point' ? tr('نقرة على الصورة') : pv.answer, causeText(pv.why)])
+    + (Number(pv.failed) >= 2 ? ' ' + tr('فشل جوابان: يبقى «مرحلة التعديل» أو نقرة أو وصف بكلماتك.') : ''));
   const visualNote = (v) => (v && v.by === 'visual reading' ? tr('اقترحتها القراءة البصرية') + (v.evidence ? ': ' + v.evidence : '') : '');
   const fmtPoint = (p) => (Array.isArray(p) ? Number(p[0]).toFixed(2) + ', ' + Number(p[1]).toFixed(2) : '');
   const choices = (card) => (card.answers || []).filter((a) => a.value !== ALL);
@@ -315,6 +318,7 @@
       if (card.kind === 'branch_blocked') return [h('b', { dir: 'auto' }, s.room || s.region || s.key), h('small', { class: 'muted', dir: 'ltr' }, ' · ' + [s.unit, s.box].filter(Boolean).join(' → ')),
         h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
         h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.reason)]))];
+      if (card.kind === 'room_door' && s.previous) return [h('b', { dir: 'auto' }, s.label || s.region || s.key), h('p', { class: 'small warn', dir: 'auto' }, previousText(s.previous))];
       if (card.kind === 'room_door') return [h('b', { dir: 'auto' }, s.label || s.region || s.key), h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
         h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.state)])),
         (s.opens_to || []).length ? h('small', { class: 'muted', dir: 'auto' }, tr('تُفتح على: {0}', [s.opens_to.map((o) => o.label || o.region).join('، ')])) : null];
@@ -556,7 +560,7 @@
 
   const sugName = (card) => { const by = card && card.suggestion && card.suggestion.by; return by === 'engine' ? tr('اقتراح التطبيق') : by === 'engine and visual reading' ? tr('اقتراح التطبيق والقراءة البصرية') : by === 'visual reading' ? tr('اقتراح القراءة البصرية') : tr('اقتراح الوكيل'); };
   const api = { KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf, pixelToDrawing, drawingToPixel, clickPixel, pickHint,
-    sugName, causeText, stopCauses, visualNote, warningText };
+    sugName, causeText, stopCauses, visualNote, warningText, previousText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGQuestions = Object.assign(api, { init(ctx) { C = ctx; }, view });
 })(typeof window !== 'undefined' ? window : globalThis);

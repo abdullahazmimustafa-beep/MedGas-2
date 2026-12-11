@@ -28,7 +28,7 @@ const ALL_AS_SUGGESTED = 'all_as_suggested';
 const PARTS = ['symbols', 'labels', 'regions', 'crossing'];
 const LEGEND_LISTS = ['frames', 'corridors'];
 const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_places', 'risers', 'valve_boxes', 'drawn_pipes', 'floor_parts',
-  'valve_box_places', 'room_doors', 'corridor_polygons'];
+  'valve_box_places', 'room_doors', 'corridor_polygons', 'room_door_history'];
 // the engineer's free text on a legend question, by card id (engine: kept, listed, never applied automatically)
 const LEGEND_KINDS = ['drawn_pipes', 'sheet_frame', 'floor_part', 'legend_block', 'unknown_block', 'corridors', 'room_block', 'unit_capacity', 'unit_place', 'riser', 'valve_box',
   'valve_box_place', 'room_door', 'branch_blocked'];
@@ -76,12 +76,21 @@ function putLegend(a, card, s, value) {
     L.frames.push({ bbox_m: s.bbox_m, answer: value });
   } else if ((w === 'risers' || w === 'valve_box_places' || w === 'room_doors') && isObj(value) && value.source === CLICK) {
     L[w] = Object.assign({}, L[w], { [s.key]: value });
+    if (w === 'room_doors') keepHistory(L, s.key, value);
   } else if (w === 'risers') {
     const o = optionOf(card, value);
     L.risers = Object.assign({}, L.risers, { [s.key]: value === 'none' || !o || !o.xy_m ? 'none' : { xy_m: o.xy_m, basis: String(o.text || 'answered by the engineer').replace(/: the corridor point beside it$/, '') } });
   } else {
     L[w] = Object.assign({}, L[w], { [s.key]: value });
+    if (w === 'room_doors') keepHistory(L, s.key, value);
   }
+}
+// engine 5.1: every answer given to a room's recovery card, oldest first; the engine shows a re-asked room's failed
+// answers and, after two, offers only the edit stage
+function keepHistory(L, key, value) {
+  const h = ((L.room_door_history || {})[key] || []).slice();
+  if (!h.length || JSON.stringify(h[h.length - 1]) !== JSON.stringify(value)) h.push(value);
+  L.room_door_history = Object.assign({}, L.room_door_history, { [key]: h });
 }
 function dropLegend(a, card, s) {
   const L = a.legend;
@@ -231,6 +240,7 @@ function validateShape(answers) {
       for (const [k, v] of Object.entries(isObj(answers.legend.risers) ? answers.legend.risers : {})) {
         if (isObj(v) && v.source === CLICK && (v.kind !== 'riser' || typeof v.floor !== 'string' || !isPoint(v.point))) errs.push(`legend.risers.${k}: a clicked point needs kind "riser", floor and point [x, y]`);
       }
+      for (const [k, v] of Object.entries(isObj(answers.legend.room_door_history) ? answers.legend.room_door_history : {})) if (!Array.isArray(v)) errs.push(`legend.room_door_history.${k}: must be a list`);
       for (const [k, v] of Object.entries(isObj(answers.legend.corridor_polygons) ? answers.legend.corridor_polygons : {})) {
         if (!Array.isArray(v) || !v.every((x) => isObj(x) && typeof x.id === 'string' && typeof x.corridor === 'boolean' && Array.isArray(x.polygon_m) && x.polygon_m.length >= 3 && x.polygon_m.every(isPoint))) errs.push(`legend.corridor_polygons.${k}: a list of {id, polygon_m: [[x, y], ...], corridor}`);
       }

@@ -380,6 +380,14 @@
        }
       ]
      }
+    },
+    "room_door_history": {
+     "type": "object",
+     "description": "engine 5.1: the answers given so far to a room's recovery card, oldest first (kept by the application); a room asked again shows how many failed",
+     "additionalProperties": {
+      "type": "array",
+      "items": {}
+     }
     }
    }
   }

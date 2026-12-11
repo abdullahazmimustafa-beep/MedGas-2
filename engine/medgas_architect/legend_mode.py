@@ -239,7 +239,7 @@ def recovery(out, state, stage, net, prefs=None, pictures=True):
     questions.json, the stage summary and legend-stage.json are written again. Returns the new cards."""
     from .plan import recovery as RC
     R = stage["R"]
-    new = RC.cards(state, R, net, stage.get("masks") or {}, prefs)
+    new = RC.cards(state, R, net, stage.get("masks") or {}, prefs, answers=stage.get("answers") or {})
     desc = (stage.get("answers") or {}).get("descriptions") or {}
     for c in new:                                       # the engineer's own words on such a card: kept, not applied
         if str(desc.get(c["id"]) or "").strip():

@@ -64,3 +64,24 @@ def test_2b_after_a_failed_riser_answer_the_card_says_so():
     c = next(c for c in q["cards"] if c["kind"] == "riser" and c.get("recovery"))
     rej = c["subjects"][0]["rejected"]
     assert rej["previous_answer"] == "test: outside" and rej["failed"] is True
+
+
+def test_3_one_recovery_thread_per_room_the_failed_answer_is_shown_and_after_two_only_the_edit_stage():
+    truth, r, q, ans, d, p = run_with([floor({("bottom", 1): {"behind": True}})])
+    c = next(c for c in q["cards"] if c["kind"] == "room_door")
+    key = c["subjects"][0]["key"]
+    cx, cy = truth["floors"][0]["rooms"][1]["centre"]
+    click = {"kind": "room_door", "floor": key, "point": [cx, cy], "source": "engineer-click"}     # the middle of the room: no wall
+    a2 = dict(copy.deepcopy(ans), room_doors={key: click}, room_door_history={key: [click]})
+    again(p, d, a2, "run2")
+    c2 = [x for x in cards(d, "run2") if x.get("recovery") and x["subjects"][0]["key"] == key]
+    assert len(c2) == 1 and c2[0]["id"] == c["id"] and c2[0]["kind"] == "room_door", [(x["kind"], x["id"]) for x in c2]
+    prev = c2[0]["subjects"][0]["previous"]
+    assert prev["failed"] == 1 and prev["answer"] == "a clicked point" and prev["why"]
+    assert len(c2[0]["answers"]) > 1
+    a3 = dict(copy.deepcopy(a2), room_door_history={key: [click, dict(click, point=[cx + 0.5, cy])]})
+    a3["room_doors"] = {key: dict(click, point=[cx + 0.5, cy])}
+    again(p, d, a3, "run3")
+    c3 = next(x for x in cards(d, "run3") if x.get("recovery") and x["subjects"][0]["key"] == key)
+    assert c3["subjects"][0]["previous"]["failed"] == 2
+    assert [a["value"] for a in c3["answers"]] == ["edit_stage"] and c3["pick"]["kind"] == "point"

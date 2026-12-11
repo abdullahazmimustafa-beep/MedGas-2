@@ -133,3 +133,15 @@ test('fix 2 revised: a corridor area over a region read as a room shows the warn
   assert.match(Q.warningText('overlaps a region read as a room (WARD 2, 41.5 m2)'), /WARD 2, 41\.5 m2/);
   assert.strictEqual(Q.warningText(''), '');
 });
+
+test('integ8 item 3: each answer to a room card is kept in legend.room_door_history; a re-asked card shows the failed answer', () => {
+  let a = A.mergeAnswers(null, room, { action: 'set', values: { [room.subjects[0].key]: 's0' } });
+  a = A.mergeAnswers(a, room, { action: 'point', key: room.subjects[0].key, point: [7, 3] });
+  const h = a.legend.room_door_history[room.subjects[0].key];
+  assert.strictEqual(h.length, 2); assert.strictEqual(h[0], 's0'); assert.strictEqual(h[1].source, 'engineer-click');
+  assert.deepStrictEqual(A.validateShape(a), []);
+  assert.ok(A.forEngine(a).legend.room_door_history);
+  const t = Q.previousText({ answer: 's0', failed: 1, why: 'no corridor door' });
+  assert.match(t, /s0/); assert.match(t, /ليس للغرفة باب/);
+  assert.match(Q.previousText({ answer: 'a clicked point', failed: 2, why: 'no door found' }), /مرحلة التعديل/);
+});
