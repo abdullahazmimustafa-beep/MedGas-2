@@ -109,3 +109,19 @@ test('every new interface text has its English', () => {
     assert.deepStrictEqual(missing, [], f);
   }
 });
+
+test('review 4: a blocked-branch card has its texts and writes legend.room_doors (a door at an opening, or the edit stage)', () => {
+  const card = { id: 'c0ffee00000051d4', kind: 'branch_blocked', stage: 'legend', floor: 'F1', writes: 'room_doors',
+    subjects: [{ key: 'G|8.95|3.00', region: 'R3', room: 'WARD 2', label: 'WARD 2', units: 2, unit: 'U-F1-R3-1', box: 'V-F1-1', reason: 'no passable route (blocked by structure, envelope or prohibited spaces)' }],
+    answers: [{ value: 'd2', text: 'a door is here', xy_m: [6, 3] }, { value: 'edit_stage', text: 'I connect it at the edit stage' }],
+    suggestion: null, pick: { kind: 'point', writes: 'room_doors', transform: 'questions/z.json', tolerance_m: 0.6 }, recovery: { cause: 'branch', units: 2 } };
+  assert.ok(Q.KIND_TITLE.branch_blocked && Q.KIND_SHORT.branch_blocked && Q.LEGEND_DEFAULT.branch_blocked);
+  assert.match(Q.answerText(card.answers[0], card), /d2/);
+  assert.match(Q.answerText(card.answers[1], card), /التعديل/);
+  assert.match(Q.pickHint(card, true), /باب/);
+  let a = A.mergeAnswers(null, card, { action: 'set', values: { 'G|8.95|3.00': 'd2' } });
+  assert.strictEqual(a.legend.room_doors['G|8.95|3.00'], 'd2');
+  a = A.mergeAnswers(a, card, { action: 'point', key: 'G|8.95|3.00', point: [7, 3] });
+  assert.strictEqual(a.legend.room_doors['G|8.95|3.00'].source, 'engineer-click');
+  assert.deepStrictEqual(A.validateShape(a), []);
+});

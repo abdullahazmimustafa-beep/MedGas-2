@@ -127,21 +127,36 @@ def cards(state, R, net, masks, prefs=None):
             p, d = nearest_on(g, main, b["xy"])
             cause = ("its point is not on a passable corridor cell" if x["what"] == "avsu"
                      else "no corridor route joins it to the riser (the corridors between are not confirmed, or a wall closes them)")
-            opts = ([{"value": "move", "text": f"move it to the nearest point of the corridor network that reaches the riser ({d:.1f} m away)", "xy_m": _m(p, f)}]
-                    if p else []) + [{"value": "keep", "text": "keep it where it is; I connect it at the edit stage"}]
+            # 5.1 review: the move is recommended only when every unit of the box can still reach the moved point
+            cut = unreachable(state, fid, g, masks[fid], [by_id[i] for i in b["units"] if i in by_id], p) if p else []
+            mtext = f"move it to the nearest point of the corridor network that reaches the riser ({d:.1f} m away)" if p else ""
+            if cut:
+                mtext += f"; {len(cut)} of its {len(b['units'])} units cannot reach it from there (a wall or an unconfirmed corridor between)"
+            opts = ([{"value": "move", "text": mtext, "xy_m": _m(p, f), "unreachable_units": cut}] if p else []) \
+                + [{"value": "keep", "text": "keep it where it is; I connect it at the edit stage"}]
             c = _card_any(_card, "valve_box_place", fid,
                           [{"key": b["key"], "block": b["block"], "units": len(b["units"]), "rooms": b["rooms"], "xy_m": _m(b["xy"], f),
                             "reason": cause, "router": x.get("reason")}],
                           {"floor": fid, "bbox": _bbox_of([(b["xy"][0], b["xy"][1], b["xy"][0], b["xy"][1])] + ([(p[0], p[1], p[0], p[1])] if p else []), 6.0 / f),
                            "regions": sorted(conf, key=lambda r: int(r[1:])),
                            "marks": [[b["xy"][0], b["xy"][1], b["id"]]] + ([[p[0], p[1], "move"]] if p else [])},
-                          opts, {b["key"]: "move"} if p else None,
+                          opts, {b["key"]: "move"} if p and not cut else None,
                           {"answer": "not routed", "note": "its rooms stay unconnected and listed"},
                           {"floor": fl.name, "box": b["block"], "recovery": cause}, 700 + len(b["units"]))
             c["pick"] = {"kind": "point", "writes": "valve_box_places", "transform": f"questions/{c['id']}.json",
                          "tolerance_m": SETTINGS["point_snap_m"], "shows": "confirmed corridors (filled)"}
             c["recovery"] = {"cause": x.get("reason"), "units": len(b["units"])}
             out.append(c)
+        # 5.1 review: units whose branch found no route although their room has a door onto a corridor
+        bfail = {}
+        for x in fails:
+            if x.get("what") in ("branch", "terminal") and x.get("demand") in by_id:
+                u = by_id[x["demand"]]
+                st = (R["analysis"][fid]["access"].get(u["region"]) or {}).get("state")
+                if not u.get("edit_stage") and st not in ("no corridor door", "no door found"):
+                    bfail.setdefault(u["region"], []).append((u, x))
+        for rid in sorted(bfail, key=lambda r: int(r[1:])):
+            out.append(branch_card(state, R, fid, fl, rid, bfail[rid], conf))
         # rooms without a way in, whose units are unrouted
         failed_units = {x.get("demand") for x in fails if x.get("demand")}
         acc = R["analysis"][fid]["access"]
@@ -191,6 +206,72 @@ def cards(state, R, net, masks, prefs=None):
             c["recovery"] = {"cause": a["state"], "units": len(rooms[rid])}
             out.append(c)
     return out
+
+
+def unreachable(state, fid, g, masks, units, p):
+    """The ids of ``units`` that cannot reach point ``p`` inside the corridors and their own room (corridor-only rule)."""
+    from scipy import ndimage
+    if p is None:
+        return [u["id"] for u in units]
+    corr = g.pooled_all(masks["corridor"])
+    pc = g.rc(*p)
+    out = []
+    for u in sorted(units, key=lambda u: u["id"]):
+        k = int(u["region"][1:])
+        rm = masks["rooms"].get(k)
+        ok = g.passable(allow_regions=(k,)) & (corr | (g.pooled_all(rm) if rm is not None else False))
+        lab, _ = ndimage.label(ok)
+        uc = g.nearest_free(*(u.get("approach") or u["xy"]), ok, max_m=1.5)
+        if uc is None or not (0 <= pc[0] < ok.shape[0] and 0 <= pc[1] < ok.shape[1]) or lab[uc] == 0 or lab[uc] != lab[pc]:
+            out.append(u["id"])
+    return out
+
+
+def branch_card(state, R, fid, fl, rid, ufails, conf):
+    """A room whose units' branches found no route though it has a corridor door: the unit, its room, its valve box and
+    the direct line between them (blocked); options: a door at one of Python's openings of the room (d<n>), a door in the
+    wall toward a confirmed corridor (s<n>), a click, or "connect at the edit stage" (``legend.room_doors``)."""
+    from .proposals import _card, _region_sig
+    f = state["f"]
+    sp = state["spaces"][fid]
+    reg = sp.regions[rid]
+    a = R["analysis"][fid]["access"][rid]
+    ops = R["analysis"][fid]["openings"]
+    box = {i: b for b in R["valve_boxes"] if b["accepted"] for i in b["units"]}
+    u0, x0 = ufails[0]
+    b0 = box.get(u0["id"])
+    opts, marks, lines = [], [[u0["xy"][0], u0["xy"][1], "U"]], []
+    for u, _ in ufails:
+        b = box.get(u["id"])
+        if b:
+            lines.append([u["xy"][0], u["xy"][1], b["xy"][0], b["xy"][1]])
+    if b0:
+        marks.append([b0["xy"][0], b0["xy"][1], b0["id"]])
+    for o in sorted((o for o in ops if rid in (o["a"], o["b"])), key=lambda o: o["id"]):
+        nb = o["b"] if o["a"] == rid else o["a"]
+        nl = " ".join(t for _, t in sp.regions[nb].labels) if nb in sp.regions else nb
+        opts.append({"value": f"d{o['id']}", "text": f"a door is here (an opening {o['width_m']:.1f} m wide toward {nl or nb})", "xy_m": _m(o["xy"], f)})
+        marks.append([o["xy"][0], o["xy"][1], f"d{o['id']}"])
+    for i, (p, cr, length) in enumerate(sides(state, fid, rid, conf)):
+        cl = " ".join(t for _, t in sp.regions[cr].labels) or cr
+        opts.append({"value": f"s{i}", "text": f"a door in the wall toward the corridor {cl} here (the wall side is {length:.1f} m long)", "xy_m": _m(p, f)})
+        marks.append([p[0], p[1], f"s{i}"])
+    opts.append({"value": "edit_stage", "text": "I connect it at the edit stage"})
+    label = " ".join(t for _, t in reg.labels)
+    xs = [m[0] for m in marks] + list(reg.bbox[0::2]); ys = [m[1] for m in marks] + list(reg.bbox[1::2])
+    pad = SETTINGS["room_card_pad_m"] / f
+    c = _card("branch_blocked", fid,
+              [{"key": room_key(fl.name, reg, f), "region": rid, "label": label, "room": label or rid, "state": a["state"], "units": len(ufails),
+                "unit": u0["id"], "block": u0.get("block"), "box": b0["id"] if b0 else None, "box_block": b0["block"] if b0 else None,
+                "reason": x0.get("reason"), "router": x0.get("what"), "signature": _region_sig(reg, fl.name, f)}],
+              {"floor": fid, "bbox": [round(min(xs) - pad, 3), round(min(ys) - pad, 3), round(max(xs) + pad, 3), round(max(ys) + pad, 3)],
+               "regions": [rid] + sorted(conf, key=lambda r: int(r[1:])), "marks": marks, "outline": [round(v, 3) for v in reg.bbox], "lines": lines},
+              opts, None, {"answer": "not connected", "note": "the unit stays unconnected and listed; the engineer connects it at the edit stage"},
+              {"floor": fl.name, "room": label, "recovery": "branch blocked"}, 650 + len(ufails))
+    c["pick"] = {"kind": "point", "writes": "room_doors", "transform": f"questions/{c['id']}.json", "tolerance_m": SETTINGS["side_wall_max_m"],
+                 "shows": "the room, the unit (U), its valve box and the direct line between them; click on the wall where the door is"}
+    c["recovery"] = {"cause": "branch: " + str(x0.get("reason")), "units": len(ufails)}
+    return c
 
 
 def _card_any(make, kind, floor, subjects, picture, answers, suggestion, default, evidence, impact):

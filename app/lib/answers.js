@@ -31,7 +31,7 @@ const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_plac
   'valve_box_places', 'room_doors', 'corridor_polygons'];
 // the engineer's free text on a legend question, by card id (engine: kept, listed, never applied automatically)
 const LEGEND_KINDS = ['drawn_pipes', 'sheet_frame', 'floor_part', 'legend_block', 'unknown_block', 'corridors', 'room_block', 'unit_capacity', 'unit_place', 'riser', 'valve_box',
-  'valve_box_place', 'room_door'];
+  'valve_box_place', 'room_door', 'branch_blocked'];
 const LEGEND_PARTS = LEGEND_LISTS.concat(LEGEND_MAPS);
 const LEGEND_SENT = LEGEND_PARTS.concat(['descriptions']);          // what the engine's schema knows; descriptions are made by forEngine
 const isLegend = (card) => LEGEND_PARTS.includes(card && card.writes) && (card && card.writes) !== 'corridor_polygons';

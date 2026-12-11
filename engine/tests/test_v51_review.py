@@ -141,3 +141,39 @@ def test_a_stored_polygon_that_fails_the_checks_is_asked_again_with_its_reason()
     # answering it (not a corridor) settles the floor again
     a3 = PR.recommended(R["cards"], a2)
     assert PR.propose(S, rec, a3)["ready"]
+
+
+# ---- review item 4: blocked branches and the reachability of a suggested move (reviewer's "split" case) ----------------
+from test_v51_recovery import run_with, again                                  # noqa: E402
+from test_v50_corridor_routing import floor                                    # noqa: E402
+
+
+def test_a_move_whose_rooms_cannot_reach_the_box_is_not_recommended_and_blocked_branches_are_asked():
+    truth, r, q, ans, d, p = run_with([floor(grid_lines=[{"x": 9.0, "layer": "A-WALL"}])])   # a wall across the corridor
+    vc = [c for c in q["cards"] if c["kind"] == "valve_box_place"]
+    assert vc
+    for c in vc:
+        key = c["subjects"][0]["key"]
+        assert (c["suggestion"] or {}).get("answers", {}).get(key) != "move", "a move its rooms cannot reach is recommended"
+        mv = next((a for a in c["answers"] if a["value"] == "move"), None)
+        assert mv is None or "cannot reach" in mv["text"]
+    a2 = copy.deepcopy(ans)                                  # the engineer moves the box anyway (the reviewer's run)
+    for c in vc:
+        a2.setdefault("valve_box_places", {})[c["subjects"][0]["key"]] = "move"
+    r2 = again(p, d, a2, "run2")
+    q2 = json.load(open(os.path.join(d, "run2", "questions.json")))
+    bc = [c for c in q2["cards"] if c["kind"] == "branch_blocked"]
+    assert bc, [c["kind"] for c in q2["cards"]]
+    c = bc[0]
+    s = c["subjects"][0]
+    assert s["units"] >= 1 and s["box"] and s["room"] is not None and c["writes"] == "room_doors"
+    vals = [a["value"] for a in c["answers"]]
+    assert any(v.startswith("d") for v in vals) and "edit_stage" in vals and c["pick"]["writes"] == "room_doors"
+    assert c["picture"]["lines"], "the blocked line is drawn"
+    # "connect at the edit stage": not asked again, the reason says so
+    a3 = copy.deepcopy(a2)
+    a3.setdefault("room_doors", {}).update({c_["subjects"][0]["key"]: "edit_stage" for c_ in bc})
+    r3 = again(p, d, a3, "run3")
+    q3 = json.load(open(os.path.join(d, "run3", "questions.json")))
+    assert not [c_ for c_ in q3["cards"] if c_["kind"] == "branch_blocked"]
+    assert any("edit stage" in i["reason"] for i in r3["legend"]["completeness"]["items"] if i.get("code") == "C-UNIT")

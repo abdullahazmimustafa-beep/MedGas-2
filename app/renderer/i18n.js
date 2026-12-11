@@ -1213,6 +1213,12 @@
  "النقطة {0}: ": "Point {0}: ",
  "اقتراح التطبيق والقراءة البصرية": "Suggested by the app and the visual reading",
  "اقتراح القراءة البصرية": "Suggested by the visual reading",
+ "لم يجد الأنبوب طريقًا إلى هذه الوحدة. أين الباب؟": "The pipe found no way to this unit. Where is the door?",
+ "فرع بلا طريق": "Branch without a way",
+ "أوصلها أنا في مرحلة التعديل": "I connect it at the edit stage",
+ "إن لم تجب: تبقى الوحدة بلا توصيل وتُذكر في القائمة؛ توصلها في مرحلة التعديل.": "If you do not answer: the unit stays unconnected and is listed; you connect it at the edit stage.",
+ "النقطة {0} في الصورة: هنا باب (فتحة وجدها التطبيق)": "Point {0} on the picture: a door is here (an opening the app found)",
+ "أو انقر على الجدار حيث الباب، ثم «استعمل هذه النقطة»: يُفتح باب بعرض 1 م هناك. الخط الأحمر المتقطّع هو الطريق المباشر الذي لم يجده الأنبوب.": "Or click on the wall where the door is, then “Use this point”: a 1 m door is opened there. The dashed red line is the direct way the pipe did not find.",
  "جوابك السابق «ممر» لم يُستعمل: القراءة الحالية ترفضه": "Your earlier answer “corridor” is not used: the current reading refuses it",
 };
   const KEY = 'medgas.lang';

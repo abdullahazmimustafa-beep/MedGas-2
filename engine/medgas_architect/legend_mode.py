@@ -97,6 +97,8 @@ def picture(card, state, path, proposal=None, px=1100):
     if pic.get("outline"):
         b = pic["outline"]
         ax.add_patch(Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1], fill=False, edgecolor="red", linewidth=2.0, zorder=3))
+    for x0_, y0_, x1_, y1_ in pic.get("lines") or []:           # 5.1: the direct line a branch could not take
+        ax.plot([x0_, x1_], [y0_, y1_], color="red", linewidth=1.4, linestyle="--", zorder=4)
     for mx, my, text in pic.get("marks") or []:
         ax.plot([mx], [my], marker="o", color="red", markersize=4, zorder=4)
         ax.annotate(str(text), (mx, my), color="red", fontsize=9, xytext=(4, 4), textcoords="offset points", zorder=4)

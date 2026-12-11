@@ -31,10 +31,11 @@
     // engine 5.1: asked again after routing (recovery)
     valve_box_place: tr('لم يصل الرسم إلى صندوق الصمامات هذا. أين يوضع؟'),
     room_door: tr('من أين تُدخَل هذه الغرفة من الممر؟'),
+    branch_blocked: tr('لم يجد الأنبوب طريقًا إلى هذه الوحدة. أين الباب؟'),
   };
   const KIND_SHORT = { symbol_role: tr('رمز'), room_kind_label: tr('اسم غرفة'), room_kind_unnamed: tr('غرف بلا اسم'), crossing: tr('مرور الأنبوب'),
     sheet_frame: tr('إطار لوحة'), legend_block: tr('بلوك'), unknown_block: tr('بلوك غير قياسي'), drawn_pipes: tr('أنابيب مرسومة'), floor_part: tr('جزء من الطابق؟'), corridors: tr('ممرات الطابق'), room_block: tr('بلوك الغرف'), unit_capacity: tr('سعة الوحدة'),
-    unit_place: tr('مواضع الوحدات'), riser: tr('الصاعد'), valve_box: tr('صناديق الصمامات'), valve_box_place: tr('صندوق لم يُوصل'), room_door: tr('مدخل الغرفة') };
+    unit_place: tr('مواضع الوحدات'), riser: tr('الصاعد'), valve_box: tr('صناديق الصمامات'), valve_box_place: tr('صندوق لم يُوصل'), room_door: tr('مدخل الغرفة'), branch_blocked: tr('فرع بلا طريق') };
   // legend answers whose words depend on the card (the engine's values are English and the same on every drawing)
   const LEGEND_ANSWER = {
     corridors: { corridor: tr('ممر'), 'not corridor': tr('ليس ممرًا') },
@@ -49,6 +50,7 @@
     riser: { none: tr('ولا واحدة منها: لا يُوصل هذا الطابق حتى يُحدَّد صاعده') },
     valve_box_place: { move: tr('انقله إلى أقرب نقطة من شبكة الممرات التي تصل إلى الصاعد (مبيّنة في الصورة)'), keep: tr('أبقِه مكانه، وأوصله أنا في مرحلة التعديل') },
     room_door: { edit_stage: tr('أقرّر مدخلها أنا في مرحلة التعديل') },
+    branch_blocked: { edit_stage: tr('أوصلها أنا في مرحلة التعديل') },
   };
   const LEGEND_DEFAULT = {
     sheet_frame: tr('إن لم تجب: يبقى الخط كما رُسم ويُذكر في القائمة.'),
@@ -64,6 +66,7 @@
     valve_box: tr('إن لم تجب: لا يوضع الصندوق، وغرفه لا تُوصل وتُذكر في القائمة.'),
     valve_box_place: tr('إن لم تجب: تبقى غرف الصندوق بلا توصيل وتُذكر في القائمة.'),
     room_door: tr('إن لم تجب: تبقى وحدات الغرفة بلا توصيل وتُذكر في القائمة؛ تقرّر مدخلها في مرحلة التعديل.'),
+    branch_blocked: tr('إن لم تجب: تبقى الوحدة بلا توصيل وتُذكر في القائمة؛ توصلها في مرحلة التعديل.'),
   };
   const PAGE = 25;                                  // at most this many cards on screen; the rest are counted
   const ANSWER = {
@@ -91,7 +94,8 @@
     if (k === 'riser' && /^c\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة', [a.value]) + ' · ' + String(a.text || '').replace(/: the corridor point beside it$/, '');
     // engine 5.1, a room without a way in: Python's openings (o…) and the sides toward a corridor (s…), numbered on the picture
     if (k === 'room_door' && /^o\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: عبر الباب إلى الغرفة المجاورة ثم من بابها على الممر', [a.value]);
-    if (k === 'room_door' && /^s\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: باب في الجدار المواجه للممر هنا', [a.value]);
+    if ((k === 'room_door' || k === 'branch_blocked') && /^s\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: باب في الجدار المواجه للممر هنا', [a.value]);
+    if (k === 'branch_blocked' && /^d\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: هنا باب (فتحة وجدها التطبيق)', [a.value]);
     // an unknown block's nearest standard blocks come first, each with how alike it is (the engine's ranking)
     if (k === 'unknown_block' && typeof a.similarity === 'number') return (a.text || String(a.value)) + ' · ' + tr('تشابه {0}%', [Math.round(a.similarity * 100)]);
     if (card && card.stage === 'legend') return a.text || String(a.value);
@@ -141,6 +145,7 @@
   // within the engine's tolerance of them (card.pick.tolerance_m, engine 5.0); an older card names no tolerance.
   function pickHint(card, clickable) {
     if (!clickable) return tr('لا يمكن النقر على هذه الصورة: لا تحويل محفوظ معها.');
+    if (card && card.kind === 'branch_blocked') return tr('أو انقر على الجدار حيث الباب، ثم «استعمل هذه النقطة»: يُفتح باب بعرض 1 م هناك. الخط الأحمر المتقطّع هو الطريق المباشر الذي لم يجده الأنبوب.');
     if (card && card.kind === 'room_door') return tr('أو انقر على الجدار حيث الباب، ثم «استعمل هذه النقطة»: يُفتح باب بعرض 1 م هناك بين الغرفة والممر المؤكد.');
     if (card && card.kind === 'valve_box_place') return tr('أو انقر موضع الصندوق في ممر مؤكد (المساحات الملوّنة)، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية من شبكة الممرات التي تصل إلى الصاعد، على بعد 3 م على الأكثر.');
     const tol = card && card.pick ? Number(card.pick.tolerance_m) : NaN;
@@ -303,6 +308,9 @@
         s.visual ? h('small', { class: 'qs-visual', dir: 'auto' }, ' · ', s.visual.kind === 'corridor' ? visualNote(s.visual) : tr('القراءة البصرية: {0}', [s.visual.kind]) + (s.visual.evidence ? ': ' + s.visual.evidence : '')) : null];
       if (card.kind === 'valve_box_place') return [h('b', { dir: 'ltr' }, s.block || s.key), h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
         h('small', { class: 'muted', dir: 'auto' }, ' · ' + (s.rooms || []).slice(0, 4).join('، ')), h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.reason)]))];
+      if (card.kind === 'branch_blocked') return [h('b', { dir: 'auto' }, s.room || s.region || s.key), h('small', { class: 'muted', dir: 'ltr' }, ' · ' + [s.unit, s.box].filter(Boolean).join(' → ')),
+        h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
+        h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.reason)]))];
       if (card.kind === 'room_door') return [h('b', { dir: 'auto' }, s.label || s.region || s.key), h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
         h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.state)])),
         (s.opens_to || []).length ? h('small', { class: 'muted', dir: 'auto' }, tr('تُفتح على: {0}', [s.opens_to.map((o) => o.label || o.region).join('، ')])) : null];

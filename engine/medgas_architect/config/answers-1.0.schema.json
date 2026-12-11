@@ -344,12 +344,12 @@
     },
     "room_doors": {
      "type": "object",
-     "description": "engine 5.1, recovery after a stop: a room with no way in: {room key: o<opening id> | s<side id> | edit_stage | clicked point}",
+     "description": "engine 5.1, recovery after a stop: a room with no way in: {room key: o<opening id> (through that neighbour) | d<opening id> (a door there) | s<side id> | edit_stage | clicked point}",
      "additionalProperties": {
       "oneOf": [
        {
         "type": "string",
-        "pattern": "^(o[0-9]+|s[0-9]+|edit_stage)$"
+        "pattern": "^(o[0-9]+|s[0-9]+|d[0-9]+|edit_stage)$"
        },
        {
         "type": "object",

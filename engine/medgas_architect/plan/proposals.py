@@ -64,7 +64,7 @@ SETTINGS = {
 GAS_ORDER = library.GAS_ORDER
 SKIP_KINDS = ("outside", "exterior", "shaft")
 CARD_ORDER = ["drawn_pipes", "sheet_frame", "floor_part", "legend_block", "unknown_block", "corridors", "room_block", "unit_capacity", "unit_place", "riser", "valve_box",
-              "valve_box_place", "room_door"]
+              "valve_box_place", "room_door", "branch_blocked"]
 TITLES = {"drawn_pipes": "This drawing already has pipes. What do you want?",
           "unknown_block": "Which standard block is this?",
           "floor_part": "Is what is drawn here part of the floor?",
@@ -77,10 +77,11 @@ TITLES = {"drawn_pipes": "This drawing already has pipes. What do you want?",
           "riser": "Where does the riser serve this floor?",
           "valve_box": "Place the valve boxes as shown?",
           "valve_box_place": "The route finder could not reach this valve box. Where does it go?",
-          "room_door": "How is this room entered from a corridor?"}
+          "room_door": "How is this room entered from a corridor?",
+          "branch_blocked": "The pipe to this unit found no way. Where is the door?"}
 WRITES = {"floor_part": "floor_parts", "drawn_pipes": "drawn_pipes", "unknown_block": "legend_blocks", "sheet_frame": "frames", "legend_block": "legend_blocks", "corridors": "corridors", "room_block": "room_blocks",
           "unit_capacity": "unit_capacity", "unit_place": "unit_places", "riser": "risers", "valve_box": "valve_boxes",
-          "valve_box_place": "valve_box_places", "room_door": "room_doors"}
+          "valve_box_place": "valve_box_places", "room_door": "room_doors", "branch_blocked": "room_doors"}
 REUSABLE = ("legend_block", "unknown_block", "room_block", "unit_capacity", "unit_place")     # evidence that does not belong to one drawing
 
 
@@ -1070,7 +1071,14 @@ def apply_room_doors(state, answers, confirmed, names):
         if rid is None:
             continue
         point = None
-        if isinstance(v, str) and v.startswith("s"):
+        if isinstance(v, str) and v.startswith("d"):      # a door at Python's opening n of the floor (as the card showed)
+            ops = state.setdefault("_openings_before_doors", {}).get(fid)
+            if ops is None:
+                from ..understand import corridors as CO_
+                ops = state["_openings_before_doors"][fid] = CO_.find_openings(state["drawing"], sp, f)
+            i = int(v[1:])
+            point = tuple(ops[i]["xy"]) if i < len(ops) else None
+        elif isinstance(v, str) and v.startswith("s"):
             sd = RC.sides(state, fid, rid, confirmed[fid])
             i = int(v[1:])
             point = sd[i][0] if i < len(sd) else None
