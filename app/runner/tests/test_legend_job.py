@@ -120,3 +120,48 @@ def test_a_legend_project_through_the_app_answers_reaches_a_result(tmp_path):
         sys.path.remove(str(eng))
         for m in [m for m in sys.modules if m.startswith("medgas_architect")]:
             del sys.modules[m]
+
+
+def _prepared_drawing(tmp_path):
+    eng = Path(__file__).resolve().parents[3] / "engine"
+    sys.path.insert(0, str(eng / "tests")); sys.path.insert(0, str(eng))      # one entry each, removed again by the test
+    from synthetic_e5 import make_e5
+    from test_v50_check import _prepared
+    drawing = tmp_path / "prepared.dxf"
+    truth = make_e5(str(drawing), save=False)
+    _prepared(truth["doc"]); truth["doc"].saveas(str(drawing))
+    return eng, drawing
+
+
+def test_the_check_of_a_legend_project_speaks_of_standard_blocks_never_of_marked_drawing_groups(tmp_path):
+    """Fix round of 2026-12-11. The check of an engine-5.0 project ran the marked-drawing reader: standard units were
+    "outside every MG-ZONE polygon: will not be drawn" and old-name blocks "ignored". The check job of a legend project
+    reaches the engine's legend check; the same drawing checked as a marked drawing still shows why it was wrong."""
+    import check
+    eng, drawing = _prepared_drawing(tmp_path)
+    for m in [m for m in sys.modules if m.startswith("medgas_architect")]:
+        del sys.modules[m]
+    try:
+        (tmp_path / "o1").mkdir(); (tmp_path / "o2").mkdir()
+        res = job._check({"drawing": str(drawing), "unit": "m", "beds": None, "mode": "legend"}, tmp_path / "o1")
+        rep = res["check"]
+        assert res["status"] == "checked" and rep["mode"] == "legend" and rep["ready"] is True
+        codes = [i["code"] for i in rep["items"]]
+        assert codes == ["legend_unknown_block", "legend_recognised", "legend_drawn_valve_boxes"]
+        assert not set(codes) & set(c for c, _ in check.KINDS.values()) and "MG-ZONE" not in json.dumps(res)
+        unknown = rep["items"][0]
+        assert unknown["n"] == 4 and [(x["name"], x["count"]) for x in unknown["names"]] == [("ZZ MODULE 2 GAS", 3), ("BIG TANK 9", 1)]
+        assert all(w["xy"] and w["id"] for w in unknown["where"])                 # every place can be shown on the drawing
+        blocks = {b["name"]: b for b in rep["items"][1]["legend_blocks"]}
+        assert blocks["Patient BHU 3 GASES"]["count"] == 3 and blocks["Patient BHU 3 GASES"]["evidence"] == {"name": 2, "alias name": 1}
+        assert rep["counts"]["units"] == 3 and rep["counts"]["valve_boxes"] == 1 and rep["counts"]["questions"] >= 3
+        assert "3 unit(s)" in res["message"] and not (tmp_path / "o1" / "state.pkl").exists()
+        old = job._check({"drawing": str(drawing), "unit": "m", "beds": None}, tmp_path / "o2")["check"]      # not a legend project
+        assert old.get("mode") != "legend" and "no_zone" in [i["code"] for i in old["items"]]
+    finally:
+        for p in (str(eng), str(eng / "tests")):
+            sys.path.remove(p)                                # the entry this test added; another module's own stays
+        for m in [m for m in sys.modules if m.startswith("medgas_architect")]:
+            del sys.modules[m]
+    main = (Path(__file__).resolve().parents[2] / "main.js").read_text(encoding="utf-8")
+    assert "if (kind === 'check' && legendRun(p, b)) spec.mode = 'legend';" in main

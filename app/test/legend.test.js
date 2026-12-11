@@ -383,3 +383,71 @@ test('the riser card: clicking the picture shows a marker, "use this point" save
     if (lang === 'en') assert.ok(!/[؀-ۿ]/.test(side.textContent), 'Arabic left: ' + side.textContent);
   }
 });
+
+// ---- fix round of 2026-12-11: the check of a legend project, unknown blocks, pipes already drawn
+const LEGEND_CHECK = { status: 'checked', stage: 'check', message: 'Read 3 floor(s)', check: { ready: true, mode: 'legend',
+  counts: { units: 73, valve_boxes: 24, standard_blocks: 128, questions: 17, floors: 3, block_names_to_ask: 3 },
+  items: [
+    { code: 'legend_look_alike', level: 'confirm', n: 11, where: [{ floor: 'F2', xy: [154536.8, 50555.3], id: '9049', name: 'pen1', detail: 'the block is drawn at another size' }],
+      names: [{ name: 'pen1', count: 11, candidates: ['Pendant'], floors: { 'FIRST FLOOR PLAN': 11 } }] },
+    { code: 'legend_unknown_block', level: 'confirm', n: 6, where: [{ floor: 'F1', xy: [1, 2], id: 'A1', name: '2GAS MODULE', detail: 'layer, name' }],
+      names: [{ name: '2GAS MODULE', count: 5, candidates: [], floors: { 'GROUND FLOOR PLAN': 5 } }, { name: 'AVSU 2 GASES', count: 1, candidates: [], floors: {} }] },
+    { code: 'legend_recognised', level: 'info', n: 128, where: [], legend_blocks: [{ name: 'Patient BHU 3 GASES', role: 'terminal_unit', count: 73, evidence: { name: 45, 'alias name': 28 }, floors: { F3: 45 }, drawn_as: { 'hb1-doğum': 28 } }] },
+    { code: 'legend_frames_removed', level: 'info', n: 16, where: [] }] } };
+test('legend check: the result speaks of standard blocks and questions, never of MG-ZONE groups or ignored blocks', () => {
+  const S = require('../renderer/stages.js');
+  const run = { id: 'R1', meta: { kind: 'check', started: '2026-12-11T08:00:00Z' }, result: LEGEND_CHECK };
+  assert.deepStrictEqual(S.headline(run), { text: S.summary(run).badge.text, level: 'ok' });
+  assert.ok(/17/.test(S.headline(run).text));
+  const s = S.summary(run);
+  assert.deepStrictEqual(s.figures.map((f) => f.value), ['128', '73', '24', '17']);
+  assert.deepStrictEqual(s.attention.map((a) => [a.code, a.level, a.count]), [['legend_look_alike', 'warn', 11], ['legend_unknown_block', 'warn', 6], ['legend_recognised', 'info', 128], ['legend_frames_removed', 'info', 16]]);
+  assert.ok(s.attention.every((a) => a.text && a.text !== a.code && !/MG-ZONE|مضلّع|أُهمل/.test(a.text)));
+  assert.strictEqual(s.attention[0].group.choices.join(), 'look');             // the answer is given on the questions page
+  assert.strictEqual(s.attention[2].group, null);
+  assert.strictEqual(s.attention[2].legendBlocks[0].evidence['alias name'], 28);
+  assert.strictEqual(s.next.primary.action, 'draw');
+  assert.strictEqual(S.stationStates([run]).check.state, 'done');
+  // the same counts read as a marked drawing gave the texts the owner saw: the legend branch must not fall through to them
+  assert.ok(/MG-ZONE/.test(S.CHECK.no_zone) && !Object.keys(S.CHECK).filter((k) => /^legend_/.test(k)).some((k) => /MG-ZONE|مضلّع/.test(S.CHECK[k])));
+  assert.deepStrictEqual(nextStep('check', LEGEND_CHECK, { runId: 'R1', asks: true, legend: true }), { kind: 'draw' });
+});
+test('legend check: main sends mode legend for the check of a legend project and the preview caption names no MG-ZONE', () => {
+  const fs = require('fs'), path = require('path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(main.includes("if (kind === 'check' && legendRun(p, b)) spec.mode = 'legend';"));
+  const viewer = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'viewer.js'), 'utf8');
+  assert.ok(/opts\.project && opts\.project\.mode === 'legend'[^\n]*\n\s*\? tr\('[^']*'/.test(viewer));
+  const m = /opts\.project\.mode === 'legend'[^\n]*\n\s*\? tr\('([^']*)'/.exec(viewer);
+  assert.ok(m && !/MG-ZONE/.test(m[1]));
+});
+test('legend answers: an unknown block takes a standard block, "none" or "plant"; drawn pipes take one of three choices', () => {
+  const unknown = { id: 'u1', kind: 'unknown_block', stage: 'legend', writes: 'legend_blocks', subjects: [{ key: '2GAS MODULE', inserts: 5 }],
+    answers: [{ value: 'Wall Trunk 2 GASES O2. VAC', text: 'Wall Trunk 2 GASES O2. VAC' }, { value: 'none', text: 'not a medical-gas unit' }, { value: 'plant', text: 'plant or source equipment' }], suggestion: null };
+  let a = AN.mergeAnswers(null, unknown, { action: 'set', values: { '2GAS MODULE': 'Wall Trunk 2 GASES O2. VAC' } });
+  assert.deepStrictEqual(a.legend.legend_blocks, { '2GAS MODULE': 'Wall Trunk 2 GASES O2. VAC' });
+  a = AN.mergeAnswers(a, unknown, { action: 'set', values: { '2GAS MODULE': 'plant' } });
+  assert.strictEqual(a.legend.legend_blocks['2GAS MODULE'], 'plant');
+  const pipes = { id: 'p1', kind: 'drawn_pipes', stage: 'legend', writes: 'drawn_pipes', subjects: [{ key: 'drawing', length_m: 84.3 }],
+    answers: [{ value: 'calculation_only', text: 'x' }, { value: 'route_anew', text: 'y' }, { value: 'stop', text: 'z' }], suggestion: null };
+  assert.ok(AN.isLegend(pipes));
+  a = AN.mergeAnswers(a, pipes, { action: 'set', values: { drawing: 'route_anew' } });
+  assert.deepStrictEqual(a.legend.drawn_pipes, { drawing: 'route_anew' });
+  assert.deepStrictEqual(AN.validateShape(a), []);
+  assert.deepStrictEqual(AN.forEngine(a).legend.drawn_pipes, { drawing: 'route_anew' });
+  assert.throws(() => AN.mergeAnswers(a, pipes, { action: 'set', values: { drawing: 'route over them' } }));
+});
+test('legend answers: free text on a legend question reaches the engine as a description of that card; other notes do not', () => {
+  const unknown = { id: 'u1', kind: 'unknown_block', stage: 'legend', writes: 'legend_blocks', subjects: [{ key: 'X' }], answers: [{ value: 'none', text: 'n' }], suggestion: null };
+  const part = { id: 'f1', kind: 'floor_part', stage: 'legend', writes: 'floor_parts', subjects: [{ key: 'GROUND|above|1|2|3|4' }], answers: [{ value: 'outside', text: 'o' }, { value: 'floor', text: 'f' }], suggestion: { by: 'engine', answers: { 'GROUND|above|1|2|3|4': 'outside' } } };
+  const symbol = { id: 's1', kind: 'symbol_role', writes: 'symbols', subjects: [{ key: 'BED' }], answers: [{ value: 'patient_bed' }], suggestion: null };
+  let a = AN.mergeAnswers(null, unknown, { action: 'note', text: ' an old two-gas wall module ' });
+  a = AN.mergeAnswers(a, symbol, { action: 'note', text: 'a reading note' });
+  a = AN.mergeAnswers(a, part, { action: 'set', values: { 'GROUND|above|1|2|3|4': 'outside' } });
+  const e = AN.forEngine(a);
+  assert.deepStrictEqual(e.legend, { floor_parts: { 'GROUND|above|1|2|3|4': 'outside' }, descriptions: { u1: 'an old two-gas wall module' } });
+  assert.strictEqual(e.notes, undefined);
+  assert.deepStrictEqual(AN.validateShape(e), []);
+  a = AN.mergeAnswers(a, unknown, { action: 'note', text: '' });                // the note removed: nothing is sent
+  assert.strictEqual(AN.forEngine(a).legend.descriptions, undefined);
+});

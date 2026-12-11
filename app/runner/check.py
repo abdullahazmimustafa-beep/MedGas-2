@@ -152,9 +152,70 @@ def _checked_unmarked(spec, out, r):
     return _finish(spec, out, rep, f"Nothing is marked on this drawing, so the program reads it and plans by itself. {n} position(s) read. Nothing was routed.")
 
 
+def legend_report(rep):
+    """Engine 5.0, legend mode: the engine's own check (legend_mode.check) as the app's check report. Its items speak of
+    standard blocks and questions; none of the marked-drawing items (groups, polygons, ignored blocks) can appear."""
+    items = []
+    if rep.get("pipes_question"):
+        dp = rep.get("drawn_pipes") or {}
+        items.append({"code": "legend_drawn_pipes", "level": "confirm", "n": 1,
+                      "where": [{"floor": None, "name": g, "detail": f"{v.get('length_m')} m"} for g, v in sorted((dp.get("by_gas") or {}).items())]})
+    for kind, code in (("legend_block", "legend_look_alike"), ("unknown_block", "legend_unknown_block")):
+        xs = [e for e in rep.get("to_ask") or [] if e.get("kind") == kind]
+        if xs:
+            where = [dict(w, detail=(e.get("reason") or ", ".join(e.get("clues") or []))) for e in xs for w in e.get("where") or []]
+            items.append({"code": code, "level": "confirm", "n": sum(e["count"] for e in xs), "where": where[:MAX_WHERE],
+                          "names": [{"name": e["name"], "count": e["count"], "candidates": e.get("candidates") or [], "floors": e.get("floors") or {}} for e in xs]})
+    if rep.get("recognised"):
+        items.append({"code": "legend_recognised", "level": "info", "n": sum(e["count"] for e in rep["recognised"]), "where": [],
+                      "legend_blocks": [{"name": e["block"], "role": e["role"], "count": e["count"], "evidence": e["evidence"], "floors": e["floors"],
+                                         "drawn_as": e.get("drawn_as") or {}} for e in rep["recognised"]]})
+    kept = rep.get("kept") or {}
+    if kept.get("valve_boxes_drawn"):
+        items.append({"code": "legend_drawn_valve_boxes", "level": "info", "n": kept["valve_boxes_drawn"], "where": []})
+    parts = [o for o in rep.get("outside_sheets") or [] if not o.get("answer")]
+    if parts:
+        items.append({"code": "legend_floor_part", "level": "confirm", "n": len(parts),
+                      "where": [{"floor": o.get("floor_id"), "name": o.get("floor"), "detail": f"{o.get('side')}: {len(o.get('blocks') or [])} block(s)"} for o in parts]})
+    outside = rep.get("outside_floors") or []
+    if outside:
+        items.append({"code": "legend_outside_sheets", "level": "info", "n": sum(e["count"] for e in outside), "where":
+                      [{"floor": None, "name": e["name"], "detail": f"x{e['count']}"} for e in outside]})
+    fr = rep.get("frames") or {}
+    if fr.get("removed"):
+        items.append({"code": "legend_frames_removed", "level": "info", "n": fr["removed"], "where": []})
+    order = {"confirm": 0, "info": 1}
+    items.sort(key=lambda it: order[it["level"]])
+    c = rep.get("counts") or {}
+    return {"ready": True, "mode": "legend", "items": items, "legend": rep,
+            "counts": {"units": c.get("units", 0), "valve_boxes": c.get("valve_boxes", 0), "standard_blocks": c.get("standard_blocks", 0),
+                       "questions": c.get("questions", 0), "floors": c.get("floors", 0), "block_names_to_ask": c.get("block_names_to_ask", 0)}}
+
+
+def _checked_legend(spec, out):
+    """A project of engine 5.0 is checked by the legend mode itself: the marked-drawing reader is never run on it."""
+    from medgas_architect import legend_mode
+    project = {"hospital_beds": int(spec["beds"])} if spec.get("beds") else {}
+    rep = legend_report(legend_mode.check(str(spec["drawing"]), out, unit=spec["unit"], project=project, cache_dir=spec.get("cache_dir") or None))
+    c = rep["counts"]
+    msg = (f"Read {c['floors']} floor(s): {c['standard_blocks']} standard block(s) recognised ({c['units']} unit(s), {c['valve_boxes']} valve box(es)); "
+           f"{c['questions']} picture question(s) wait in the next step. Nothing was routed.")
+    return _finish(spec, out, rep, msg)
+
+
+def legend_check_available():
+    try:
+        from medgas_architect import legend_mode
+    except ImportError:
+        return False
+    return hasattr(legend_mode, "check")
+
+
 def run_check(spec, out):
-    from medgas_architect.pipeline import run
     out = Path(out)
+    if spec.get("mode") == "legend" and legend_check_available():
+        return _checked_legend(spec, out)
+    from medgas_architect.pipeline import run
     project = {"hospital_beds": int(spec["beds"])} if spec.get("beds") else {}
     declined = [str(x) for x in spec.get("assumptions_off") or []]       # 4.1 rules the engineer declined (exclude all)
     if declined:

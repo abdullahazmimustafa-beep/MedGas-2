@@ -5,7 +5,7 @@
 'use strict';
 (function (root) {
   const tr = (s, a) => (root.tr ? root.tr(s, a) : (a ? String(s).replace(/\{(\d+)\}/g, (m, i) => (a[i] === undefined ? '' : String(a[i]))) : String(s)));
-  const KIND = { room_block: tr('بلوك نوع الغرفة'), unit_capacity: tr('سعة الوحدة'), unit_place: tr('مواضع الوحدات'), legend_block: tr('بلوك يشبه القياسي') };
+  const KIND = { room_block: tr('بلوك نوع الغرفة'), unit_capacity: tr('سعة الوحدة'), unit_place: tr('مواضع الوحدات'), legend_block: tr('بلوك يشبه القياسي'), unknown_block: tr('بلوك غير قياسي'), description: tr('ما وصفتَه بكلماتك') };
   const STATE = { ACTIVE: tr('نشط'), DISPUTED: tr('متعارض') };
   let C = null;
 

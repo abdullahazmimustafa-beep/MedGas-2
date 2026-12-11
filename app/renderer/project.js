@@ -65,6 +65,20 @@
     const h = C.h;
     if (a.blocks) return h('table', { class: 'mini-t' }, h('tr', {}, h('th', {}, tr('البلوك')), h('th', {}, tr('الوحدات')), h('th', {}, tr('الغازات التي سيرسمها التطبيق'))),
       a.blocks.map((b) => h('tr', {}, h('td', { class: 'mono' }, b.name), h('td', {}, String(b.units)), h('td', { class: 'mono' }, (b.gases || []).map((g) => (g === 'SA7' ? 'MA7' : g)).join(', ')))));
+    if (a.legendBlocks) {               // engine 5.0 check: the standard blocks found, by kind, count and how each was recognised
+      const pairs = (o) => Object.entries(o || {}).map(([k, v]) => `${k} ×${v}`).join(' · ');
+      return h('table', { class: 'mini-t notes' }, h('tr', {}, [tr('البلوك القياسي'), tr('النوع'), tr('العدد'), tr('كيف عُرف'), tr('الطوابق')].map((t) => h('th', {}, t))),
+        a.legendBlocks.map((b) => h('tr', {}, h('td', { class: 'mono', dir: 'ltr' }, b.name), h('td', {}, S.LEGEND_ROLE[b.role] || b.role), h('td', {}, String(b.count)),
+          h('td', { class: 'note' }, Object.entries(b.evidence || {}).map(([k, v]) => `${S.LEGEND_EVIDENCE[k] || k} ×${v}`).join(' · '),
+            Object.keys(b.drawn_as || {}).some((k) => k !== b.name) ? h('small', { class: 'muted', dir: 'ltr' }, ' · ' + pairs(b.drawn_as)) : null),
+          h('td', { class: 'note', dir: 'ltr' }, pairs(b.floors)))));
+    }
+    if (a.names) {                      // engine 5.0 check: block names that will be asked about, one question each
+      return h('table', { class: 'mini-t notes' }, h('tr', {}, [tr('اسم البلوك في الرسمة'), tr('العدد'), tr('المرشّحون من الدليل'), tr('الطوابق')].map((t) => h('th', {}, t))),
+        a.names.map((b) => h('tr', {}, h('td', { class: 'mono', dir: 'ltr' }, b.name), h('td', {}, String(b.count)),
+          h('td', { class: 'note', dir: 'ltr' }, (b.candidates || []).join(' · ') || tr('كل بلوكات الدليل')),
+          h('td', { class: 'note', dir: 'ltr' }, Object.entries(b.floors || {}).map(([k, v]) => `${k} ×${v}`).join(' · ')))));
+    }
     if (a.item) return h('table', { class: 'mini-t' }, h('tr', {}, h('th', {}, tr('الطابق')), h('th', {}, 'X , Y')), h('tr', {}, h('td', {}, a.item.floor || ''), h('td', { class: 'mono' }, xy(a.item.xy))));
     const rows = [];
     const E = window.MGEngText, more = (n) => (n > 50 ? h('tr', {}, h('td', { colspan: 4, class: 'muted' }, tr('و{0} أخرى في Excel (ورقة Audit)', [n - 50]))) : null);
@@ -108,6 +122,8 @@
     orphan_answers: [tr('الغرفة التي أجبت عنها تغيّرت في الرسمة (مكانها أو اسمها)، فلم تُطبَّق إجابتك عليها.'), tr('أجب عن الغرفة مرة أخرى في صفحة الأسئلة.')],
     recalc_notices: [tr('ملاحظات من قراءة خطوطك لم تمنع الحساب.'), tr('راجعها؛ لا يلزم إجراء إن كانت متوقعة.')],
   };
+  // engine 5.0 check: nothing is assumed and nothing is left out; what is not known is asked in the next step
+  const LEGEND_EFFECT = { warn: [tr('لا يُستعمل شيء من هذه البلوكات ولا يُهمل قبل جوابك.'), tr('أجب عن سؤالها بالصورة في الخطوة التالية.')] };
   const CHECK_EFFECT = { fix: [tr('ما لم يُصحَّح يبقى خارج الرسم.'), tr('صحّح في ملفك الأصلي ثم أعد الفحص.')], confirm: [tr('التطبيق سيكمل بافتراض.'), tr('تأكد من الافتراض قبل الرسم.')] };
 
   function attentionList(list, vctx) {
@@ -119,7 +135,7 @@
       box.append(h('div', { class: 'att-group ' + g }, h('span', { class: 'gi', 'aria-hidden': 'true' }, GROUP_ICON[g]), GROUP_NAME[g]));
       for (const a of items) {
         const more = a.table || detailRows(a);
-        const eff = EFFECT[a.code] || (a.checkLevel ? CHECK_EFFECT[a.checkLevel] : null);
+        const eff = EFFECT[a.code] || (/^legend_/.test(a.code || '') ? LEGEND_EFFECT[a.level] || null : a.checkLevel ? CHECK_EFFECT[a.checkLevel] : null);
         const affected = a.count ? trn(a.count, ['عنصر واحد متأثر', 'عنصران متأثران', '{0} عناصر متأثرة', '{0} عنصرًا متأثرًا']) : '';
         const label = h('span', { class: 'open' }, tr('عرض التفاصيل'));
         const items = vctx ? window.MGViewer.itemsOf(a) : [];

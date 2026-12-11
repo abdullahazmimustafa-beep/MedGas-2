@@ -25,8 +25,11 @@ const FORMAT = 'medgas-answers/1.0';
 const ALL_AS_SUGGESTED = 'all_as_suggested';
 const PARTS = ['symbols', 'labels', 'regions', 'crossing'];
 const LEGEND_LISTS = ['frames', 'corridors'];
-const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_places', 'risers', 'valve_boxes'];
+const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_places', 'risers', 'valve_boxes', 'drawn_pipes', 'floor_parts'];
+// the engineer's free text on a legend question, by card id (engine: kept, listed, never applied automatically)
+const LEGEND_KINDS = ['drawn_pipes', 'sheet_frame', 'floor_part', 'legend_block', 'unknown_block', 'corridors', 'room_block', 'unit_capacity', 'unit_place', 'riser', 'valve_box'];
 const LEGEND_PARTS = LEGEND_LISTS.concat(LEGEND_MAPS);
+const LEGEND_SENT = LEGEND_PARTS.concat(['descriptions']);          // what the engine's schema knows; descriptions are made by forEngine
 const isLegend = (card) => LEGEND_PARTS.includes(card && card.writes);
 const NOTE_MAX = 2000;
 const CLICK = 'engineer-click';
@@ -209,7 +212,7 @@ function validateShape(answers) {
     if (!isObj(answers.legend)) errs.push('legend: must be an object');
     else {
       for (const [k, v] of Object.entries(answers.legend)) {
-        if (!LEGEND_PARTS.includes(k)) errs.push(`legend.${k}: not part of the legend answers`);
+        if (!LEGEND_SENT.includes(k)) errs.push(`legend.${k}: not part of the legend answers`);
         else if (LEGEND_LISTS.includes(k) ? !Array.isArray(v) : !isObj(v)) errs.push(`legend.${k}: must be a ${LEGEND_LISTS.includes(k) ? 'list' : 'object'}`);
       }
       for (const [k, v] of Object.entries(isObj(answers.legend.risers) ? answers.legend.risers : {})) {
@@ -249,6 +252,12 @@ function validateShape(answers) {
 // a run always records what it used and engine bundles whose schema has no notes field accept it.
 function forEngine(answers) {
   const a = normalise(answers);
+  // a note written on a legend question goes to the engine as the engineer's description of that card: the engine
+  // lists it and keeps it in the learning store, and applies nothing from it
+  const described = {};
+  for (const n of a.notes) if (LEGEND_KINDS.includes(n.kind) && typeof n.card === 'string' && typeof n.text === 'string' && n.text.trim()) described[n.card] = n.text.trim();
+  if (Object.keys(described).length) a.legend = Object.assign({}, a.legend, { descriptions: described });
+  else if (a.legend) delete a.legend.descriptions;
   delete a.notes;
   if (a.legend) {                                // empty legend parts are not sent
     for (const k of Object.keys(a.legend)) if ((Array.isArray(a.legend[k]) && !a.legend[k].length) || (isObj(a.legend[k]) && !Object.keys(a.legend[k]).length)) delete a.legend[k];

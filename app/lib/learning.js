@@ -23,6 +23,10 @@ function text(kind, e, answer) {
     const how = e.basis === 'bed head' ? 'one unit at each drawn patient position' : 'one unit on the wall facing the door when no position is drawn (assumed)';
     return `'${e.room_kind}' rooms: ${how}: ${answer === 'accept' ? 'placed' : 'not placed'}`;
   }
+  if (kind === 'unknown_block') {
+    const what = { none: 'not a medical-gas item', plant: 'plant or source equipment' }[answer] || `the standard block ${answer}`;
+    return `A block with this content (first met as '${e.first_name === undefined ? '?' : e.first_name}') is: ${what}`;
+  }
   if (kind === 'legend_block') return `A block close to ${(e.candidates || []).join(', ')} (drawn as '${e.block_name}') is: ${answer}`;
   return `${kind}: ${answer}`;
 }
@@ -63,7 +67,7 @@ function settle(doc, sid, answer, date) {
   if (!(e.answers || []).some((a) => JSON.stringify(a.answer) === JSON.stringify(answer))) throw new Error(`answer ${answer} is not one of entry ${sid}`);
   e.answers = [{ answer, source: 'settled by the engineer', date, by: 'engineer' }];
   e.state = 'active';
-  e.text = text(e.kind, e.evidence, answer);
+  e.text = text(e.kind, Object.assign({}, e.evidence, { first_name: e.subject }), answer);
   return d;
 }
 

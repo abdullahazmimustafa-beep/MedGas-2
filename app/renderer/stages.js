@@ -182,6 +182,10 @@
     if (r.status === 'stopped') return { text: tr('توقّف'), level: 'bad' };
     if (r.status === 'error') return { text: tr('خطأ'), level: 'bad' };
     const k = kindOf(run);
+    if (k === 'check' && r.check && r.check.mode === 'legend' && !r.check.stopped) {       // engine 5.0: the questions come next
+      const q = num((r.check.counts || {}).questions) || 0;
+      return { text: q ? tr('قُرئت · {0} أسئلة في الخطوة التالية', [q]) : tr('قُرئت'), level: 'ok' };
+    }
     if (k === 'check') {
       const items = (r.check && r.check.items) || [];
       const fix = items.filter((i) => i.level === 'fix').length;
@@ -244,6 +248,15 @@
     duplicate_symbols: tr('رموز وحدات مكررة بجانب وحدة معلَّمة في الغرفة نفسها: لم تُقرأ مخرجًا ثانيًا. علامة DUPLICATE على طبقة MG-CHECK-ASSUMED.'),
     service_blocks_not_read: tr('بلوكات تذكر غازات في خصائصها لكنها ليست وحدات مخارج (بطاقات غرف أو جداول؟): لم تُقرأ. علامة NOT READ على طبقة MG-CHECK-ASSUMED. انظر إليها.'),
     other: tr('ملاحظة من المحرّك (نصّه كما هو)'),
+    // engine 5.0, legend mode: the check speaks of standard blocks and of the questions to come
+    legend_recognised: tr('بلوكات قياسية وُجدت في الرسمة: تبقى في مواضعها.'),
+    legend_unknown_block: tr('بلوكات تبدو من الغازات الطبية وليست في الدليل القياسي: ستُسأل عن كل اسم مرة واحدة بالصورة.'),
+    legend_look_alike: tr('بلوكات تشبه بلوكًا قياسيًا ولا تطابقه تمامًا (المحتوى أو المقاس): ستُسأل عن كل اسم مرة واحدة بالصورة.'),
+    legend_drawn_pipes: tr('في الرسمة أنابيب مرسومة: ستُسأل أولًا ماذا تريد (حساب فقط، أو رسم من جديد، أو توقف).'),
+    legend_drawn_valve_boxes: tr('صناديق صمامات مرسومة عُرفت: تبقى في مواضعها، وتُعرض عليك مع الوحدات الأقرب إليها بعد تأكيد الممرات والصاعد.'),
+    legend_outside_sheets: tr('عناصر مرسومة خارج إطار لوحة الطابق (تفصيل بجانب اللوحة): ليست جزءًا من أي طابق ولا يُوصل إليها شيء.'),
+    legend_floor_part: tr('ما رُسم خارج إطار لوحة الطابق: ستُسأل هل هو جزء من الطابق (المقترح: لا).'),
+    legend_frames_removed: tr('إطارات لوحات وجداول عناوين استُبعدت من قراءة الطوابق.'),
   };
   const CODE = {
     NOT_JOINED_TO_RISER: (x) => tr('خطوط لا تتصل بالصاعد{0}. صِلها بالشبكة.', [x.refs && x.refs.length ? tr('، وعليها ') + x.refs.length + tr(' مخرج') : '']),
@@ -289,9 +302,9 @@
   const DECIDED = { accepted: tr('قبلتَ الاقتراح لكل المجموعة.'), acknowledged: tr('سُجّل أنك راجعت المجموعة؛ هذا لا يغيّر النتيجة.'),
     excluded: tr('استبعدتَ المجموعة: لا تدخل الرسم ولا الحساب، وتبقى ظاهرة هنا بعددها. يمكنك إعادتها في أي وقت.'),
     restored: tr('أعدتَ المجموعة: تدخل الرسم في التشغيل التالي.') };
-  const ORDER = ['bad', 'warn'];
+  const ORDER = ['bad', 'warn', 'info'];
   const byLevel = (a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level);
-  const CHECK_LEVEL = { fix: 'bad', confirm: 'warn' };
+  const CHECK_LEVEL = { fix: 'bad', confirm: 'warn', info: 'info' };
 
   // Everything one run has to say, in the fixed order of the result panel.
   function summary(run, opts) { return withText(summary0(run, opts)); }
@@ -322,6 +335,22 @@
         { value: tr('غير معلَّمة'), of: null, label: tr('يخطّطها التطبيق بنفسه'), level: '' },
       ];
       s.next = { text: tr('قُرئت الرسمة. الخطوة التالية: الأسئلة إن وُجدت، ثم الرسم والحساب.'), primary: { label: tr('ارسم'), action: 'draw' }, secondary: { label: tr('أعد الفحص'), action: 'check' } };
+      return s;
+    }
+    if (k === 'check' && (r.check || {}).mode === 'legend') {
+      // engine 5.0: standard blocks by kind and count, and what will be asked; no groups, polygons or "ignored" blocks
+      const c = r.check || {}, n = c.counts || {};
+      s.figures = [
+        { value: show(n.standard_blocks), of: null, label: tr('بلوك قياسي معروف'), level: '' },
+        { value: show(n.units), of: null, label: tr('وحدة مخارج مرسومة'), level: '' },
+        { value: show(n.valve_boxes), of: null, label: tr('صندوق صمامات مرسوم'), level: '' },
+        { value: show(n.questions), of: null, label: tr('سؤال بالصورة في الخطوة التالية'), level: num(n.questions) ? 'warn' : 'ok' },
+      ];
+      s.attention = (c.items || []).map((i) => ({ level: CHECK_LEVEL[i.level] || 'info', code: i.code, count: i.n, where: i.where || [], legendBlocks: i.legend_blocks || null,
+        names: i.names || null, group: i.level === 'info' || !(i.where || []).some((w) => Array.isArray(w.xy)) ? null : { count: i.n, proposal: null, choices: ['look'] } })).sort(byLevel);
+      if (c.stopped) s.stopped = { reason: 'stopped', message: c.stopped };
+      s.next = { text: tr('قُرئت الرسمة. الخطوة التالية: أسئلة الدليل بالصور، ثم الرسم والحساب. لا شيء يُهمل: ما لم يُعرف يُسأل عنه.'),
+        primary: { label: tr('ارسم'), action: 'draw' }, secondary: { label: tr('أعد الفحص'), action: 'check' } };
       return s;
     }
     if (k === 'check') {
@@ -449,10 +478,15 @@
   const WHY = [[/^(.+): corridors not confirmed$/, '{0}: الممرات لم تُؤكَّد'], [/^(.+): no corridor could be proposed$/, '{0}: تعذّر اقتراح ممر'],
     [/^capacity of (.+) not given$/, 'سعة {0} لم تُعطَ'], [/^(.+): the engineer gave no riser$/, '{0}: لم تحدّد موضع الصاعد'], [/^(.+): riser not settled$/, '{0}: الصاعد لم يُحسم'],
     [/^(.+): valve boxes not confirmed$/, '{0}: صناديق الصمامات لم تُؤكَّد'], [/^some accepted units have no accepted valve box$/, 'بعض الوحدات المقبولة بلا صندوق صمامات مقبول'],
-    [/^no room of this drawing reads as a room kind of the legend/, 'لا غرفة في هذه الرسمة تُقرأ نوعًا من غرف الدليل: لم تُقترح وحدات']];
+    [/^no room of this drawing reads as a room kind of the legend/, 'لا غرفة في هذه الرسمة تُقرأ نوعًا من غرف الدليل: لم تُقترح وحدات'],
+    [/^the drawing already has pipes: decide what to do with them$/, 'في الرسمة أنابيب مرسومة: قرّر ماذا تريد بها']];
+  // the engineer's own choice for a drawing that already has pipes (engine plan/proposals.py, drawn pipes)
+  const STOPPED_BY_CHOICE = [[/already has pipes and you chose to calculate them as drawn/, 'في الرسمة أنابيب مرسومة واخترتَ حسابها كما هي: لا يُرسم شيء هنا. افتح الرسمة بزر «حساب فقط» في الصفحة الرئيسية.'],
+    [/already has pipes and you chose to stop/, 'في الرسمة أنابيب مرسومة واخترتَ التوقف: لم يُرسم شيء.']];
   function whyText(w) { for (const [re, t] of WHY) { const m = re.exec(String(w)); if (m) return tr(t, m.slice(1)); } return String(w); }
   function legendHeadline(L) {
     const h = String(L.headline || '');
+    for (const [re, t] of STOPPED_BY_CHOICE) if (re.test(h)) return tr(t);
     if (!NOT_ROUTED.test(h)) return h;
     const m = /Open: (.*?)\. Answer /.exec(h);            // runs written before the engine listed them apart
     const open = Array.isArray(L.open) && L.open.length ? L.open : m ? m[1].split('; ') : [];
@@ -483,7 +517,10 @@
       h('p', { class: 'muted small' }, tr('أحجام الأنابيب مكتوبة على طبقة MG-LABEL في ملف DXF: أطفئ الطبقة أو أشعلها في AutoCAD. ما لم يتّسع له مكان بلا تداخل موجود في ملف Excel.')));
   }
 
-  const api = { legendOf, legendBlock, STATIONS, SKIPPED, NO_KEY, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, engineAsks, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
+  const LEGEND_ROLE = { terminal_unit: tr('وحدة مخارج'), valve_box: tr('صندوق صمامات'), line_valve: tr('صمام خط'), plant: tr('محطة'), shaft_mark: tr('علامة صاعد'), panel: tr('لوحة') };
+  const LEGEND_EVIDENCE = { name: tr('بالاسم نفسه'), 'normalised name': tr('بالاسم بعد توحيد كتابته'), 'alias name': tr('باسم قديم للبلوك نفسه'),
+    'alias name (content close to the legend\'s)': tr('باسم قديم، والرسم قريب من القياسي'), fingerprint: tr('بالشكل والمحتوى'), engineer: tr('بجوابك') };
+  const api = { LEGEND_ROLE, LEGEND_EVIDENCE, legendOf, legendBlock, STATIONS, SKIPPED, NO_KEY, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, engineAsks, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGStages = api;
 })(typeof window !== 'undefined' ? window : globalThis);

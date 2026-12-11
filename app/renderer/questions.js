@@ -19,6 +19,9 @@
     // engine 5.0, legend mode
     sheet_frame: tr('هل هذا الإطار إطار لوحة أم جزء من المبنى؟'),
     legend_block: tr('هل هذا البلوك أحد البلوكات القياسية؟'),
+    unknown_block: tr('أيّ بلوك قياسي هذا؟'),
+    floor_part: tr('هل المرسوم هنا جزء من الطابق؟'),
+    drawn_pipes: tr('في هذه الرسمة أنابيب مرسومة. ماذا تريد؟'),
     corridors: tr('أيّ المناطق الملوّنة ممرات؟'),
     room_block: tr('أيّ بلوك قياسي يخدم هذه الغرف؟'),
     unit_capacity: tr('كم مريضًا تخدم الوحدة الواحدة؟'),
@@ -27,7 +30,7 @@
     valve_box: tr('هل توضع صناديق الصمامات كما في الصورة؟'),
   };
   const KIND_SHORT = { symbol_role: tr('رمز'), room_kind_label: tr('اسم غرفة'), room_kind_unnamed: tr('غرف بلا اسم'), crossing: tr('مرور الأنبوب'),
-    sheet_frame: tr('إطار لوحة'), legend_block: tr('بلوك'), corridors: tr('ممرات الطابق'), room_block: tr('بلوك الغرف'), unit_capacity: tr('سعة الوحدة'),
+    sheet_frame: tr('إطار لوحة'), legend_block: tr('بلوك'), unknown_block: tr('بلوك غير قياسي'), drawn_pipes: tr('أنابيب مرسومة'), floor_part: tr('جزء من الطابق؟'), corridors: tr('ممرات الطابق'), room_block: tr('بلوك الغرف'), unit_capacity: tr('سعة الوحدة'),
     unit_place: tr('مواضع الوحدات'), riser: tr('الصاعد'), valve_box: tr('صناديق الصمامات') };
   // legend answers whose words depend on the card (the engine's values are English and the same on every drawing)
   const LEGEND_ANSWER = {
@@ -35,6 +38,9 @@
     sheet_frame: { frame: tr('إطار لوحة'), building: tr('جزء من المبنى') },
     room_block: { none: tr('لا وحدة غاز طبي في هذه الغرف') },
     legend_block: { none: tr('ليس بلوكًا قياسيًا') },
+    unknown_block: { none: tr('ليس عنصر غاز طبي'), plant: tr('محطة أو معدّة مصدر') },
+    floor_part: { outside: tr('ليس جزءًا من الطابق (تفصيل بجانب اللوحة)'), floor: tr('جزء من الطابق') },
+    drawn_pipes: { calculation_only: tr('احسب الأنابيب المرسومة فقط (زر «حساب فقط»)'), route_anew: tr('تجاهل الأنابيب المرسومة وارسم من جديد'), stop: tr('توقف') },
     unit_place: { accept: tr('ضعها'), skip: tr('لا تضعها') },
     valve_box: { accept: tr('ضعه'), skip: tr('لا تضعه') },
     riser: { none: tr('ولا واحدة منها: لا يُوصل هذا الطابق حتى يُحدَّد صاعده') },
@@ -42,6 +48,9 @@
   const LEGEND_DEFAULT = {
     sheet_frame: tr('إن لم تجب: يبقى الخط كما رُسم ويُذكر في القائمة.'),
     legend_block: tr('إن لم تجب: لا يُعدّ بلوكًا قياسيًا ويُذكر في القائمة.'),
+    unknown_block: tr('إن لم تجب: لا يُقرأ وحدةً ويُذكر في القائمة أنه بلا جواب.'),
+    drawn_pipes: tr('إن لم تجب: لا يُرسم شيء حتى تجيب.'),
+    floor_part: tr('إن لم تجب: يبقى جزءًا من الطابق كما قُرئ ويُذكر في القائمة.'),
     corridors: tr('إن لم تجب: لا يُوصل هذا الطابق حتى تؤكَّد ممراته.'),
     room_block: tr('إن لم تجب: لا توضع وحدة في هذه الغرف وتُذكر في القائمة.'),
     unit_capacity: tr('إن لم تجب: لا توضع وحدات هذا النوع حتى تُعطى سعتها.'),
@@ -71,6 +80,8 @@
     if (k === 'unit_capacity' && Number.isInteger(Number(a.value))) return trn(Number(a.value), ['مريض واحد لكل وحدة', 'مريضان لكل وحدة', '{0} مرضى لكل وحدة', '{0} مريضًا لكل وحدة']);
     // riser: the option's number on the picture (c0, c1 …) first, then the engine's words for the place
     if (k === 'riser' && /^c\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة', [a.value]) + ' · ' + String(a.text || '').replace(/: the corridor point beside it$/, '');
+    // an unknown block's nearest standard blocks come first, each with how alike it is (the engine's ranking)
+    if (k === 'unknown_block' && typeof a.similarity === 'number') return (a.text || String(a.value)) + ' · ' + tr('تشابه {0}%', [Math.round(a.similarity * 100)]);
     if (card && card.stage === 'legend') return a.text || String(a.value);
     return ANSWER[a.value] || a.text || a.value;
   }
@@ -88,6 +99,7 @@
     if (card.kind === 'unit_capacity') return row.key;
     if (card.kind === 'unit_place' || card.kind === 'valve_box') return (row.subject && row.subject.block) || null;
     if (card.kind === 'legend_block') { const v = row.selected; return v && v !== 'none' ? String(v) : null; }
+    if (card.kind === 'unknown_block') { const v = row.selected; return v && v !== 'none' && v !== 'plant' ? String(v) : null; }
     return null;
   }
 
@@ -244,7 +256,15 @@
         h('small', { class: 'muted', dir: 'auto' }, ' · ' + (s.rooms || []).slice(0, 4).join('، '))];
       if (card.kind === 'riser') return [h('b', { dir: 'auto' }, s.key), h('small', { class: 'muted' }, ' · ' + n(s.candidates, ['موضع مقترح واحد', 'موضعان مقترحان', '{0} مواضع مقترحة', '{0} موضعًا مقترحًا']))];
       if (card.kind === 'sheet_frame') return [h('span', { class: 'muted', dir: 'ltr' }, s.reason || s.key)];
-      if (card.kind === 'legend_block') return [h('b', { class: 'mono', dir: 'ltr' }, s.key), h('small', { class: 'muted', dir: 'ltr' }, ' · ' + (s.reason || ''))];
+      if (card.kind === 'legend_block') return [h('b', { class: 'mono', dir: 'ltr' }, s.key), h('small', { class: 'muted' }, ' · ' + n(s.inserts, ['موضع واحد', 'موضعان', '{0} مواضع', '{0} موضعًا'])),
+        h('small', { class: 'muted', dir: 'ltr' }, ' · ' + (s.reason || ''))];
+      if (card.kind === 'unknown_block') return [h('b', { class: 'mono', dir: 'ltr' }, s.key), h('small', { class: 'muted' }, ' · ' + n(s.inserts, ['موضع واحد', 'موضعان', '{0} مواضع', '{0} موضعًا'])),
+        h('small', { class: 'muted', dir: 'ltr' }, ' · ' + (s.clues || []).join(', ')),
+        (s.nearest || []).length ? h('small', { class: 'muted', dir: 'ltr' }, ' · ' + s.nearest[0].block + ': ' + s.nearest[0].reason) : null];
+      if (card.kind === 'floor_part') return [h('b', { dir: 'auto' }, s.key.split('|')[0]), h('small', { class: 'muted' }, ' · ' + n(s.blocks, ['بلوك واحد', 'بلوكان', '{0} بلوكات', '{0} بلوكًا'])),
+        h('small', { class: 'muted', dir: 'ltr' }, ' · ' + (s.reason || ''))];
+      if (card.kind === 'drawn_pipes') return [h('b', {}, tr('{0} م من الأنابيب المرسومة', [s.length_m])), h('small', { class: 'muted', dir: 'ltr' }, ' · ' + Object.entries(s.by_gas || {}).map(([g, v]) => `${g === 'SA7' ? 'MA7' : g} ${v} m`).join(' · ')),
+        h('small', { class: 'muted' }, ' · ' + tr('تصل إلى {0} من الوحدات المرسومة', [s.units_reached || 0]))];
       if (card.kind === 'symbol_role') return [h('span', { class: 'mono', dir: 'ltr' }, s.family || s.key), h('small', { class: 'muted' }, ' · ' + trn(s.positions || 0, ['موضع واحد', 'موضعان', '{0} مواضع', '{0} موضعًا']))];
       if (card.kind === 'room_kind_label') return [h('span', { dir: 'auto' }, '«' + (s.label || s.key) + '»'), h('small', { class: 'muted' }, ' · ' + trn(s.positions || 0, ['موضع واحد', 'موضعان', '{0} مواضع', '{0} موضعًا']))];
       return [h('b', { class: 'mono', dir: 'ltr' }, s.region || s.key), s.label ? h('span', { class: 'muted', dir: 'auto' }, ' «' + s.label + '»') : null];
@@ -297,7 +317,7 @@
       if (card.kind === 'room_block' && one) body.push(otherBlock(card, rows[0]));
       const pending = rows.filter((r) => r.saved === null && r.suggested !== null).length;
       if (pending) body.push(h('p', { class: 'muted small' }, tr('الاقتراحات المعلّمة لم تُعتمد بعد: اعتمدها أو اختر غيرها.')));
-      const note = h('textarea', { rows: 3, placeholder: tr('ملاحظة على هذا السؤال (تُحفظ مع الأجوبة)'), 'aria-label': tr('ملاحظة') });
+      const note = h('textarea', { rows: 3, placeholder: card.stage === 'legend' ? tr('اكتب أو صِف بكلماتك إن لم يناسبك خيار (يُحفظ ويُعرض في «ما تعلّمه التطبيق»، ولا يُطبَّق تلقائيًا)') : tr('ملاحظة على هذا السؤال (تُحفظ مع الأجوبة)'), 'aria-label': tr('ملاحظة') });
       note.value = choice.note || '';
       note.addEventListener('change', () => save(card, { action: 'note', text: note.value }));
       const st = cardState(card, choice);

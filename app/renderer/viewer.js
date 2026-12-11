@@ -9,6 +9,8 @@
   const fmtN = (v) => (typeof v === 'number' ? (Math.abs(v) >= 1000 ? v.toFixed(1) : String(Math.round(v * 100) / 100)) : '');
   // label on the picture, the effect, and what to review, per kind of problem
   const TEXT = {
+    legend_unknown_block: [tr('بلوك ليس في الدليل'), tr('يبدو من الغازات الطبية وليس من البلوكات القياسية: لا يُستعمل ولا يُهمل قبل جوابك.'), tr('أيّ بلوك قياسي هو؟ ستُسأل عنه مرة واحدة لكل الاسم في الخطوة التالية.')],
+    legend_look_alike: [tr('يشبه بلوكًا قياسيًا'), tr('يشبه بلوكًا قياسيًا ولا يطابقه تمامًا: لا يُستعمل قبل جوابك.'), tr('هل هو ذلك البلوك القياسي؟ ستُسأل عنه مرة واحدة لكل الاسم في الخطوة التالية.')],
     no_zone: [tr('خارج حدود المناطق'), tr('استبعد التطبيق هذه الوحدة من الرسم لأنها تقع خارج كل مضلّعات MG-ZONE.'), tr('الوحدة أبعد من مسافة الإسناد (zone_snap_m)، أو قريبة من مجموعتين، أو يفصلها جدار عن أقرب مجموعة. حدّد المجموعة التي تخدمها، ثم عدّل حدود المجموعة وأعد الفحص.')],
     zone_overlap: [tr('داخل أكثر من منطقة'), tr('الوحدة داخل أكثر من مضلّع MG-ZONE، فلم تُرسم.'), tr('اجعل حدود المجموعتين لا تتداخل عند هذه الوحدة، ثم أعد الفحص.')],
     outside_floor: [tr('خارج حدود الطوابق'), tr('الوحدة خارج إطار كل الطوابق، فلم تدخل الرسم.'), tr('تأكد أنها مرسومة داخل إطار طابقها، أو أنها ليست مخرجًا (معدّات محطة مثلًا).')],
@@ -175,7 +177,9 @@
         inset ? h('figure', { class: 'pv-inset', 'aria-label': tr('مكان اللقطة في الطابق {0}', [res.floor.id]) }, inset, h('figcaption', {}, tr('الطابق {0}', [res.floor.id]) + (res.floor.name ? ' · ' + res.floor.name : ''))) : null,
         h('div', { class: 'pv-tools' }, h('button', { onclick: z.in, 'aria-label': tr('تكبير') }, '+'), h('button', { onclick: z.out, 'aria-label': tr('تصغير') }, '−'), h('button', { onclick: z.fit }, tr('ملاءمة')),
           h('label', { class: 'pv-toggle' }, markOn, ' ', tr('العلامة')))),
-        h('p', { class: 'muted small pv-cap' }, tr('مقطع {0} × {1} م من الطابق {2}. اسحب للتحريك، والعجلة للتكبير. الألوان: رمادي للمعماري، كهرماني متقطع لحدود MG-ZONE، وألوان الغازات للأنابيب.', [res.frame_m[0], res.frame_m[1], res.floor.id])));
+        h('p', { class: 'muted small pv-cap' }, opts.project && opts.project.mode === 'legend'      // a legend project has no group polygons: its caption names none
+          ? tr('مقطع {0} × {1} م من الطابق {2}. اسحب للتحريك، والعجلة للتكبير. الألوان: رمادي للمعماري، وألوان الغازات لما رُسم على طبقات الغاز.', [res.frame_m[0], res.frame_m[1], res.floor.id])
+          : tr('مقطع {0} × {1} م من الطابق {2}. اسحب للتحريك، والعجلة للتكبير. الألوان: رمادي للمعماري، كهرماني متقطع لحدود MG-ZONE، وألوان الغازات للأنابيب.', [res.frame_m[0], res.frame_m[1], res.floor.id])));
       const cad = res.cad || {};
       const xyTxt = cad.centre ? cad.centre.map(fmtN).join(', ') : '';
       const drawingMap = mapBox(res.drawing_map, 'pv-map whole');
@@ -196,7 +200,7 @@
   }
 
   // Items with a place on the drawing, from one attention entry of a result. Kinds whose engine id is a CAD handle keep it.
-  const HANDLE_KINDS = new Set(['no_zone', 'zone_overlap', 'outside_floor', 'unknown_block', 'unit_on_other_floor', 'not_routed', 'excluded']);
+  const HANDLE_KINDS = new Set(['legend_unknown_block', 'legend_look_alike', 'no_zone', 'zone_overlap', 'outside_floor', 'unknown_block', 'unit_on_other_floor', 'not_routed', 'excluded']);
   function itemsOf(a) {
     const out = [];
     const xyOk = (p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number');
