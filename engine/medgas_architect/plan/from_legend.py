@@ -24,7 +24,7 @@ def equipment(state, R, lib):
     units = {u["id"]: u for u in R["units"]}
     grouped = set()
     for b in R["valve_boxes"]:
-        if not b["accepted"]:
+        if not b["accepted"] or b.get("edit_stage"):     # 5.1: kept for the edit stage: not routed, never asked again
             continue
         box = lib.by_name[b["block"]]
         eq.avsus.append(Avsu(id=b["id"], name=b["block"], xy=tuple(b["xy"]), bbox=(b["xy"][0], b["xy"][1], b["xy"][0], b["xy"][1]),

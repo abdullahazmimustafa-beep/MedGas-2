@@ -57,7 +57,12 @@ def check(units, net, f, access=None, room_names=None, open_items=(), open_cards
             if b is not None and a in G and b in G and nx.has_path(G, a, b):
                 got.append(g)
         missing = [g for g in want if g not in got]
-        rows.append(dict(base, state="COMPLETE" if not missing else "INCOMPLETE", connected=got, missing=missing))
+        decided = bool(missing) and not got and (u.get("edit_stage") or u.get("edit_stage_box"))
+        rows.append(dict(base, state="COMPLETE" if not missing else ("EDIT STAGE" if decided else "INCOMPLETE"), connected=got, missing=missing))
+        if decided:                                      # 5.1: the engineer's own decision, not an open question
+            items.append(dict(base, code="C-UNIT", level="decided", connected=got, missing=missing, reason=u.get("not_routed_reason")
+                              or "the engineer connects it at the edit stage"))
+            continue
         if missing:
             why = _reason(u, fails.get(u["id"]) or floor_fail.get(fid), access, room_names)
             if not got and u.get("not_routed_reason"):
@@ -67,14 +72,17 @@ def check(units, net, f, access=None, room_names=None, open_items=(), open_cards
                        f"{', '.join(missing)} is not on the run that reaches the unit")
             items.append(dict(base, code="C-UNIT", level="fix", connected=got, missing=missing, reason=why))
     n, ok = len(rows), sum(1 for r in rows if r["state"] == "COMPLETE")
+    edit = sum(1 for r in rows if r["state"] == "EDIT STAGE")
     others = [i for i in open_items if i.get("level") == "fix"]
     complete = n > 0 and ok == n and not others and not open_cards
     if complete:
         head = f"COMPLETE: every service of all {n} units is connected"
     else:
         parts = []
-        if n - ok:
-            parts.append(f"{n - ok} of {n} units miss a service")
+        if n - ok - edit:
+            parts.append(f"{n - ok - edit} of {n} units miss a service")
+        if edit:
+            parts.append(f"{edit} of {n} units left to the edit stage by the engineer")
         if not n:
             parts.append("no unit was placed")
         if others:

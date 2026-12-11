@@ -958,6 +958,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                 u = next((u for u in units if u["id"] == uid), None)
                 if u is not None:
                     u["not_routed_reason"] = "its valve box is kept where it is drawn: the engineer connects it at the edit stage"
+                    u["edit_stage_box"] = True
     for u in units:
         if u.get("edit_stage"):
             u["not_routed_reason"] = "the engineer decides the way into the room at the edit stage"
