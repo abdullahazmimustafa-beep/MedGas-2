@@ -5,7 +5,7 @@
 A floor is a double-loaded corridor: rooms 6 m deep below and above a corridor 2.4 m wide, a shaft (a box with both
 diagonals) closing the corridor's right end. Each room: {"label", "w" (6.0), "beds" (0), "doors" (1), "behind" (False:
 True = no corridor door, a door in the partition to the room on its left instead), "open" (False: True = no corridor
-wall at all, an open bay)}. Doors are 1.0 m openings; with ``door_style="arc"`` a leaf and a quarter arc are drawn on
+wall at all, an open bay)}; a floor with ``"shaft": False`` has a plain wall at the corridor's right end and no shaft. Doors are 1.0 m openings; with ``door_style="arc"`` a leaf and a quarter arc are drawn on
 layer A-DOOR (top-level line work, as many architects draw them), with "block" a DOOR block, with "gap" nothing.
 The truth lists walls and door openings as segments, rooms with their polygons, doors and bed heads, the corridor and
 the shaft, all in drawing units.
@@ -80,12 +80,16 @@ def _floor(msp, spec, ox, s, door_style):
     W = max(sum(r.get("w", 6.0) for r in spec[side]) for side in ("bottom", "top"))
     for a, b in [((0, 0), (W, 0)), ((0, H), (W, H)), ((0, 0), (0, H)), ((W, 0), (W, y0c)), ((W, y1c), (W, H))]:
         wall(a, b)
-    # the shaft closes the corridor's right end: a 2.0 m box with both diagonals
+    # the shaft closes the corridor's right end: a 2.0 m box with both diagonals ("shaft": False: a plain end wall, no shaft)
     sh = (W, y0c, W + 2.0, y1c)
-    for a, b in [((sh[0], sh[1]), (sh[2], sh[1])), ((sh[2], sh[1]), (sh[2], sh[3])), ((sh[2], sh[3]), (sh[0], sh[3])), ((sh[0], sh[3]), (sh[0], sh[1]))]:
-        wall(a, b)
-    msp.add_line(P(sh[0], sh[1]), P(sh[2], sh[3]), dxfattribs={"layer": "A-WALL"})
-    msp.add_line(P(sh[0], sh[3]), P(sh[2], sh[1]), dxfattribs={"layer": "A-WALL"})
+    if spec.get("shaft", True):
+        for a, b in [((sh[0], sh[1]), (sh[2], sh[1])), ((sh[2], sh[1]), (sh[2], sh[3])), ((sh[2], sh[3]), (sh[0], sh[3])), ((sh[0], sh[3]), (sh[0], sh[1]))]:
+            wall(a, b)
+        msp.add_line(P(sh[0], sh[1]), P(sh[2], sh[3]), dxfattribs={"layer": "A-WALL"})
+        msp.add_line(P(sh[0], sh[3]), P(sh[2], sh[1]), dxfattribs={"layer": "A-WALL"})
+    else:
+        wall((W, y0c), (W, y1c))
+        sh = None
     for side in ("bottom", "top"):
         ya, yb = (0.0, y0c) if side == "bottom" else (y1c, H)
         yw = y0c if side == "bottom" else y1c                  # the corridor wall of this side
@@ -131,5 +135,5 @@ def _floor(msp, spec, ox, s, door_style):
         msp.add_text(spec["corridor_label"], height=0.25 * s, dxfattribs={"layer": "A-TEXT"}).set_placement(P(W / 2 - 1.0, y0c + CORR / 2))
     msp.add_text(spec.get("title", "FIRST FLOOR PLAN"), height=1.0 * s, dxfattribs={"layer": "A-TEXT"}).set_placement(P(W / 2 - 4, -3))
     return {"rooms": rooms, "walls": walls, "openings": openings, "corridor": (*P(0, y0c), *P(W, y1c)),
-            "corridor_centre": P(W / 2, y0c + CORR / 2), "shaft": (*P(sh[0], sh[1]), *P(sh[2], sh[3])), "width_m": W + 2.0,
+            "corridor_centre": P(W / 2, y0c + CORR / 2), "shaft": (*P(sh[0], sh[1]), *P(sh[2], sh[3])) if sh else None, "width_m": W + 2.0,
             "title": spec.get("title", "FIRST FLOOR PLAN")}

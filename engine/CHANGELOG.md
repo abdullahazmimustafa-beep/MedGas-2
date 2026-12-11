@@ -40,6 +40,16 @@ drawings and run on three earlier hospitals without their pipes; their generalis
 - **Learning store** (`learning.py`, `docs/LEARNING_STORE.md`): answers stored with the question kind and its exact
   evidence; reused only on an exact match of an entry that is not DISPUTED; reused answers are marked learned.
 - A floor whose questions are settled is routed while another still waits; waiting units are listed with the reason.
+- **Riser by a click on the floor picture** (`plan/proposals.py` `clicked_riser`, `legend_mode.write_transform`): every
+  card picture has its world-to-pixel transform beside it (`questions/<card id>.json`, `medgas-picture-transform/1.0`:
+  origin, scale, flip_y, drawing units, metres per unit). A riser card carries `pick` (kind `point`); the app turns a
+  click into drawing coordinates and writes `legend.risers[floor] = {"kind": "riser", "floor", "point": [x, y],
+  "source": "engineer-click"}`. The engine refuses a point outside the floor's building outline or inside a wall, else
+  moves it to the nearest confirmed-corridor cell within `riser_click_snap_m` (3.0 m, provisional, the basis of
+  `riser_reach_m`; refused when none); a refused point is item `L-RISER-POINT` (fix) with its reason and the card is
+  asked again with `subjects[0].rejected`. An accepted point has provenance engineer and is routed from. The numbered
+  candidates and "none" stay. No card asks for the source/plant position in legend mode: none is added.
+  Tests `tests/test_v50_riser_click.py`.
 - Thresholds of 5.0 are provisional and say so where they are defined.
 - Tests: `tests/test_v50_*.py`, builder `tests/synthetic_e5.py`.
 

@@ -16,7 +16,11 @@ Rules (general; settings in ``SETTINGS`` with their bases, all provisional):
                   the wall facing the room's corridor door, ASSUMED. Bridges and columns: positions / capacity (asked).
                   Pendants: one per drawn table, else one at the room's middle, ASSUMED.
   drawn blocks    a room that already holds recognised legend units keeps them and gets no proposal
-  riser           candidates: legend shaft marks and shaft regions, taken at the nearest confirmed-corridor point
+  riser           candidates: legend shaft marks and shaft regions, taken at the nearest confirmed-corridor point; or
+                  the point the engineer clicked on the floor picture (``{"kind": "riser", "floor", "point": [x, y]
+                  drawing units, "source": "engineer-click"}``): refused when outside the building envelope or inside a
+                  wall, else moved to the nearest confirmed-corridor cell within ``riser_click_snap_m`` (refused when
+                  none); a refused point is listed (L-RISER-POINT) and the card is asked again with the reason
   valve box       units grouped by calculation department and floor (single linkage ``zone_link_m`` between room doors,
                   at most ``max_zone_units``); the box stands in the corridor beside the door, of the group, nearest
                   the riser; block: the legend valve box with exactly the group's gases, else the smallest that holds them
@@ -37,6 +41,9 @@ from .. import answers as AN
 SETTINGS = {
     "zone_link_m": 30.0, "max_zone_units": 16,          # the engine's existing zone rule (planner v1.0), unchanged
     "riser_reach_m": 3.0,                               # provisional: a shaft serves the corridor it touches
+    "riser_click_snap_m": 3.0,                          # provisional, same basis: a clicked riser point (a shaft beside the
+                                                        # corridor) is moved at most this far to the nearest corridor cell
+    "riser_click_wall_m": 0.5,                          # provisional: the outer wall's thickness counted as the building
     "box_search_m": 1.5, "box_wall_m": 0.5,             # provisional: where a valve box stands beside a door
     "wall_search_m": 1.0,                               # the head wall is within this of a head point (demand.py)
     "example_rooms": 6,
@@ -419,8 +426,19 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             continue
         sp = state["spaces"][fl.id]
         a = ra.get(fl.name)
-        if isinstance(a, dict) and a.get("xy_m"):
-            risers[fl.id] = {"xy": (a["xy_m"][0] / f, a["xy_m"][1] / f), "basis": a.get("basis", "answered by the engineer"), "accepted": True}
+        rejected = None
+        if isinstance(a, dict) and a.get("source") == "engineer-click" and a.get("point"):
+            got = clicked_riser(sp, A[fl.id]["confirmed"], a["point"], f)
+            if got["ok"]:
+                risers[fl.id] = {"xy": got["xy"], "basis": got["basis"], "accepted": True, "provenance": "engineer",
+                                 "source": "engineer-click", "clicked": [float(a["point"][0]), float(a["point"][1])]}
+                continue
+            rejected = {"point": [round(float(a["point"][0]), 3), round(float(a["point"][1]), 3)], "reason": got["reason"]}
+            items.append({"code": "L-RISER-POINT", "level": "fix", "floor": fl.name, "where_m": _m(a["point"], f), "reason": got["reason"],
+                          "message": f"{fl.name}: the riser point the engineer clicked is not used: {got['reason']}. Click again on the picture."})
+        elif isinstance(a, dict) and a.get("xy_m"):
+            risers[fl.id] = {"xy": (a["xy_m"][0] / f, a["xy_m"][1] / f), "basis": a.get("basis", "answered by the engineer"), "accepted": True,
+                             "provenance": "engineer"}
             continue
         if a == "none":
             why.append(f"{fl.name}: the engineer gave no riser")
@@ -454,16 +472,20 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                 seen.add(tuple(c["xy_m"])); uniq.append(c)
         opts = [{"value": f"c{i}", "text": f"{c['text']}: the corridor point beside it", "xy_m": c["xy_m"]} for i, c in enumerate(uniq)]
         why.append(f"{fl.name}: riser not settled")
-        cards.append(_card("riser", fl.id, [{"key": fl.name, "candidates": len(uniq)}],
+        subj = {"key": fl.name, "candidates": len(uniq)}
+        if rejected:
+            subj["rejected"] = rejected
+        cards.append(_card("riser", fl.id, [subj],
                            {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox], "regions": [],
                             "marks": [[round(c["xy"][0], 3), round(c["xy"][1], 3), f"c{i}"] for i, c in enumerate(uniq)]},
-                           opts + [{"value": "none", "text": "none of these (give the point in the answers file)"}],
+                           opts + [{"value": "none", "text": "none of these (click the riser on the picture)"}],
                            {fl.name: "c0"} if len(uniq) == 1 else None,
                            {"answer": "no riser", "note": "nothing is routed on this floor: a riser is never invented"},
                            {"floor": fl.name, "candidates": [c["xy_m"] for c in uniq]}, 900))
+        cards[-1]["pick"] = {"kind": "point", "writes": "risers", "transform": f"questions/{cards[-1]['id']}.json"}
         if not uniq:
             items.append({"code": "L-NO-RISER", "level": "fix", "floor": fl.name,
-                          "message": f"{fl.name}: no shaft mark or shaft touches a confirmed corridor: give the riser point in the answers file "
+                          "message": f"{fl.name}: no shaft mark or shaft touches a confirmed corridor: click the riser on the floor picture "
                                      "(legend.risers); nothing is routed on this floor until then."})
 
     # ---- valve boxes
@@ -582,6 +604,47 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             "found": found, "kept_handles": sorted(kept_ids),
             "summary": {"cards_by_kind": {k: sum(1 for c in cards if c["kind"] == k) for k in CARD_ORDER if any(c["kind"] == k for c in cards)},
                         "units": len(units), "valve_boxes": sum(1 for b in boxes if b["accepted"])}}
+
+
+def clicked_riser(sp, confirmed, point, f):
+    """Check a riser point the engineer clicked (drawing units) and move it to the nearest confirmed-corridor cell.
+
+    Returns {"ok": True, "xy", "basis", "moved_m"} or {"ok": False, "reason"}. Refused: outside the floor's grid or its
+    building outline (envelope and rooms not outside, inner walls filled, outer wall within ``riser_click_wall_m``); on a wall or structure cell, or on a cell of no room inside the envelope (the core
+    of a wall drawn with two lines); no confirmed-corridor cell within ``riser_click_snap_m``. Ties: the nearest cell,
+    then the lowest row, then the lowest column (deterministic)."""
+    from scipy import ndimage
+    x, y = float(point[0]), float(point[1])
+    r, c = sp.cell_of(x, y)
+    if not (0 <= r < sp.shape[0] and 0 <= c < sp.shape[1]):
+        return {"ok": False, "reason": "outside the building outline of this floor"}
+    # the building outline: the envelope and every room that is not outside, holes (inner walls) filled, grown by
+    # ``riser_click_wall_m`` so that a click on the outer wall reads as a wall, not as outside
+    outside = [int(k[1:]) for k, g in sp.regions.items() if g.kind in SKIP_KINDS[:2]]
+    occ = sp.inside | ((sp.labels > 0) & ~np.isin(sp.labels, outside))
+    grow = max(1, int(round(SETTINGS["riser_click_wall_m"] / (sp.cell * f))))
+    building = ndimage.binary_dilation(ndimage.binary_fill_holes(occ), iterations=grow)
+    if not bool(building[r, c]):
+        return {"ok": False, "reason": "outside the building outline of this floor"}
+    if bool(sp.barrier[r, c]) or bool(sp.structure[r, c]) or int(sp.labels[r, c]) == 0:
+        return {"ok": False, "reason": "inside a wall (click in the shaft or the corridor beside it)"}
+    tol = SETTINGS["riser_click_snap_m"]
+    cmask = CO.corridor_mask(sp, confirmed or [])
+    n = int(tol / (sp.cell * f)) + 1
+    r0, r1, c0, c1 = max(0, r - n), min(sp.shape[0], r + n + 1), max(0, c - n), min(sp.shape[1], c + n + 1)
+    rr, cc = np.nonzero(cmask[r0:r1, c0:c1])
+    if len(rr):
+        rr = rr + r0; cc = cc + c0
+        cx = sp.origin[0] + (cc + 0.5) * sp.cell; cy = sp.origin[1] + (rr + 0.5) * sp.cell
+        d = np.round(np.hypot(cx - x, cy - y) * f, 6)
+        i = int(np.lexsort((cc, rr, d))[0])
+        if d[i] <= tol:
+            xy = (float(cx[i]), float(cy[i]))
+            moved = float(d[i])
+            basis = (f"clicked by the engineer at ({x * f:.2f}, {y * f:.2f}) m" +
+                     (f", snapped {moved:.2f} m to the nearest corridor cell" if moved > sp.cell * f else ", in the corridor"))
+            return {"ok": True, "xy": xy, "basis": basis, "moved_m": round(moved, 3)}
+    return {"ok": False, "reason": f"no confirmed corridor within {tol:g} m of the point (provisional tolerance)"}
 
 
 def recommended(cards, answers=None):

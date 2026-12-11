@@ -179,6 +179,36 @@
           "type": "string"
          }
         }
+       },
+       {
+        "type": "object",
+        "description": "engine 5.0: the riser point the engineer clicked on the floor picture, in drawing coordinates (drawing units, as in the DXF); the engine checks it and snaps it to the nearest confirmed-corridor cell (plan/proposals.py)",
+        "required": [
+         "kind",
+         "floor",
+         "point",
+         "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "kind": {
+          "const": "riser"
+         },
+         "floor": {
+          "type": "string"
+         },
+         "point": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "source": {
+          "const": "engineer-click"
+         }
+        }
        }
       ]
      }

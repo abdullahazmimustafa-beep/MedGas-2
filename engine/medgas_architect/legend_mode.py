@@ -93,7 +93,24 @@ def picture(card, state, path, proposal=None, px=1100):
         ax.plot([mx], [my], marker="o", color="red", markersize=4, zorder=4)
         ax.annotate(str(text), (mx, my), color="red", fontsize=9, xytext=(4, 4), textcoords="offset points", zorder=4)
     fig.savefig(path, dpi=100)
+    write_transform(fig, ax, (x0, y0, x1, y1), Path(path).with_suffix(".json"), state.get("f"))
     plt.close(fig)
+
+
+def write_transform(fig, ax, bbox, path, f=None):
+    """The picture's own world-to-pixel transform beside the PNG (``<card id>.json``), read after drawing so the aspect
+    the axes applied is the one written. A pixel (px, py), counted from the picture's top-left corner, is the drawing
+    point x = origin[0] + px * scale[0], y = origin[1] - py * scale[1] (flip_y: rows go down, y goes up), in drawing
+    units; metres_per_unit converts to metres. The app turns a click on the picture into drawing coordinates with it."""
+    W, H = fig.canvas.get_width_height()
+    x0, y0, x1, y1 = bbox
+    (X0, Y0), (X1, Y1) = ax.transData.transform([(x0, y0), (x1, y1)])
+    sx = (x1 - x0) / max(X1 - X0, 1e-12)
+    sy = (y1 - y0) / max(Y1 - Y0, 1e-12)
+    doc = {"format": "medgas-picture-transform/1.0", "width_px": int(W), "height_px": int(H),
+           "origin": [x0 - X0 * sx, y0 + (H - Y0) * sy], "scale": [sx, sy], "flip_y": True, "unit": "drawing",
+           "metres_per_unit": f, "bbox": [x0, y0, x1, y1]}
+    Path(path).write_text(json.dumps(doc, indent=1), encoding="utf-8")
 
 
 def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
@@ -149,7 +166,8 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None):
     stage = {"recognised": rec_summary(rec), "rooms_with_a_legend_kind": len(R["rooms"]),
              "units_accepted": len(R["units"]), "units_proposed": len(R["proposed_units"]),
              "valve_boxes": [{k: b[k] for k in ("id", "floor_name", "block", "gases", "rooms", "accepted", "block_basis")} for b in R["valve_boxes"]],
-             "risers": {k: {"xy_m": [round(v["xy"][0] * f, 2), round(v["xy"][1] * f, 2)], "basis": v["basis"]} for k, v in R["risers"].items()},
+             "risers": {k: {"xy_m": [round(v["xy"][0] * f, 2), round(v["xy"][1] * f, 2)], "basis": v["basis"],
+                        "provenance": v.get("provenance", "engineer"), "source": v.get("source", "answer")} for k, v in R["risers"].items()},
              "corridors": {fid: {"confirmed": a["confirmed"], "proposed": [p["region"] for p in a["corridors"] if p["proposal"] == "corridor"],
                                  "possible": [p["region"] for p in a["corridors"] if p["proposal"] == "possible"],
                                  "area_m2": round(sum(p["area_m2"] for p in a["corridors"] if p["proposal"] == "corridor"), 1),
