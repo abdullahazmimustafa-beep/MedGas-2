@@ -388,6 +388,23 @@
       "type": "array",
       "items": {}
      }
+    },
+    "corridor_links": {
+     "type": "object",
+     "description": "engine 5.1: a floor whose confirmed corridors are separate pieces (the riser on one, valve boxes on others): {floor name: edit_stage | [clicked points]}; each clicked point confirms the region under it as a corridor",
+     "additionalProperties": {
+      "oneOf": [
+       {
+        "const": "edit_stage"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       }
+      ]
+     }
     }
    }
   }

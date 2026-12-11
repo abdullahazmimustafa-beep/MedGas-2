@@ -32,10 +32,11 @@
     valve_box_place: tr('لم يصل الرسم إلى صندوق الصمامات هذا. أين يوضع؟'),
     room_door: tr('من أين تُدخَل هذه الغرفة من الممر؟'),
     branch_blocked: tr('لم يجد الأنبوب طريقًا إلى هذه الوحدة. أين الباب؟'),
+    corridor_split: tr('ممرات هذا الطابق المؤكَّدة قطع منفصلة. كيف تتصل؟'),
   };
   const KIND_SHORT = { symbol_role: tr('رمز'), room_kind_label: tr('اسم غرفة'), room_kind_unnamed: tr('غرف بلا اسم'), crossing: tr('مرور الأنبوب'),
     sheet_frame: tr('إطار لوحة'), legend_block: tr('بلوك'), unknown_block: tr('بلوك غير قياسي'), drawn_pipes: tr('أنابيب مرسومة'), floor_part: tr('جزء من الطابق؟'), corridors: tr('ممرات الطابق'), room_block: tr('بلوك الغرف'), unit_capacity: tr('سعة الوحدة'),
-    unit_place: tr('مواضع الوحدات'), riser: tr('الصاعد'), valve_box: tr('صناديق الصمامات'), valve_box_place: tr('صندوق لم يُوصل'), room_door: tr('مدخل الغرفة'), branch_blocked: tr('فرع بلا طريق') };
+    unit_place: tr('مواضع الوحدات'), riser: tr('الصاعد'), valve_box: tr('صناديق الصمامات'), valve_box_place: tr('صندوق لم يُوصل'), room_door: tr('مدخل الغرفة'), branch_blocked: tr('فرع بلا طريق'), corridor_split: tr('ممرات منفصلة') };
   // legend answers whose words depend on the card (the engine's values are English and the same on every drawing)
   const LEGEND_ANSWER = {
     corridors: { corridor: tr('ممر'), 'not corridor': tr('ليس ممرًا') },
@@ -51,6 +52,7 @@
     valve_box_place: { move: tr('انقله إلى أقرب نقطة من شبكة الممرات التي تصل إلى الصاعد (مبيّنة في الصورة)'), keep: tr('أبقِه مكانه، وأوصله أنا في مرحلة التعديل') },
     room_door: { edit_stage: tr('أقرّر مدخلها أنا في مرحلة التعديل') },
     branch_blocked: { edit_stage: tr('أوصلها أنا في مرحلة التعديل') },
+    corridor_split: { edit_stage: tr('اترك صناديق الصمامات التي ليست على قطعة الصاعد لمرحلة التعديل') },
   };
   const LEGEND_DEFAULT = {
     sheet_frame: tr('إن لم تجب: يبقى الخط كما رُسم ويُذكر في القائمة.'),
@@ -67,6 +69,7 @@
     valve_box_place: tr('إن لم تجب: تبقى غرف الصندوق بلا توصيل وتُذكر في القائمة.'),
     room_door: tr('إن لم تجب: تبقى وحدات الغرفة بلا توصيل وتُذكر في القائمة؛ تقرّر مدخلها في مرحلة التعديل.'),
     branch_blocked: tr('إن لم تجب: تبقى الوحدة بلا توصيل وتُذكر في القائمة؛ توصلها في مرحلة التعديل.'),
+    corridor_split: tr('إن لم تجب: تبقى صناديق القطع الأخرى بلا توصيل وتُذكر في القائمة.'),
   };
   const PAGE = 25;                                  // at most this many cards on screen; the rest are counted
   const ANSWER = {
@@ -150,6 +153,7 @@
   // within the engine's tolerance of them (card.pick.tolerance_m, engine 5.0); an older card names no tolerance.
   function pickHint(card, clickable) {
     if (!clickable) return tr('لا يمكن النقر على هذه الصورة: لا تحويل محفوظ معها.');
+    if (card && card.kind === 'corridor_split') return tr('القطع P1، P2… هي الممرات المؤكدة المنفصلة. انقر على الممر الذي يصل قطعة الصاعد بالقطع الأخرى، ثم «استعمل هذه النقطة»: تصير المنطقة تحت النقرة ممرًا. يمكنك النقر أكثر من مرة في جولات متتالية.');
     if (card && card.kind === 'branch_blocked') return tr('أو انقر على الجدار حيث الباب، ثم «استعمل هذه النقطة»: يُفتح باب بعرض 1 م هناك. الخط الأحمر المتقطّع هو الطريق المباشر الذي لم يجده الأنبوب.');
     if (card && card.kind === 'room_door') return tr('أو انقر على الجدار حيث الباب، ثم «استعمل هذه النقطة»: يُفتح باب بعرض 1 م هناك بين الغرفة والممر المؤكد.');
     if (card && card.kind === 'valve_box_place') return tr('أو انقر موضع الصندوق في ممر مؤكد (المساحات الملوّنة)، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية من شبكة الممرات التي تصل إلى الصاعد، على بعد 3 م على الأكثر.');
@@ -172,6 +176,7 @@
     [/^no door found$/i, () => tr('لم يُعثر على باب للغرفة')],
     [/^no riser planned for this floor/i, () => tr('لا صاعد لهذا الطابق')],
     [/^the engineer decides the way into the room at the edit stage/i, () => tr('تقرّر مدخل الغرفة في مرحلة التعديل')],
+    [/^corridor network split/i, () => tr('ممرات الطابق المؤكدة قطع منفصلة: لا تصل الصناديق بالصاعد')],
     [/^its valve box is kept where it is drawn/i, () => tr('صندوقها باقٍ حيث رُسم: توصله في مرحلة التعديل')],
   ];
   function causeText(reason) {
@@ -320,6 +325,8 @@
         s.visual ? h('small', { class: 'qs-visual', dir: 'auto' }, ' · ', s.visual.kind === 'corridor' ? visualNote(s.visual) : tr('القراءة البصرية: {0}', [s.visual.kind]) + (s.visual.evidence ? ': ' + s.visual.evidence : '')) : null];
       if (card.kind === 'valve_box_place') return [h('b', { dir: 'ltr' }, s.block || s.key), h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
         h('small', { class: 'muted', dir: 'auto' }, ' · ' + (s.rooms || []).slice(0, 4).join('، ')), h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.reason)]))];
+      if (card.kind === 'corridor_split') return [h('b', { dir: 'auto' }, s.key), h('small', { class: 'muted' }, ' · ' + tr('{0} قطع؛ الصاعد على {1}', [(s.pieces || []).length, s.riser_piece || '?'])),
+        h('p', { class: 'small warn', dir: 'auto' }, tr('صناديق على قطع أخرى: {0}', [(s.boxes_elsewhere || []).map((b) => b.box + (b.piece ? ' (' + b.piece + ')' : '')).join('، ')]))];
       if (card.kind === 'branch_blocked') return [h('b', { dir: 'auto' }, s.room || s.region || s.key), h('small', { class: 'muted', dir: 'ltr' }, ' · ' + [s.unit, s.box].filter(Boolean).join(' → ')),
         h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
         h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.reason)]))];

@@ -167,3 +167,21 @@ test('integ8 item 5: the result headline and the unit reasons are shown in Arabi
   const np = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'newproject.js'), 'utf8');
   assert.doesNotMatch(np, /المحرّك 5\.0\)/);
 });
+
+test('integ8 item 6: a split corridor network card; each click adds a link (legend.corridor_links), or the edit stage', () => {
+  const card = { id: 'c0ffee00000051e5', kind: 'corridor_split', stage: 'legend', floor: 'F2', writes: 'corridor_links',
+    subjects: [{ key: 'FIRST FLOOR PLAN', pieces: [{ piece: 'P1', area_m2: 61.9 }, { piece: 'P2', area_m2: 46.8 }], riser_piece: 'P2',
+      boxes_elsewhere: [{ box: 'V-F2-D9', piece: 'P1', units: 3 }], units: 3 }],
+    answers: [{ value: 'edit_stage', text: 'leave the valve boxes off the riser\'s piece to the edit stage' }], suggestion: null,
+    pick: { kind: 'point', writes: 'corridor_links', transform: 'questions/s.json', tolerance_m: 0 }, recovery: { cause: 'corridor network split', units: 3 } };
+  assert.ok(Q.KIND_TITLE.corridor_split && Q.KIND_SHORT.corridor_split && Q.LEGEND_DEFAULT.corridor_split);
+  assert.match(Q.answerText(card.answers[0], card), /مرحلة التعديل/);
+  assert.match(Q.pickHint(card, true), /انقر/);
+  let a = A.mergeAnswers(null, card, { action: 'point', key: 'FIRST FLOOR PLAN', point: [160, 54] });
+  a = A.mergeAnswers(a, card, { action: 'point', key: 'FIRST FLOOR PLAN', point: [152, 65] });
+  assert.strictEqual(a.legend.corridor_links['FIRST FLOOR PLAN'].length, 2);
+  assert.deepStrictEqual(A.validateShape(a), []);
+  a = A.mergeAnswers(a, card, { action: 'set', values: { 'FIRST FLOOR PLAN': 'edit_stage' } });
+  assert.strictEqual(a.legend.corridor_links['FIRST FLOOR PLAN'], 'edit_stage');
+  assert.match(Q.causeText('corridor network split'), /قطع/);
+});

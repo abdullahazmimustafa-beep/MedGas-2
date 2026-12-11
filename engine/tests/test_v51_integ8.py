@@ -97,3 +97,38 @@ def test_5_the_job_result_says_the_visual_reading_was_not_run_without_a_provider
     res = run_job(p, os.path.join(d, "out"), unit="m", mode="legend")
     vr = res["legend"]["visual_reading"]
     assert vr["status"] == "not run" and "no API key" in vr["reason"]
+
+
+def test_6_a_split_corridor_network_is_shown_and_its_joining_asked():
+    """In the application floor F2 stayed 0 routed: its confirmed corridors were 9 separate pieces, the riser on one and
+    the valve boxes on others ("no corridor route joins its valve boxes to the riser"). Synthetic: a wall across the
+    corridor."""
+    truth, r, q, ans, d, p = run_with(SPLIT)
+    sc = [c for c in q["cards"] if c["kind"] == "corridor_split"]
+    assert len(sc) == 1, [c["kind"] for c in q["cards"]]
+    c = sc[0]
+    s = c["subjects"][0]
+    assert len(s["pieces"]) >= 2 and s["riser_piece"] in [x["piece"] for x in s["pieces"]] and s["boxes_elsewhere"]
+    assert c["pick"]["writes"] == "corridor_links" and [a["value"] for a in c["answers"]] == ["edit_stage"]
+    assert any(str(m[2]).startswith("P") for m in c["picture"]["marks"])
+    a2 = dict(copy.deepcopy(ans), corridor_links={s["key"]: "edit_stage"})
+    r2 = again(p, d, a2, "run2")
+    left = [c_ for c_ in cards(d, "run2") if c_["kind"] in ("corridor_split", "valve_box_place")]
+    assert not left, [c_["kind"] for c_ in left]
+    assert any(row["state"] == "EDIT STAGE" for row in r2["legend"]["completeness"]["rows"])
+
+
+def test_6b_a_click_on_the_floor_confirms_the_region_under_it_as_a_corridor_link():
+    from test_v50_proposals import read, settle
+    from medgas_architect.plan import proposals as PR
+    truth, S, rec, _ = read([floor({("bottom", 1): {"label": "LINK"}})])
+    R, ans = settle(S, rec)
+    fid = next(iter(R["analysis"]))
+    T = truth["floors"][0]
+    cx, cy = T["rooms"][1]["centre"]
+    rid = S["spaces"][fid].region_at(cx, cy).id
+    assert rid not in R["analysis"][fid]["confirmed"]
+    key = T["title"]
+    a2 = dict(copy.deepcopy(ans), corridor_links={key: [{"kind": "corridor_split", "floor": key, "point": [cx, cy], "source": "engineer-click"}]})
+    R2 = PR.propose(S, rec, a2)
+    assert rid in R2["analysis"][fid]["confirmed"]

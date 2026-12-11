@@ -64,7 +64,7 @@ SETTINGS = {
 GAS_ORDER = library.GAS_ORDER
 SKIP_KINDS = ("outside", "exterior", "shaft")
 CARD_ORDER = ["drawn_pipes", "sheet_frame", "floor_part", "legend_block", "unknown_block", "corridors", "room_block", "unit_capacity", "unit_place", "riser", "valve_box",
-              "valve_box_place", "room_door", "branch_blocked"]
+              "valve_box_place", "room_door", "branch_blocked", "corridor_split"]
 TITLES = {"drawn_pipes": "This drawing already has pipes. What do you want?",
           "unknown_block": "Which standard block is this?",
           "floor_part": "Is what is drawn here part of the floor?",
@@ -78,10 +78,11 @@ TITLES = {"drawn_pipes": "This drawing already has pipes. What do you want?",
           "valve_box": "Place the valve boxes as shown?",
           "valve_box_place": "The route finder could not reach this valve box. Where does it go?",
           "room_door": "How is this room entered from a corridor?",
-          "branch_blocked": "The pipe to this unit found no way. Where is the door?"}
+          "branch_blocked": "The pipe to this unit found no way. Where is the door?",
+          "corridor_split": "The confirmed corridors of this floor are separate pieces. How are they joined?"}
 WRITES = {"floor_part": "floor_parts", "drawn_pipes": "drawn_pipes", "unknown_block": "legend_blocks", "sheet_frame": "frames", "legend_block": "legend_blocks", "corridors": "corridors", "room_block": "room_blocks",
           "unit_capacity": "unit_capacity", "unit_place": "unit_places", "riser": "risers", "valve_box": "valve_boxes",
-          "valve_box_place": "valve_box_places", "room_door": "room_doors", "branch_blocked": "room_doors"}
+          "valve_box_place": "valve_box_places", "room_door": "room_doors", "branch_blocked": "room_doors", "corridor_split": "corridor_links"}
 REUSABLE = ("legend_block", "unknown_block", "room_block", "unit_capacity", "unit_place")     # evidence that does not belong to one drawing
 
 
@@ -416,6 +417,15 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         stale.add(x["floor"])
         items.append({"code": "L-POLYGON-REFUSED", "level": "fix", "floor": names.get(x["floor"]),
                       "message": f"{names.get(x['floor'])}: the confirmed corridor area {x['id']} is not used: {x['reason']}. It is asked again."})
+    for fname, v in sorted((answers.get("corridor_links") or {}).items()):   # 5.1: a click joins pieces: the region under it
+        fid = next((k for k, n in names.items() if n == fname), None)
+        if fid is None or fid not in confirmed or not isinstance(v, list):
+            continue
+        sp = state["spaces"][fid]
+        for c_ in v:
+            g = sp.region_at(*c_["point"]) if isinstance(c_, dict) and c_.get("point") else None
+            if g is not None and g.kind not in ("outside", "exterior", "shaft") and g.id not in confirmed[fid]:
+                confirmed[fid] = confirmed[fid] + [g.id]
     for fid, lst in carved.items():                      # 5.1: corridor polygons the engineer confirmed are corridors
         for x in lst:                                    # (answered by the polygon's own answer)
             earlier.setdefault(fid, {})[x["region"]] = True
@@ -919,6 +929,15 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         for b in boxes:                                    # 5.1: the engineer's answer after a stop (recovery cards)
             if b["floor"] == fl.id:
                 apply_box_place(state, b, answers, cmask, risers[fl.id]["xy"], items)
+        if (answers.get("corridor_links") or {}).get(fl.name) == "edit_stage":
+            from . import recovery as RC                   # boxes off the riser's piece of corridor: the edit stage
+            g_, ok_, main_ = RC.network(state, fl.id, cmask, risers[fl.id]["xy"])
+            for b in boxes:
+                if b["floor"] == fl.id and b.get("xy") and not b.get("edit_stage"):
+                    c_ = g_.nearest_free(*b["xy"], ok_, max_m=3.0)
+                    if c_ is None or not main_[c_]:
+                        b["edit_stage"] = True
+                        b["place_answer"] = "not on the riser's piece of corridor: connected at the edit stage"
         ask = [b for b in boxes if b["floor"] == fl.id and b["block"] and b["xy"] and va.get(b["key"]) is None]
         for b in boxes:
             if b["floor"] == fl.id and b["block"] and b["xy"] and va.get(b["key"]) == "accept":

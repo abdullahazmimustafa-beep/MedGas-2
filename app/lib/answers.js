@@ -28,10 +28,10 @@ const ALL_AS_SUGGESTED = 'all_as_suggested';
 const PARTS = ['symbols', 'labels', 'regions', 'crossing'];
 const LEGEND_LISTS = ['frames', 'corridors'];
 const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_places', 'risers', 'valve_boxes', 'drawn_pipes', 'floor_parts',
-  'valve_box_places', 'room_doors', 'corridor_polygons', 'room_door_history'];
+  'valve_box_places', 'room_doors', 'corridor_polygons', 'room_door_history', 'corridor_links'];
 // the engineer's free text on a legend question, by card id (engine: kept, listed, never applied automatically)
 const LEGEND_KINDS = ['drawn_pipes', 'sheet_frame', 'floor_part', 'legend_block', 'unknown_block', 'corridors', 'room_block', 'unit_capacity', 'unit_place', 'riser', 'valve_box',
-  'valve_box_place', 'room_door', 'branch_blocked'];
+  'valve_box_place', 'room_door', 'branch_blocked', 'corridor_split'];
 const LEGEND_PARTS = LEGEND_LISTS.concat(LEGEND_MAPS);
 const LEGEND_SENT = LEGEND_PARTS.concat(['descriptions']);          // what the engine's schema knows; descriptions are made by forEngine
 const isLegend = (card) => LEGEND_PARTS.includes(card && card.writes) && (card && card.writes) !== 'corridor_polygons';
@@ -74,6 +74,10 @@ function putLegend(a, card, s, value) {
   } else if (w === 'frames') {
     L.frames = (L.frames || []).filter((x) => !sameBox(x.bbox_m, s.bbox_m));
     L.frames.push({ bbox_m: s.bbox_m, answer: value });
+  } else if (w === 'corridor_links' && isObj(value) && value.source === CLICK) {
+    // integ8: each click on a split floor adds a corridor link (the region under it); clicks accumulate
+    const prev = (L.corridor_links || {})[s.key];
+    L.corridor_links = Object.assign({}, L.corridor_links, { [s.key]: (Array.isArray(prev) ? prev : []).concat([value]) });
   } else if ((w === 'risers' || w === 'valve_box_places' || w === 'room_doors') && isObj(value) && value.source === CLICK) {
     L[w] = Object.assign({}, L[w], { [s.key]: value });
     if (w === 'room_doors') keepHistory(L, s.key, value);
@@ -111,6 +115,7 @@ function legendValue(a, card, s) {
   if (w === 'frames') { const x = (L.frames || []).find((y) => sameBox(y.bbox_m, s.bbox_m)); return x ? x.answer : undefined; }
   const v = (L[w] || {})[s.key];
   if ((w === 'risers' || w === 'valve_box_places' || w === 'room_doors') && isObj(v) && v.source === CLICK) return CLICK;
+  if (w === 'corridor_links' && Array.isArray(v)) return v.length ? CLICK : undefined;
   if (w === 'risers' && isObj(v)) { const o = (card.answers || []).find((x) => near(x.xy_m, v.xy_m)); return o ? o.value : undefined; }
   return v;
 }
@@ -241,6 +246,9 @@ function validateShape(answers) {
         if (isObj(v) && v.source === CLICK && (v.kind !== 'riser' || typeof v.floor !== 'string' || !isPoint(v.point))) errs.push(`legend.risers.${k}: a clicked point needs kind "riser", floor and point [x, y]`);
       }
       for (const [k, v] of Object.entries(isObj(answers.legend.room_door_history) ? answers.legend.room_door_history : {})) if (!Array.isArray(v)) errs.push(`legend.room_door_history.${k}: must be a list`);
+      for (const [k, v] of Object.entries(isObj(answers.legend.corridor_links) ? answers.legend.corridor_links : {})) {
+        if (!(v === 'edit_stage' || (Array.isArray(v) && v.every((x) => isObj(x) && x.source === CLICK && isPoint(x.point))))) errs.push(`legend.corridor_links.${k}: "edit_stage" or a list of clicked points`);
+      }
       for (const [k, v] of Object.entries(isObj(answers.legend.corridor_polygons) ? answers.legend.corridor_polygons : {})) {
         if (!Array.isArray(v) || !v.every((x) => isObj(x) && typeof x.id === 'string' && typeof x.corridor === 'boolean' && Array.isArray(x.polygon_m) && x.polygon_m.length >= 3 && x.polygon_m.every(isPoint))) errs.push(`legend.corridor_polygons.${k}: a list of {id, polygon_m: [[x, y], ...], corridor}`);
       }

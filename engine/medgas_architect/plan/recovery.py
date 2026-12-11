@@ -180,6 +180,10 @@ def cards(state, R, net, masks, prefs=None, answers=None):
                          "tolerance_m": SETTINGS["point_snap_m"], "shows": "confirmed corridors (filled)"}
             c["recovery"] = {"cause": x.get("reason"), "units": len(b["units"])}
             out.append(c)
+        # integ8: the confirmed corridors are separate pieces and valve boxes stand off the riser's piece
+        sc = split_card(state, R, fid, fl, g, ok, main, conf, fails, answers or {})
+        if sc:
+            out.append(sc)
         # 5.1 review: units whose branch found no route although their room has a door onto a corridor
         bfail = {}
         for x in fails:
@@ -272,6 +276,56 @@ def thread(c, answers):
     if failed >= SETTINGS["max_failed"]:
         c["answers"] = [a for a in c["answers"] if a["value"] == "edit_stage"] or [{"value": "edit_stage", "text": "I decide the way in at the edit stage"}]
         c["suggestion"] = None
+    return c
+
+
+def split_card(state, R, fid, fl, g, ok, main, conf, fails, answers):
+    """A floor whose valve boxes could not be joined to the riser because the confirmed corridors are separate pieces:
+    the pieces numbered P1.. on the picture (largest first), the riser's piece, the boxes on other pieces; the engineer
+    clicks a link (the region under the click becomes a corridor; ``legend.corridor_links``, clicks accumulate) or leaves
+    the boxes off the riser's piece to the edit stage. Free text always."""
+    from scipy import ndimage
+    from .proposals import _card
+    if (answers.get("corridor_links") or {}).get(fl.name) == "edit_stage":
+        return None
+    if not any(x.get("what") in ("backbone", "avsu") for x in fails):
+        return None
+    f = state["f"]
+    lab, n = ndimage.label(ok)
+    if n < 2:
+        return None
+    sizes = np.bincount(lab.ravel()); sizes[0] = 0
+    order = [int(k) for k in np.argsort(-sizes, kind="stable") if k > 0 and sizes[k] * (g.cell * f) ** 2 >= 1.0]
+    num = {k: i + 1 for i, k in enumerate(order)}
+    mk = int(np.unique(lab[main])[-1]) if main.any() else None
+    elsewhere, marks = [], []
+    for b in sorted((b for b in R["valve_boxes"] if b["accepted"] and b["floor"] == fid and not b.get("edit_stage") and b.get("xy")), key=lambda b: b["key"]):
+        c = g.nearest_free(*b["xy"], ok, max_m=3.0)
+        if c is None or lab[c] != mk:
+            elsewhere.append({"box": b["id"], "block": b["block"], "piece": f"P{num.get(int(lab[c]))}" if c is not None and lab[c] in num else None,
+                              "units": len(b["units"]), "xy_m": _m(b["xy"], f)})
+            marks.append([b["xy"][0], b["xy"][1], b["id"]])
+    if not elsewhere:
+        return None
+    pieces = []
+    for k in order:
+        rr, cc = np.nonzero(lab == k)
+        x, y = g.origin[0] + (cc.mean() + 0.5) * g.cell, g.origin[1] + (rr.mean() + 0.5) * g.cell
+        rs = sorted({f"R{int(v)}" for v in np.unique(g.labels[lab == k]) if v > 0}, key=lambda r: int(r[1:]))
+        pieces.append({"piece": f"P{num[k]}", "area_m2": round(float(sizes[k] * (g.cell * f) ** 2), 1), "regions": rs[:12], "xy_m": _m((x, y), f)})
+        marks.append([x, y, f"P{num[k]}"])
+    rx = R["risers"][fid]["xy"]
+    marks.append([rx[0], rx[1], "riser"])
+    c = _card("corridor_split", fid,
+              [{"key": fl.name, "pieces": pieces, "riser_piece": f"P{num.get(mk)}" if mk in num else None, "boxes_elsewhere": elsewhere,
+                "units": sum(e["units"] for e in elsewhere)}],
+              {"floor": fid, "bbox": [round(v, 3) for v in fl.bbox], "regions": sorted(conf, key=lambda r: int(r[1:])), "marks": marks},
+              [{"value": "edit_stage", "text": "leave the valve boxes off the riser's piece to the edit stage"}], None,
+              {"answer": "not connected", "note": "the boxes off the riser's piece stay unconnected and listed"},
+              {"floor": fl.name, "recovery": "corridor network split"}, 990)
+    c["pick"] = {"kind": "point", "writes": "corridor_links", "transform": f"questions/{c['id']}.json", "tolerance_m": 0.0,
+                 "shows": "the confirmed corridor pieces P1.. (filled), the riser and the boxes; click the corridor that joins them"}
+    c["recovery"] = {"cause": "corridor network split", "units": c["subjects"][0]["units"]}
     return c
 
 
