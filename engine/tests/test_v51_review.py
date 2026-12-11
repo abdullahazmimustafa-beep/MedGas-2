@@ -103,3 +103,41 @@ def test_validation_rejects_a_polygon_over_a_room_of_the_engine_even_when_the_re
     assert fl["declared_corridors"] == []
     rep = json.load(open(os.path.join(d, "visual", next(iter(res["floors"])), "validation.json")))
     assert any("the engine reads as" in r["reason"] for r in rep["rejected"]), [r["reason"] for r in rep["rejected"]]
+
+
+def test_a_stored_polygon_is_not_revalidated_against_the_current_reading():
+    d, p, truth, S, rec = built()
+    fid = next(fl.id for fl in S["floors"] if not fl.auxiliary and fl.id in S["spaces"])
+    sp = S["spaces"][fid]
+    bar0 = int(sp.barrier.sum())
+    poly = [[1.0, 1.0], [17.0, 1.0], [17.0, 4.0], [1.0, 4.0]]             # across three wards and two partitions
+    ans = {"corridor_polygons": {truth["floors"][0]["title"]: [{"id": "D9", "polygon_m": poly, "corridor": True, "by": "visual reading"}]}}
+    PR.propose(S, rec, ans)
+    opened = bar0 - int(S["spaces"][fid].barrier.sum())
+    print("partition cells opened by a stored polygon:", opened)
+    assert opened == 0
+
+
+
+def test_a_stored_polygon_that_fails_the_checks_is_asked_again_with_its_reason():
+    d, p, truth, S, rec = built()
+    R0, ans = None, {}
+    for _ in range(8):
+        R0 = PR.propose(S, rec, ans)
+        more = PR.recommended(R0["cards"], ans)
+        if more == ans:
+            break
+        ans = more
+    assert R0["ready"]
+    poly = [[1.0, 1.0], [17.0, 1.0], [17.0, 4.0], [1.0, 4.0]]             # across three wards and two partitions
+    title = truth["floors"][0]["title"]
+    a2 = dict(copy.deepcopy(ans), corridor_polygons={title: [{"id": "D9", "polygon_m": poly, "corridor": True, "by": "engineer"}]})
+    R = PR.propose(S, rec, a2)
+    c = next((c for c in R["cards"] if c["kind"] == "corridors"), None)
+    assert c is not None, "a refused stored polygon must re-open the floor's corridors"
+    sub = next(s for s in c["subjects"] if s.get("declared") == "D9")
+    assert "covers rooms" in sub["refused"] and c["suggestion"]["answers"][sub["key"]] == "not corridor"
+    assert any(i["code"] == "L-POLYGON-REFUSED" and "D9" in i["message"] for i in R["items"])
+    # answering it (not a corridor) settles the floor again
+    a3 = PR.recommended(R["cards"], a2)
+    assert PR.propose(S, rec, a3)["ready"]

@@ -297,6 +297,7 @@
       const n = (v, f) => trn(Number(v) || 0, f);
       if (card.kind === 'corridors') return [h('b', { class: 'mono', dir: 'ltr' }, s.region || s.declared || s.key), s.label ? h('span', { class: 'muted', dir: 'auto' }, ' «' + s.label + '»') : null,
         s.declared ? h('small', { class: 'muted' }, ' · ' + tr('مساحة ممر ليست منطقة في القراءة (مخطّطة في الصورة)')) : null,
+        s.refused ? h('p', { class: 'small warn', dir: 'auto' }, tr('جوابك السابق «ممر» لم يُستعمل: القراءة الحالية ترفضه'), h('span', { class: 'muted', dir: 'ltr' }, ' — ' + s.refused)) : null,
         s.area_m2 !== undefined ? h('small', { class: 'muted' }, ' · ' + tr('{0} م²', [Math.round(s.area_m2)])) : null,
         (s.evidence || []).length && !s.declared ? h('small', { class: 'muted', dir: 'ltr' }, ' · ' + s.evidence.join('; ')) : null,
         s.visual ? h('small', { class: 'qs-visual', dir: 'auto' }, ' · ', s.visual.kind === 'corridor' ? visualNote(s.visual) : tr('القراءة البصرية: {0}', [s.visual.kind]) + (s.visual.evidence ? ': ' + s.visual.evidence : '')) : null];

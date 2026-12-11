@@ -404,6 +404,17 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
 
     # ---- corridors
     confirmed, orphans, earlier, stale = _confirmed(state, answers, names)
+    refused_now = {}
+    for x in (state.get("_corridor_polygons_refused") or {}).values():
+        pl = [d for d in (answers.get("corridor_polygons") or {}).get(names.get(x["floor"], ""), [])
+              if str(d.get("id")) == x["id"] and d.get("corridor") and d.get("polygon_m") == x["polygon_m"]]
+        if not pl:
+            continue                                    # answered again since (not a corridor, or another outline)
+        refused_now.setdefault(x["floor"], []).append(x)
+        confirmed.pop(x["floor"], None)
+        stale.add(x["floor"])
+        items.append({"code": "L-POLYGON-REFUSED", "level": "fix", "floor": names.get(x["floor"]),
+                      "message": f"{names.get(x['floor'])}: the confirmed corridor area {x['id']} is not used: {x['reason']}. It is asked again."})
     for fid, lst in carved.items():                      # 5.1: corridor polygons the engineer confirmed are corridors
         for x in lst:                                    # (answered by the polygon's own answer)
             earlier.setdefault(fid, {})[x["region"]] = True
@@ -420,7 +431,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
     through_neighbour(state, A, answers, names)
     for fid in sorted(stale):                            # asked again until every corridor proposal of the floor is answered
         a = A.get(fid)
-        if a is None or not all(p["region"] in earlier.get(fid, {}) for p in a["corridors"]):
+        if a is None or fid in refused_now or not all(p["region"] in earlier.get(fid, {}) for p in a["corridors"]):
             continue
         conf = sorted({r for r, yes in earlier[fid].items() if yes} | {x["region"] for x in carved.get(fid, [])}, key=lambda r: int(r[1:]))
         a["confirmed"] = conf
@@ -448,7 +459,13 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             v = vregions.get(s_["region"])
             if v:
                 s_["visual"] = {"kind": v["kind"], "status": v["status"], "evidence": v["evidence"], "by": "visual reading"}
+        for x in refused_now.get(fl.id, []):               # a stored corridor area the current reading refuses
+            subs.append({"key": f"{fl.id}|{x['id']}", "floor": fl.id, "declared": x["id"], "label": "", "proposal": "earlier answer",
+                         "evidence": [], "area_m2": round(_poly_area(x["polygon_m"]), 1), "polygon_m": x["polygon_m"], "floor_name": fl.name,
+                         "refused": x["reason"]})
         for d in vis.get("declared_corridors") or []:       # corridor areas the reading did not close as a region
+            if any(s_.get("declared") == d["id"] for s_ in subs):
+                continue
             subs.append({"key": f"{fl.id}|{d['id']}", "floor": fl.id, "declared": d["id"], "label": "", "proposal": "visual reading",
                          "evidence": [d["evidence"]], "area_m2": d["checked"]["area_m2"], "polygon_m": d["polygon_m"], "floor_name": fl.name,
                          "visual": {"kind": "corridor", "status": d["status"], "evidence": d["evidence"], "by": "visual reading"},
@@ -464,7 +481,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
 
         def suggested(s_):
             if s_.get("declared"):
-                return "corridor" if s_["declared"] in pre_d else "not corridor"
+                return "corridor" if s_["declared"] in pre_d and not s_.get("refused") else "not corridor"
             if s_["region"] in earlier.get(fl.id, {}):
                 return "corridor" if earlier[fl.id][s_["region"]] else "not corridor"
             return "corridor" if s_["proposal"] == "corridor" or s_["region"] in pre else "not corridor"
@@ -994,6 +1011,10 @@ def _visual_blocks(cards, asked, unknown, visual, lib):
                 c["suggestion"] = {"by": "visual reading", "answers": {name: value}}
 
 
+def _poly_area(pts):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+
+
 def apply_box_place(state, b, answers, cmask, riser_xy, items):
     """``legend.valve_box_places[key]``: "move" (to the nearest point of the corridor network that reaches the riser,
     recomputed here exactly as the card showed it), "keep" (kept where it is; its units are connected by the engineer
@@ -1103,6 +1124,7 @@ def apply_corridor_polygons(state, answers):
     names = {fl.name: fl.id for fl in state["floors"] if not fl.auxiliary and fl.id in state["spaces"]}
     done = state.setdefault("_corridor_polygons", {})
     out = {}
+    refused = state.setdefault("_corridor_polygons_refused", {})
     for fname, lst in sorted((answers.get("corridor_polygons") or {}).items()):
         fid = names.get(fname)
         if fid is None:
@@ -1111,6 +1133,12 @@ def apply_corridor_polygons(state, answers):
             if not d.get("corridor") or not d.get("polygon_m") or len(d["polygon_m"]) < 3:
                 continue
             key = f"{fid}|{d['id']}|{_hash(d['polygon_m'])}"
+            if key not in done and key not in refused:      # 5.1 review: checked again against the current reading
+                why = VI.check_stored(state, fid, Polygon(d["polygon_m"]).buffer(0))
+                if why:
+                    refused[key] = {"floor": fid, "id": str(d["id"]), "polygon_m": d["polygon_m"], "reason": why}
+            if key in refused:
+                continue
             if key not in done:
                 sp = state["spaces"][fid]
                 # 5.1 review: the engine's own rooms keep their cells and walls, whatever the polygon covers

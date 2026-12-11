@@ -1213,6 +1213,7 @@
  "النقطة {0}: ": "Point {0}: ",
  "اقتراح التطبيق والقراءة البصرية": "Suggested by the app and the visual reading",
  "اقتراح القراءة البصرية": "Suggested by the visual reading",
+ "جوابك السابق «ممر» لم يُستعمل: القراءة الحالية ترفضه": "Your earlier answer “corridor” is not used: the current reading refuses it",
 };
   const KEY = 'medgas.lang';
   let lang = 'ar';

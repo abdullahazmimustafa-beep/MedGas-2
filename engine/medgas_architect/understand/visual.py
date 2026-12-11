@@ -758,6 +758,43 @@ def _dump(path, obj):
 
 # ---- declared corridors as engine input (item 2) -------------------------------------------------------------------------
 
+def check_stored(state, fid, g):
+    """5.1 review: the validator's outside, wall and room checks for a stored corridor polygon ``g`` (metres) against the
+    CURRENT reading of floor ``fid`` (raster cells; the engine's room kinds protected). The reason it fails, or None."""
+    from scipy import ndimage
+    V = config()["validation"]
+    f = state["f"]
+    sp = state["spaces"][fid]
+    R = {"origin_m": [sp.origin[0] * f, sp.origin[1] * f], "cell_m": sp.cell * f, "labels": sp.labels, "barrier": sp.barrier,
+         "structure": sp.structure, "inside": sp.inside}
+    m = cells_of(g, R)
+    n = int(m.sum())
+    if n == 0:
+        return "it lies outside the floor's grid"
+    outside = [int(k[1:]) for k, r in sp.regions.items() if r.kind in ("outside", "exterior")]
+    out_share = float((m & ~_building(R, outside)).sum()) / n
+    if out_share > V["declared_outside_max"]:
+        return f"{out_share:.0%} of it lies outside the building outline (max {V['declared_outside_max']:.0%})"
+    inner = g.buffer(-V["declared_shrink_m"])
+    mi = cells_of(inner, R) if not inner.is_empty else np.zeros_like(m)
+    ni = int(mi.sum())
+    wall = float((mi & (sp.barrier | sp.structure)).sum()) / ni if ni else 0.0
+    if wall > V["declared_wall_max"]:
+        return f"{wall:.0%} of its inside is wall or structure in the current reading (max {V['declared_wall_max']:.0%}): it crosses walls"
+    a_max, share = V["declared_room_overlap"]
+    ca = (sp.cell * f) ** 2
+    eaten = []
+    labs, cnt = np.unique(sp.labels[m], return_counts=True)
+    for k, c in sorted(zip(labs.tolist(), cnt.tolist())):
+        r = sp.regions.get(f"R{k}") if k > 0 else None
+        if r is None or r.kind not in ENGINE_ROOM_KINDS or not r.area_m2:
+            continue
+        ov = c * ca
+        if ov > a_max or ov > share * r.area_m2:
+            eaten.append(f"R{k} (the engine reads as {r.kind}, {ov:.1f} m2 = {ov / r.area_m2:.0%})")
+    return ("it covers rooms: " + ", ".join(eaten[:8])) if eaten else None
+
+
 def carve_polygons(state, fid, polys, protect=()):
     """Make each confirmed corridor polygon a corridor region of floor ``fid``'s reading. ``polys``: [(id, shapely
     polygon in metres)]; ``protect``: region ids no polygon may take cells from (rooms, toilets, shafts the reading or the
