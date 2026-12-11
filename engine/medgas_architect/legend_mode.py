@@ -88,6 +88,10 @@ def picture(card, state, path, proposal=None, px=1100):
         P = [p for p in state.get("drawn_pipe_segments") or [] if min(p[0], p[2]) <= x1 and max(p[0], p[2]) >= x0 and min(p[1], p[3]) <= y1 and max(p[1], p[3]) >= y0]
         if P:
             ax.add_collection(LineCollection([[(p[0], p[1]), (p[2], p[3])] for p in P], colors="#d81b60", linewidths=1.6, zorder=3))
+    for pg in pic.get("polygons") or []:                    # 5.1: corridor areas suggested by the visual reading
+        from matplotlib.patches import Polygon as MPoly
+        ax.add_patch(MPoly(pg["points"], closed=True, facecolor=(0.2, 0.7, 0.9, 0.25), edgecolor="#0277bd", linewidth=1.4,
+                           linestyle="--", hatch="//", zorder=3))
     for b in pic.get("units") or []:
         ax.add_patch(Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1], fill=True, facecolor="#00b7c7", edgecolor="#005f6b", linewidth=1.0, zorder=3))
     if pic.get("outline"):

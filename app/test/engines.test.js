@@ -12,11 +12,26 @@ const E = require('../renderer/engines.js');
 const feed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'updates.json'), 'utf8'));
 const installed = [{ name: 'medgas-architect', version: '4.1', asks: true, legend: false }, { name: 'medgas-architect', version: '5.0', asks: true, legend: true }];
 
-test('the feed marks engine 5.0 experimental, with a note, and no other engine', () => {
-  const e5 = feed.bundles.find((b) => b.name === 'medgas-architect' && b.version === '5.0');
-  assert.strictEqual(e5.experimental, true);
-  assert.ok(String(e5.experimental_note || '').length > 20);
-  for (const b of feed.bundles.filter((x) => x !== e5)) assert.notStrictEqual(b.experimental, true, `${b.name} ${b.version}`);
+test('the feed marks engines 5.0 and 5.1 experimental, with a note, and no other engine', () => {
+  const ex = feed.bundles.filter((b) => b.name === 'medgas-architect' && ['5.0', '5.1'].includes(b.version));
+  assert.strictEqual(ex.length, 2);
+  for (const e of ex) { assert.strictEqual(e.experimental, true); assert.ok(String(e.experimental_note || '').length > 20); }
+  for (const b of feed.bundles.filter((x) => !ex.includes(x))) assert.notStrictEqual(b.experimental, true, `${b.name} ${b.version}`);
+  const e51 = ex.find((b) => b.version === '5.1');
+  assert.strictEqual(e51.file, 'bundles/medgas-architect-v5.1.zip');
+  assert.strictEqual(e51.min_app, feed.app.latest);
+});
+
+test('engine 5.1 replaces 5.0 as the experimental choice for a new project; 5.0 stays for its projects', () => {
+  const three = installed.concat([{ name: 'medgas-architect', version: '5.1', asks: true, legend: true }]);
+  const list = E.withFlags(three, E.flagsFromFeed(feed));
+  assert.deepStrictEqual(E.forNewProject(list).map((b) => b.version), ['4.1', '5.1']);
+  assert.strictEqual(E.pickDefault(list, null).version, '4.1');                       // still never the default
+  assert.strictEqual(E.engineFor({ bundle: { name: 'medgas-architect', version: '5.0' } }, list, null).version, '5.0');
+  // a saved default on 5.0 is still offered (the engineer chose it)
+  assert.deepStrictEqual(E.forNewProject(list, { name: 'medgas-architect', version: '5.0' }).map((b) => b.version), ['4.1', '5.0', '5.1']);
+  const np = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'newproject.js'), 'utf8');
+  assert.match(np, /MGEngines\.forNewProject\(/);
 });
 
 test('clean data folder, both engines installed: the default engine is 4.1', () => {

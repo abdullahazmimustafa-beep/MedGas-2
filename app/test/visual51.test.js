@@ -1,0 +1,111 @@
+'use strict';
+// Engine 5.1 in the app: the visual reading's proposals on the cards (labelled, never confirmed by themselves), the
+// corridor polygons and the recovery cards written in the shapes the engine reads, and stop causes in the engineer's
+// language.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const A = require('../lib/answers.js');
+const Q = require('../renderer/questions.js');
+
+const sig = { floor_name: 'GROUND FLOOR PLAN', centroid_m: [10, 5], label: '' };
+const corridors = {
+  id: 'c0ffee00000051a1', kind: 'corridors', stage: 'legend', floor: 'F1', writes: 'corridors',
+  subjects: [
+    { key: 'F1|R3', floor: 'F1', region: 'R3', label: '', proposal: 'visual reading', evidence: [], signature: sig,
+      visual: { kind: 'corridor', status: 'inferred', evidence: 'long band between the room rows', by: 'visual reading' } },
+    { key: 'F1|D1', floor: 'F1', declared: 'D1', floor_name: 'GROUND FLOOR PLAN', label: '', proposal: 'visual reading', evidence: ['corridor west end'],
+      polygon_m: [[0, 0], [5, 0], [5, 2], [0, 2]], visual: { kind: 'corridor', status: 'inferred', evidence: 'corridor west end', by: 'visual reading' } }],
+  answers: [{ value: 'corridor', text: 'corridor' }, { value: 'not corridor', text: 'not a corridor' }],
+  suggestion: { by: 'engine and visual reading', answers: { 'F1|R3': 'corridor', 'F1|D1': 'corridor' } },
+};
+
+test('a corridor polygon of the visual reading is written to legend.corridor_polygons, a region to legend.corridors', () => {
+  let a = A.mergeAnswers(null, corridors, { action: 'all_as_suggested' });
+  assert.deepStrictEqual(a.legend.corridor_polygons, { 'GROUND FLOOR PLAN': [{ id: 'D1', polygon_m: [[0, 0], [5, 0], [5, 2], [0, 2]], corridor: true, by: 'visual reading' }] });
+  assert.strictEqual(a.legend.corridors.length, 1);
+  assert.strictEqual(A.choiceOf(a, corridors).values['F1|D1'], 'corridor');
+  a = A.mergeAnswers(a, corridors, { action: 'set', values: { 'F1|D1': 'not corridor' } });
+  assert.strictEqual(a.legend.corridor_polygons['GROUND FLOOR PLAN'][0].corridor, false);
+  assert.strictEqual(A.choiceOf(a, corridors).values['F1|D1'], 'not corridor');
+  assert.deepStrictEqual(A.validateShape(a), []);
+  assert.ok(A.forEngine(a).legend.corridor_polygons);
+});
+
+const box = {
+  id: 'c0ffee00000051b2', kind: 'valve_box_place', stage: 'legend', floor: 'F2', writes: 'valve_box_places',
+  subjects: [{ key: 'FIRST FLOOR PLAN|drawn|149.77|59.64', block: 'AVSU 2 GASES O2 and VAC', units: 3, rooms: ['ICU'], xy_m: [149.77, 59.64],
+    reason: 'its point is not on a passable corridor cell', router: 'AVSU point not passable' }],
+  answers: [{ value: 'move', text: 'move it', xy_m: [151.2, 59.6] }, { value: 'keep', text: 'keep it' }],
+  suggestion: { by: 'engine', answers: { 'FIRST FLOOR PLAN|drawn|149.77|59.64': 'move' } },
+  pick: { kind: 'point', writes: 'valve_box_places', transform: 'questions/x.json', tolerance_m: 3.0 }, recovery: { cause: 'AVSU point not passable', units: 3 },
+};
+const room = {
+  id: 'c0ffee00000051c3', kind: 'room_door', stage: 'legend', floor: 'F1', writes: 'room_doors',
+  subjects: [{ key: 'GROUND FLOOR PLAN|8.95|3.00', region: 'R3', label: 'WARD 2', state: 'no corridor door', units: 2, opens_to: [{ region: 'R2', label: 'WARD 1' }] }],
+  answers: [{ value: 'o2', text: 'through the door to WARD 1', xy_m: [6, 3] }, { value: 's0', text: 'a door in the wall toward the corridor', xy_m: [8.95, 5.95] },
+    { value: 'edit_stage', text: 'I decide the way in at the edit stage' }],
+  suggestion: null, pick: { kind: 'point', writes: 'room_doors', transform: 'questions/y.json', tolerance_m: 0.6 }, recovery: { cause: 'no corridor door', units: 2 },
+};
+
+test('the recovery cards write legend.valve_box_places and legend.room_doors, a click as an engineer point', () => {
+  let a = A.mergeAnswers(null, box, { action: 'set', values: { [box.subjects[0].key]: 'move' } });
+  assert.strictEqual(a.legend.valve_box_places[box.subjects[0].key], 'move');
+  a = A.mergeAnswers(a, box, { action: 'point', key: box.subjects[0].key, point: [151, 60] });
+  assert.deepStrictEqual(a.legend.valve_box_places[box.subjects[0].key], { kind: 'valve_box_place', floor: box.subjects[0].key, point: [151, 60], source: 'engineer-click' });
+  a = A.mergeAnswers(a, room, { action: 'set', values: { [room.subjects[0].key]: 's0' } });
+  assert.strictEqual(a.legend.room_doors[room.subjects[0].key], 's0');
+  assert.strictEqual(A.choiceOf(a, room).values[room.subjects[0].key], 's0');
+  assert.deepStrictEqual(A.validateShape(a), []);
+  const e = A.forEngine(A.mergeAnswers(a, room, { action: 'note', text: 'the door is on the east wall' }));
+  assert.strictEqual(e.legend.descriptions[room.id], 'the door is on the east wall');     // free text always
+});
+
+test('the new kinds have their titles, answers and defaults in Arabic and English', () => {
+  for (const k of ['valve_box_place', 'room_door']) {
+    assert.ok(Q.KIND_TITLE[k] && Q.KIND_SHORT[k] && Q.LEGEND_DEFAULT[k], k);
+  }
+  assert.match(Q.answerText(box.answers[1], box), /التعديل/);
+  assert.match(Q.answerText(room.answers[2], room), /التعديل/);
+  assert.match(Q.answerText(room.answers[0], room), /o2/);
+});
+
+test('a proposal of the visual reading is labelled as such with its evidence, never as the engine\'s', () => {
+  assert.strictEqual(Q.sugName(corridors), 'اقتراح التطبيق والقراءة البصرية');
+  assert.strictEqual(Q.sugName({ suggestion: { by: 'visual reading' } }), 'اقتراح القراءة البصرية');
+  const riser = { kind: 'riser', stage: 'legend', answers: [] };
+  const t = Q.answerText({ value: 'c2', text: 'suggested by visual reading', by: 'visual reading', evidence: 'SHAFT DOWN STREAM mark at the north wall' }, riser);
+  assert.match(t, /c2/); assert.match(t, /القراءة البصرية/);
+  assert.match(Q.visualNote({ by: 'visual reading', evidence: 'long band' }), /القراءة البصرية/);
+  assert.strictEqual(Q.visualNote(null), '');
+});
+
+test('the engine\'s stop causes are shown in Arabic', () => {
+  for (const [en, ar] of [['riser point not on a passable cell', /الصاعد/], ['AVSU point not passable', /صندوق/],
+    ['no passable route (blocked by structure, envelope or prohibited spaces)', /مسار/], ['no door of the room was found: the engineer decides the way in at the edit stage', /باب/],
+    ['the room has no door onto a confirmed corridor (it opens only to WARD 1): the engineer decides the crossing at the edit stage', /باب/],
+    ['the route finder found no passable corridor cell within 6 m of it (a pocket closed by walls, or a wall)', /6/]]) {
+    const t = Q.causeText(en);
+    assert.match(t, ar, en);
+    assert.doesNotMatch(t, /[a-z]{6,}/, en);                 // Arabic, not the engine's English
+  }
+  assert.strictEqual(Q.causeText('something new'), 'something new');
+  const msg = 'No outlet could be routed (0 of 110 planned outlets). floor F1: none of its 37 planned outlet(s) is routed. Cause: riser: riser point not on a passable cell.';
+  assert.match(Q.stopCauses(msg), /لم يُوصل أي مخرج/);
+  assert.match(Q.stopCauses(msg), /الصاعد/);
+  const proj = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'project.js'), 'utf8');
+  assert.match(proj, /MGQuestions\.stopCauses/);
+});
+
+test('every new interface text has its English', () => {
+  const i18n = {};
+  require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'i18n.js'), 'utf8'), { window: i18n, globalThis: i18n });
+  const EN = i18n.MGLang.EN;
+  for (const f of ['questions.js', 'project.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', f), 'utf8');
+    const found = [...src.matchAll(/\btrn?\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
+    const missing = found.filter((s) => /[؀-ۿ]/.test(s) && !Object.prototype.hasOwnProperty.call(EN, s));
+    assert.deepStrictEqual(missing, [], f);
+  }
+});

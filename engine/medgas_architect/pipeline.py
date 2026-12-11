@@ -25,7 +25,7 @@ from .validate.validator import validate
 from .verify.independent import verify as verify_independent
 from .validate.invariants import check_run
 
-VERSION = "MedGas-Architect 5.0"
+VERSION = "MedGas-Architect 5.1"
 
 
 def _json(path, obj):

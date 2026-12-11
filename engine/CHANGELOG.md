@@ -1,5 +1,54 @@
 # Changelog
 
+## 5.1
+Engine 5.1 is a new bundle beside 5.0 (5.0 stays as released). Design: amendment "engine 5.1" at the end of
+`docs/superpowers/specs/2026-12-11-engine-5.0-design.md`. Owner's decision of 2026-12-11 16:13 after the hybrid reading
+experiment: adopt what succeeded as PROPOSALS the engineer confirms; doors stay on Python's reading; then fix "nothing is
+asked again after a stop" and the blockers found on the first real drawing prepared with the legend.
+
+- **Visual reading** (`understand/visual.py`, `config/visual.json`, prompt `agent/prompts/floor-reading-1.1.md`, schema
+  `agent/schema/hybrid-floor-reading-1.json`): per plan floor the request of the experiment (whole-floor picture with the
+  region ids and metre ticks, the geometry in metres, the legend names; long block and text lists shortened, what was left
+  out is stated in `geometry.limits`). Zoom is a tool the provider may call (`zoom(x0, y0, x1, y1)`, rendered from the
+  DXF, at most `max_zoom_calls` = 12 per floor); a provider without tools gets 2 x 2 pre-rendered tiles. The reply is
+  validated in Python with the experiment's validator, version 1 (tolerances unchanged); one retry with the reasons;
+  items still invalid are dropped. Replies are cached by the request's hash in `<cache>/visual-replies.json` (transport
+  parts such as tiles are not in the key), so the same drawing, settings and engine replay the same reply; a live
+  provider itself is not deterministic. On when a provider is configured (an API key), off otherwise ("visual reading
+  not run"; the project's `visual_reading` true/false overrides). Results: `visual-reading.json`, `visual/<floor>/`.
+  Doors and beds of the reply are recorded and never used.
+- **Agent contract** (`agent/exchange.py` `ask_document`, `agent/providers.py`): document tasks (one JSON reply with its
+  own schema) beside contract 1.0; the Anthropic provider runs the tool loop and records input/output tokens and zoom
+  calls. `ReplayProvider` (label REPLAY, development only): answers a floor with the reply an independent agent gave in
+  the experiment for the same drawing and floor; when the reading has changed since, region ids are translated by area
+  overlap (recorded); every replayed reply is validated like a live one.
+- **Proposals on the cards** (`plan/proposals.py`): the corridors card pre-selects the regions the visual reading calls
+  corridor and adds its corridor areas that are no region (polygons drawn hatched on the picture), each with "visual
+  reading" and its evidence; the suggestion says "engine and visual reading". The riser card offers its point as a
+  numbered option after the engine's check (outside the building, in a wall, or more than 3 m from a confirmed corridor:
+  not offered, item `L-VISUAL-RISER`). Block cards show its identity first with the reason. Nothing is accepted from it.
+- **Corridor polygons are an input** (`legend.corridor_polygons` {floor name: [{id, polygon_m, corridor}]},
+  `proposals.apply_corridor_polygons`, `visual.carve_polygons`): a confirmed polygon becomes a corridor region (free
+  cells only; shafts keep their cells, and the reading's validation already refuses a polygon over a room it names; slivers between it and the wall faces of the regions it
+  covers join it); regions that lost cells keep their centroid, so answers about them still match.
+- **Recovery after a stop** (`plan/recovery.py`, `legend_mode.recovery`, called by the pipeline after routing): a riser
+  point the router cannot use (re-asked with the reason, the nearest point of the floor's main corridor network, a
+  click), a valve box it cannot reach (`legend.valve_box_places`: move to the nearest point of the corridor network that
+  reaches the riser / keep and connect at the edit stage / a click), a room whose units are unrouted for want of a corridor
+  door or of any door (`legend.room_doors`: through a neighbour's door to its corridor door, a door in the wall toward a
+  confirmed corridor at a side Python finds, a click, or "I decide at the edit stage") become new cards of the same run
+  (`questions.json` `summary.after_routing`). A declared door opens the wall cells (never structure) within half a door
+  width (1.0 m door, provisional). The job result counts them as open questions, so the app offers them after a stop.
+- **Orphaned corridor answers** (defect): a floor whose corridor answers no longer all match the reading (the drawing or
+  the reading changed) is asked again until every corridor proposal of the floor is answered; the answers that still
+  match are its suggestion. Before, the orphans left the floor "confirmed with no corridor": nothing was asked or routed.
+- **Grid axes are not walls** (defect found on the first real legend drawing; `config/conventions.json`
+  `layer_role_patterns.annotation`, `note_on_grid_axes`): lines on layers named like grid/axis/centre lines (GRID,
+  AXIS/AXES, AKS/AKSLAR, ACHSE, CENTER/CENTRE LINE, محور/محاور) are annotation. On that drawing they had cut every corridor
+  into bay-sized regions (8 to 16 per floor) that were not connected, the cause of "riser point not on a passable cell",
+  "AVSU point not passable" and "no passable route". General vocabulary; generalisation beyond that drawing unproven.
+- Tests: `tests/test_v51_visual.py`, `tests/test_v51_recovery.py`, `tests/test_v51_grid_lines.py`, `tests/test_v51_bundle.py`.
+
 ## 5.0
 Engine 5.0 is a new bundle beside 4.1 (design `docs/superpowers/specs/2026-12-11-engine-5.0-design.md`, plan
 `docs/superpowers/plans/2026-12-11-engine-5.0.md` of the MedGas 2 repository). Baseline before any change of behaviour:

@@ -28,10 +28,13 @@
     unit_place: tr('هل توضع الوحدات كما في الصورة؟'),
     riser: tr('أين يخدم الصاعد هذا الطابق؟'),
     valve_box: tr('هل توضع صناديق الصمامات كما في الصورة؟'),
+    // engine 5.1: asked again after routing (recovery)
+    valve_box_place: tr('لم يصل الرسم إلى صندوق الصمامات هذا. أين يوضع؟'),
+    room_door: tr('من أين تُدخَل هذه الغرفة من الممر؟'),
   };
   const KIND_SHORT = { symbol_role: tr('رمز'), room_kind_label: tr('اسم غرفة'), room_kind_unnamed: tr('غرف بلا اسم'), crossing: tr('مرور الأنبوب'),
     sheet_frame: tr('إطار لوحة'), legend_block: tr('بلوك'), unknown_block: tr('بلوك غير قياسي'), drawn_pipes: tr('أنابيب مرسومة'), floor_part: tr('جزء من الطابق؟'), corridors: tr('ممرات الطابق'), room_block: tr('بلوك الغرف'), unit_capacity: tr('سعة الوحدة'),
-    unit_place: tr('مواضع الوحدات'), riser: tr('الصاعد'), valve_box: tr('صناديق الصمامات') };
+    unit_place: tr('مواضع الوحدات'), riser: tr('الصاعد'), valve_box: tr('صناديق الصمامات'), valve_box_place: tr('صندوق لم يُوصل'), room_door: tr('مدخل الغرفة') };
   // legend answers whose words depend on the card (the engine's values are English and the same on every drawing)
   const LEGEND_ANSWER = {
     corridors: { corridor: tr('ممر'), 'not corridor': tr('ليس ممرًا') },
@@ -44,6 +47,8 @@
     unit_place: { accept: tr('ضعها'), skip: tr('لا تضعها') },
     valve_box: { accept: tr('ضعه'), skip: tr('لا تضعه') },
     riser: { none: tr('ولا واحدة منها: لا يُوصل هذا الطابق حتى يُحدَّد صاعده') },
+    valve_box_place: { move: tr('انقله إلى أقرب نقطة من شبكة الممرات التي تصل إلى الصاعد (مبيّنة في الصورة)'), keep: tr('أبقِه مكانه، وأوصله أنا في مرحلة التعديل') },
+    room_door: { edit_stage: tr('أقرّر مدخلها أنا في مرحلة التعديل') },
   };
   const LEGEND_DEFAULT = {
     sheet_frame: tr('إن لم تجب: يبقى الخط كما رُسم ويُذكر في القائمة.'),
@@ -57,6 +62,8 @@
     unit_place: tr('إن لم تجب: لا توضع الوحدات وتُذكر في القائمة.'),
     riser: tr('إن لم تجب: لا يُوصل هذا الطابق؛ الصاعد لا يُخترع.'),
     valve_box: tr('إن لم تجب: لا يوضع الصندوق، وغرفه لا تُوصل وتُذكر في القائمة.'),
+    valve_box_place: tr('إن لم تجب: تبقى غرف الصندوق بلا توصيل وتُذكر في القائمة.'),
+    room_door: tr('إن لم تجب: تبقى وحدات الغرفة بلا توصيل وتُذكر في القائمة؛ تقرّر مدخلها في مرحلة التعديل.'),
   };
   const PAGE = 25;                                  // at most this many cards on screen; the rest are counted
   const ANSWER = {
@@ -79,7 +86,12 @@
     if (k && LEGEND_ANSWER[k] && LEGEND_ANSWER[k][a.value]) return LEGEND_ANSWER[k][a.value];
     if (k === 'unit_capacity' && Number.isInteger(Number(a.value))) return trn(Number(a.value), ['مريض واحد لكل وحدة', 'مريضان لكل وحدة', '{0} مرضى لكل وحدة', '{0} مريضًا لكل وحدة']);
     // riser: the option's number on the picture (c0, c1 …) first, then the engine's words for the place
+    if (k === 'riser' && /^c\d+$/.test(String(a.value)) && a.by === 'visual reading') return tr('النقطة {0} في الصورة · اقترحتها القراءة البصرية', [a.value]);
+    if (k === 'riser' && /^c\d+$/.test(String(a.value)) && /main corridor network/.test(String(a.text || ''))) return tr('النقطة {0} في الصورة · أقرب نقطة من شبكة الممرات الرئيسية في الطابق', [a.value]);
     if (k === 'riser' && /^c\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة', [a.value]) + ' · ' + String(a.text || '').replace(/: the corridor point beside it$/, '');
+    // engine 5.1, a room without a way in: Python's openings (o…) and the sides toward a corridor (s…), numbered on the picture
+    if (k === 'room_door' && /^o\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: عبر الباب إلى الغرفة المجاورة ثم من بابها على الممر', [a.value]);
+    if (k === 'room_door' && /^s\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: باب في الجدار المواجه للممر هنا', [a.value]);
     // an unknown block's nearest standard blocks come first, each with how alike it is (the engine's ranking)
     if (k === 'unknown_block' && typeof a.similarity === 'number') return (a.text || String(a.value)) + ' · ' + tr('تشابه {0}%', [Math.round(a.similarity * 100)]);
     if (card && card.stage === 'legend') return a.text || String(a.value);
@@ -129,10 +141,49 @@
   // within the engine's tolerance of them (card.pick.tolerance_m, engine 5.0); an older card names no tolerance.
   function pickHint(card, clickable) {
     if (!clickable) return tr('لا يمكن النقر على هذه الصورة: لا تحويل محفوظ معها.');
+    if (card && card.kind === 'room_door') return tr('أو انقر على الجدار حيث الباب، ثم «استعمل هذه النقطة»: يُفتح باب بعرض 1 م هناك بين الغرفة والممر المؤكد.');
+    if (card && card.kind === 'valve_box_place') return tr('أو انقر موضع الصندوق في ممر مؤكد (المساحات الملوّنة)، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية من شبكة الممرات التي تصل إلى الصاعد، على بعد 3 م على الأكثر.');
     const tol = card && card.pick ? Number(card.pick.tolerance_m) : NaN;
     if (!(tol > 0)) return tr('انقر موضع الصاعد على الصورة، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية ممر، ولا يُقبل في جدار أو خارج المبنى.');
     return tr('المساحات الملوّنة في الصورة هي الممرات المؤكدة. انقر موضع الصاعد داخلها أو على بعد {0} م منها على الأكثر، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية ممر مؤكد، ولا يُقبل أبعد من ذلك أو في جدار أو خارج المبنى.', [String(Math.round(tol * 100) / 100)]);
   }
+  // Engine 5.1: the engine's causes (English) in the engineer's language; an unknown sentence is shown as written.
+  const CAUSES = [
+    [/^riser point not on a passable cell/i, () => tr('نقطة الصاعد ليست على خلية ممر يمكن المرور فيها')],
+    [/^the route finder found no passable corridor cell within (\d+) m of it/i, (m) => tr('لم يجد الرسم خلية ممر يمكن المرور فيها على بعد {0} م منها (جيب تغلقه الجدران، أو جدار)', [m[1]])],
+    [/^AVSU point not passable/i, () => tr('نقطة صندوق الصمامات ليست على خلية ممر يمكن المرور فيها')],
+    [/^no free cell for the AVSU/i, () => tr('لا خلية حرة لصندوق الصمامات')],
+    [/^its point is not on a passable corridor cell/i, () => tr('نقطة صندوق الصمامات ليست على خلية ممر يمكن المرور فيها')],
+    [/^no corridor route joins it to the riser/i, () => tr('لا مسار في الممرات المؤكدة يصل الصندوق بالصاعد (ممرات بينهما غير مؤكدة، أو جدار يغلقها)')],
+    [/^no passable route/i, () => tr('لا مسار يمكن المرور فيه (تمنعه عناصر إنشائية أو حدود المبنى أو أماكن ممنوعة)')],
+    [/^no door of the room was found/i, () => tr('لم يُعثر على باب للغرفة: تقرّر مدخلها في مرحلة التعديل')],
+    [/^the room has no door onto a confirmed corridor(?: \(it opens only to (.*?)\))?/i, (m) => (m[1] ? tr('ليس للغرفة باب على ممر مؤكد (تُفتح فقط على {0}): تقرّر العبور في مرحلة التعديل', [m[1]]) : tr('ليس للغرفة باب على ممر مؤكد: تقرّر العبور في مرحلة التعديل'))],
+    [/^no corridor door$/i, () => tr('ليس للغرفة باب على ممر مؤكد')],
+    [/^no door found$/i, () => tr('لم يُعثر على باب للغرفة')],
+    [/^no riser planned for this floor/i, () => tr('لا صاعد لهذا الطابق')],
+    [/^the engineer decides the way into the room at the edit stage/i, () => tr('تقرّر مدخل الغرفة في مرحلة التعديل')],
+    [/^its valve box is kept where it is drawn/i, () => tr('صندوقها باقٍ حيث رُسم: توصله في مرحلة التعديل')],
+  ];
+  function causeText(reason) {
+    const s = String(reason || '').trim().replace(/^(riser|avsu|backbone|branch|terminal): /i, '');
+    for (const [re, f] of CAUSES) { const m = re.exec(s); if (m) return f(m); }
+    return String(reason || '');
+  }
+  // A whole stop message of the engine ("No outlet could be routed ... Cause: ...") read for the engineer: the headline
+  // and each floor's causes in his language; the engine's own text stays under it on the page.
+  function stopCauses(msg) {
+    const m = String(msg || '');
+    const head = /No outlet could be routed \((\d+) of (\d+)/i.exec(m);
+    if (!head) return '';
+    const out = [tr('لم يُوصل أي مخرج ({0} من {1} مخرجًا مخطّطًا).', [head[1], head[2]])];
+    for (const f of m.matchAll(/floor (\S+): none of its (\d+) planned outlet\(s\) is routed\. Cause: (.*?)(?=\. Answer|\. Each|$)/gi)) {
+      const parts = f[3].split(/;\s*/).map((x) => { const n = /^(\d+) x (.*)$/.exec(x.trim()); return n ? tr('{0} × {1}', [n[1], causeText(n[2])]) : causeText(x.trim()); });
+      out.push(tr('الطابق {0}: لم يُوصل أي من مخارجه ({1}). السبب: {2}', [f[1], f[2], parts.join('؛ ')]));
+    }
+    return out.join(' ');
+  }
+  // the visual reading's words on a subject or an option (the agent's evidence stays as it wrote it)
+  const visualNote = (v) => (v && v.by === 'visual reading' ? tr('اقترحتها القراءة البصرية') + (v.evidence ? ': ' + v.evidence : '') : '');
   const fmtPoint = (p) => (Array.isArray(p) ? Number(p[0]).toFixed(2) + ', ' + Number(p[1]).toFixed(2) : '');
   const choices = (card) => (card.answers || []).filter((a) => a.value !== ALL);
   // engine 5.0: a legend card with the engine's proposal may be accepted as proposed (e.g. "confirm the floor's corridors")
@@ -244,9 +295,16 @@
 
     function subjectTitle(card, s) {
       const n = (v, f) => trn(Number(v) || 0, f);
-      if (card.kind === 'corridors') return [h('b', { class: 'mono', dir: 'ltr' }, s.region || s.key), s.label ? h('span', { class: 'muted', dir: 'auto' }, ' «' + s.label + '»') : null,
+      if (card.kind === 'corridors') return [h('b', { class: 'mono', dir: 'ltr' }, s.region || s.declared || s.key), s.label ? h('span', { class: 'muted', dir: 'auto' }, ' «' + s.label + '»') : null,
+        s.declared ? h('small', { class: 'muted' }, ' · ' + tr('مساحة ممر ليست منطقة في القراءة (مخطّطة في الصورة)')) : null,
         s.area_m2 !== undefined ? h('small', { class: 'muted' }, ' · ' + tr('{0} م²', [Math.round(s.area_m2)])) : null,
-        (s.evidence || []).length ? h('small', { class: 'muted', dir: 'ltr' }, ' · ' + s.evidence.join('; ')) : null];
+        (s.evidence || []).length && !s.declared ? h('small', { class: 'muted', dir: 'ltr' }, ' · ' + s.evidence.join('; ')) : null,
+        s.visual ? h('small', { class: 'qs-visual', dir: 'auto' }, ' · ', s.visual.kind === 'corridor' ? visualNote(s.visual) : tr('القراءة البصرية: {0}', [s.visual.kind]) + (s.visual.evidence ? ': ' + s.visual.evidence : '')) : null];
+      if (card.kind === 'valve_box_place') return [h('b', { dir: 'ltr' }, s.block || s.key), h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
+        h('small', { class: 'muted', dir: 'auto' }, ' · ' + (s.rooms || []).slice(0, 4).join('، ')), h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.reason)]))];
+      if (card.kind === 'room_door') return [h('b', { dir: 'auto' }, s.label || s.region || s.key), h('small', { class: 'muted' }, ' · ' + n(s.units, ['وحدة واحدة', 'وحدتان', '{0} وحدات', '{0} وحدة'])),
+        h('p', { class: 'small warn', dir: 'auto' }, tr('السبب: {0}', [causeText(s.state)])),
+        (s.opens_to || []).length ? h('small', { class: 'muted', dir: 'auto' }, tr('تُفتح على: {0}', [s.opens_to.map((o) => o.label || o.region).join('، ')])) : null];
       if (card.kind === 'room_block') return [h('b', { dir: 'ltr' }, s.key), h('small', { class: 'muted' }, ' · ' + n(s.rooms, ['غرفة واحدة', 'غرفتان', '{0} غرف', '{0} غرفة'])),
         (s.labels || []).length ? h('small', { class: 'muted', dir: 'auto' }, ' · ' + s.labels.slice(0, 6).join('، ')) : null];
       if (card.kind === 'unit_capacity') return [h('b', { dir: 'ltr' }, s.key), h('small', { class: 'muted' }, ' · ' + n(s.rooms, ['غرفة واحدة', 'غرفتان', '{0} غرف', '{0} غرفة']) + ' · ' + tr('مواضع مرسومة: {0}', [s.positions_drawn || 0]))];
@@ -286,6 +344,9 @@
           'aria-pressed': r.saved === a.value ? 'true' : 'false', onclick: () => save(card, { action: 'set', values: { [r.key]: a.value } }),
         }, answerText(a, card), r.suggested === a.value ? sugTag() : null))));
         if (reasonOf(card, r.key)) body.push(h('p', { class: 'muted small qs-why', dir: 'auto' }, tr('سبب الوكيل: '), reasonOf(card, r.key)));
+        // engine 5.1: what the visual reading says, with its evidence (a proposal: nothing is used until you answer)
+        if (card.visual) body.push(h('p', { class: 'small qs-visual', dir: 'auto' }, tr('القراءة البصرية: {0}', [card.visual.is]), card.visual.evidence ? h('span', { class: 'muted', dir: 'ltr' }, ' — ' + card.visual.evidence) : null));
+        for (const a of opts) if (a.by === 'visual reading' && a.evidence) body.push(h('p', { class: 'small qs-visual', dir: 'auto' }, tr('النقطة {0}: ', [a.value]), visualNote(a)));
       } else {
         body.push(h('div', { class: 'qs-rows', role: 'table' }, h('div', { class: 'qs-row hd', role: 'row' }, h('span', { role: 'columnheader' }, card.kind === 'crossing' ? tr('الغرفة') : tr('الغرفة في الصورة')), h('span', { role: 'columnheader' }, tr('الجواب'))),
           rows.map((r) => {
@@ -346,7 +407,7 @@
       const rej = r.subject && r.subject.rejected;
       return h('div', { class: 'qs-pick' },
         h('p', { class: 'small' }, pickHint(card, !!T)),
-        rej ? h('p', { class: 'small warn', dir: 'auto' }, tr('لم يقبل التطبيق النقطة السابقة: {0}', [rej.reason])) : null,
+        rej ? h('p', { class: 'small warn', dir: 'auto' }, tr('لم يقبل التطبيق النقطة السابقة: {0}', [causeText(rej.reason)])) : null,
         pend ? h('p', { class: 'small mono', dir: 'ltr' }, tr('النقطة المختارة (إحداثيات الرسم): {0}', [fmtPoint(pend)])) : null,
         !pend && savedPt ? h('p', { class: 'small mono', dir: 'ltr' }, tr('النقطة المحفوظة (إحداثيات الرسم): {0}', [fmtPoint(savedPt)])) : null,
         h('div', { class: 'row' },
@@ -480,8 +541,9 @@
     if (cards.length) show(state.idx);
   }
 
-  const sugName = (card) => (card && card.suggestion && card.suggestion.by === 'engine' ? tr('اقتراح التطبيق') : tr('اقتراح الوكيل'));
-  const api = { KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf, pixelToDrawing, drawingToPixel, clickPixel, pickHint };
+  const sugName = (card) => { const by = card && card.suggestion && card.suggestion.by; return by === 'engine' ? tr('اقتراح التطبيق') : by === 'engine and visual reading' ? tr('اقتراح التطبيق والقراءة البصرية') : by === 'visual reading' ? tr('اقتراح القراءة البصرية') : tr('اقتراح الوكيل'); };
+  const api = { KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf, pixelToDrawing, drawingToPixel, clickPixel, pickHint,
+    sugName, causeText, stopCauses, visualNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGQuestions = Object.assign(api, { init(ctx) { C = ctx; }, view });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -69,8 +69,8 @@
     const { h, api, state, go, toast, errText, ERR } = ctx;
     const R = window.RULES_AR;
     const d = state.draft;
-    const list = ctx.architect();
     const def = ctx.defaultBundle();
+    const list = window.MGEngines ? window.MGEngines.forNewProject(ctx.architect(), def) : ctx.architect();   // 5.1 replaces 5.0
     const helpers = (n) => state.bundles.filter((b) => b.name === n).pop();
 
     const canvas = h('canvas', { class: 'np-ecg', 'aria-hidden': 'true' });

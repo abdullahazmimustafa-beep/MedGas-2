@@ -1,3 +1,10 @@
+# MedGas Architect v5.1
+
+**New in 5.1 (2026-12-11):** an optional visual reading of each floor by an engineering agent gives proposals the
+engineer confirms on the cards (corridors and corridor areas, the riser point, block identity); what the router cannot
+reach after a run is asked again as new cards (riser, valve box, way into a room); grid axes are no longer walls. See
+CHANGELOG.md (5.1).
+
 # MedGas Architect v5.0
 
 **New in 5.0 (2026-12-11): the legend mode.** A drawing as received (no marks): the engine recognises or proposes the

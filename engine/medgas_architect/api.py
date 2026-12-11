@@ -9,7 +9,7 @@ outputs to know what happened.
 
 result = {
   "status": "done" | "stopped" | "error",
-  "package": "MedGas-Architect 5.0",
+  "package": "MedGas-Architect 5.1",
   "message": one sentence for the user,
   "files": {"dxf": path, "xlsx": path}                      (status done; also kept when a run routed 0 outlets and
                                                              is "stopped" for that reason, engine 4.0)

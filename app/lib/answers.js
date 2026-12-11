@@ -16,6 +16,8 @@
 // (engine answers-1.0 schema, plan/proposals.py): frames [{bbox_m, answer}], corridors [{floor, region, signature,
 // corridor}], risers {floor name: {xy_m, basis} | "none"}, unit_capacity {block: integer}, and {subject: value} for
 // legend_blocks, room_blocks, unit_places, valve_boxes. A legend card with a suggestion may be accepted as proposed.
+// Engine 5.1: a declared corridor of the visual reading (subject with "declared") writes corridor_polygons {floor name:
+// [{id, polygon_m, corridor, by}]}; the recovery cards write valve_box_places and room_doors {key: value | point}.
 // A card that offers a click on its picture (card.pick, kind "point": the riser card) also takes
 //   point            {action: 'point', key, point: [x, y]}  the point clicked, in drawing coordinates (the picture's own
 //                    transform), written {kind: 'riser', floor: key, point, source: 'engineer-click'}; the engine checks it
@@ -25,12 +27,14 @@ const FORMAT = 'medgas-answers/1.0';
 const ALL_AS_SUGGESTED = 'all_as_suggested';
 const PARTS = ['symbols', 'labels', 'regions', 'crossing'];
 const LEGEND_LISTS = ['frames', 'corridors'];
-const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_places', 'risers', 'valve_boxes', 'drawn_pipes', 'floor_parts'];
+const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_places', 'risers', 'valve_boxes', 'drawn_pipes', 'floor_parts',
+  'valve_box_places', 'room_doors', 'corridor_polygons'];
 // the engineer's free text on a legend question, by card id (engine: kept, listed, never applied automatically)
-const LEGEND_KINDS = ['drawn_pipes', 'sheet_frame', 'floor_part', 'legend_block', 'unknown_block', 'corridors', 'room_block', 'unit_capacity', 'unit_place', 'riser', 'valve_box'];
+const LEGEND_KINDS = ['drawn_pipes', 'sheet_frame', 'floor_part', 'legend_block', 'unknown_block', 'corridors', 'room_block', 'unit_capacity', 'unit_place', 'riser', 'valve_box',
+  'valve_box_place', 'room_door'];
 const LEGEND_PARTS = LEGEND_LISTS.concat(LEGEND_MAPS);
 const LEGEND_SENT = LEGEND_PARTS.concat(['descriptions']);          // what the engine's schema knows; descriptions are made by forEngine
-const isLegend = (card) => LEGEND_PARTS.includes(card && card.writes);
+const isLegend = (card) => LEGEND_PARTS.includes(card && card.writes) && (card && card.writes) !== 'corridor_polygons';
 const NOTE_MAX = 2000;
 const CLICK = 'engineer-click';
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && Number.isFinite(v));
@@ -59,14 +63,19 @@ const near = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === 2 &&
 function putLegend(a, card, s, value) {
   const L = a.legend = a.legend || {};
   const w = card.writes;
-  if (w === 'corridors') {
+  if (w === 'corridors' && s.declared) {
+    // engine 5.1: a corridor area of the visual reading (no region of the reading): its polygon, by floor name
+    const list = ((L.corridor_polygons || {})[s.floor_name] || []).filter((x) => x.id !== s.declared);
+    list.push({ id: s.declared, polygon_m: s.polygon_m, corridor: value === 'corridor', by: 'visual reading' });
+    L.corridor_polygons = Object.assign({}, L.corridor_polygons, { [s.floor_name]: list });
+  } else if (w === 'corridors') {
     L.corridors = (L.corridors || []).filter((x) => !sameRoom(s)(x));
     L.corridors.push({ floor: s.floor, region: s.region, signature: s.signature, corridor: value === 'corridor' });
   } else if (w === 'frames') {
     L.frames = (L.frames || []).filter((x) => !sameBox(x.bbox_m, s.bbox_m));
     L.frames.push({ bbox_m: s.bbox_m, answer: value });
-  } else if (w === 'risers' && isObj(value) && value.source === CLICK) {
-    L.risers = Object.assign({}, L.risers, { [s.key]: value });
+  } else if ((w === 'risers' || w === 'valve_box_places' || w === 'room_doors') && isObj(value) && value.source === CLICK) {
+    L[w] = Object.assign({}, L[w], { [s.key]: value });
   } else if (w === 'risers') {
     const o = optionOf(card, value);
     L.risers = Object.assign({}, L.risers, { [s.key]: value === 'none' || !o || !o.xy_m ? 'none' : { xy_m: o.xy_m, basis: String(o.text || 'answered by the engineer').replace(/: the corridor point beside it$/, '') } });
@@ -78,17 +87,21 @@ function dropLegend(a, card, s) {
   const L = a.legend;
   if (!L) return;
   const w = card.writes;
-  if (w === 'corridors') L.corridors = (L.corridors || []).filter((x) => !sameRoom(s)(x));
+  if (w === 'corridors' && s.declared) {
+    const list = ((L.corridor_polygons || {})[s.floor_name] || []).filter((x) => x.id !== s.declared);
+    if (L.corridor_polygons) L.corridor_polygons[s.floor_name] = list;
+  } else if (w === 'corridors') L.corridors = (L.corridors || []).filter((x) => !sameRoom(s)(x));
   else if (w === 'frames') L.frames = (L.frames || []).filter((x) => !sameBox(x.bbox_m, s.bbox_m));
   else if (L[w]) delete L[w][s.key];
 }
 function legendValue(a, card, s) {
   const L = a.legend || {};
   const w = card.writes;
+  if (w === 'corridors' && s.declared) { const x = ((L.corridor_polygons || {})[s.floor_name] || []).find((y) => y.id === s.declared); return x ? (x.corridor ? 'corridor' : 'not corridor') : undefined; }
   if (w === 'corridors') { const x = (L.corridors || []).find(answeredRoom(s)); return x ? (x.corridor ? 'corridor' : 'not corridor') : undefined; }
   if (w === 'frames') { const x = (L.frames || []).find((y) => sameBox(y.bbox_m, s.bbox_m)); return x ? x.answer : undefined; }
   const v = (L[w] || {})[s.key];
-  if (w === 'risers' && isObj(v) && v.source === CLICK) return CLICK;
+  if ((w === 'risers' || w === 'valve_box_places' || w === 'room_doors') && isObj(v) && v.source === CLICK) return CLICK;
   if (w === 'risers' && isObj(v)) { const o = (card.answers || []).find((x) => near(x.xy_m, v.xy_m)); return o ? o.value : undefined; }
   return v;
 }
@@ -217,6 +230,14 @@ function validateShape(answers) {
       }
       for (const [k, v] of Object.entries(isObj(answers.legend.risers) ? answers.legend.risers : {})) {
         if (isObj(v) && v.source === CLICK && (v.kind !== 'riser' || typeof v.floor !== 'string' || !isPoint(v.point))) errs.push(`legend.risers.${k}: a clicked point needs kind "riser", floor and point [x, y]`);
+      }
+      for (const [k, v] of Object.entries(isObj(answers.legend.corridor_polygons) ? answers.legend.corridor_polygons : {})) {
+        if (!Array.isArray(v) || !v.every((x) => isObj(x) && typeof x.id === 'string' && typeof x.corridor === 'boolean' && Array.isArray(x.polygon_m) && x.polygon_m.length >= 3 && x.polygon_m.every(isPoint))) errs.push(`legend.corridor_polygons.${k}: a list of {id, polygon_m: [[x, y], ...], corridor}`);
+      }
+      for (const part of ['valve_box_places', 'room_doors']) {
+        for (const [k, v] of Object.entries(isObj(answers.legend[part]) ? answers.legend[part] : {})) {
+          if (isObj(v) ? !(v.source === CLICK && isPoint(v.point)) : typeof v !== 'string') errs.push(`legend.${part}.${k}: an option value or a clicked point`);
+        }
       }
       for (const [k, v] of Object.entries(answers.legend.unit_capacity || {})) if (!Number.isInteger(v) || v < 1 || v > 12) errs.push(`legend.unit_capacity.${k}: must be an integer from 1 to 12`);
     }

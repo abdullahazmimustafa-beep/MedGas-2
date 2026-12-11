@@ -47,7 +47,20 @@
     const own = projectEngine(p, list);
     return own && !own.missing ? own : pickDefault(list, saved);
   }
-  const api = { flagsFromFeed, withFlags, pickDefault, projectEngine, engineFor };
+  // The engines a NEW project may choose: an experimental engine is left out when a newer experimental engine of the
+  // same name is installed (5.1 replaces 5.0 as the experimental choice), unless it is the engineer's saved default.
+  // Existing projects keep their engine whatever this list says (engineFor).
+  function forNewProject(list, saved) {
+    list = list || [];
+    const newer = (b) => list.some((x) => x.name === b.name && x.experimental && cmp(x.version, b.version) > 0);
+    return list.filter((b) => !b.experimental || !newer(b) || (saved && saved.name === b.name && saved.version === b.version));
+  }
+  const cmp = (a, b) => {
+    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
+    return 0;
+  };
+  const api = { flagsFromFeed, withFlags, pickDefault, projectEngine, engineFor, forNewProject };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGEngines = api;
 })(typeof window !== 'undefined' ? window : globalThis);

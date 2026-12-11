@@ -209,8 +209,9 @@ class ReplayProvider:
         self.last_usage, self.last_tool_calls = None, 0
 
     def __call__(self, task, prompt, request, tools=None):
-        if task != "floor_reading":
-            raise ValueError("the replay provider answers floor_reading requests only")
+        if task != "floor_reading":                     # other tasks: no decision (as with no agent for them)
+            self.last_replay = {"found": False, "task": task}
+            return {"contract": "1.0", "task": task, "request_id": request.get("request_id", ""), "items": []}
         if request.get("previous_validation"):          # the replayed reply is final: no second answer exists
             return self._last
         key = (request["drawing_sha16"], request["floor"]["id"])
@@ -270,11 +271,27 @@ def translate(ans, old_geom, new_geom, min_cover=0.5):
         rs["shaft_region"] = holder(rs["point_m"]) if rs.get("point_m") else None
     a["riser"] = rs
     a["declared_corridors"] = [dict(d, overlaps_regions=[]) for d in ans.get("declared_corridors", [])]
+    # an earlier region the reply calls a corridor that now lies inside a larger region (the reading merged it): the
+    # reply's statement "this area is a corridor" is kept as a corridor area of the same outline (validated like any)
+    corr_new = {n for n, o in mapping.items() if kinds[o]["kind"] == "corridor"}
+    n_decl = 0
+    for oid, og in sorted(old.items(), key=lambda kv: int(kv[0][1:])):
+        r = kinds.get(oid)
+        if r is None or r["kind"] != "corridor" or og is None or og.area <= 0 or r.get("status") == "unresolved":
+            continue
+        inside = sum(og.intersection(new[n]).area for n in corr_new if new.get(n) is not None)
+        if inside >= 0.5 * og.area:
+            continue
+        poly = og if og.geom_type == "Polygon" else max(og.geoms, key=lambda q: q.area)
+        n_decl += 1
+        a["declared_corridors"].append({"id": f"D{100 + n_decl}", "polygon_m": [[round(x, 3), round(y, 3)] for x, y in list(poly.exterior.coords)[:-1]],
+                                        "overlaps_regions": [], "status": r["status"],
+                                        "evidence": (r["evidence"] + f" [translated: region {oid} of the reading the reply was made on]")[:600]})
     keep = set(mapping)
     for sec in ("conflicts", "review"):
         a[sec] = [dict(it, about=[x for x in it.get("about", []) if not str(x).startswith("R") or x in keep]) for it in ans.get(sec, [])]
     return a, {"translated": True, "regions_mapped": len(mapping), "regions_now": len(new), "regions_then": len(old),
-               "doors_dropped": len(ans.get("doors", [])), "why": "the reading differs from the one the reply was made on: region ids translated by area overlap"}
+               "doors_dropped": len(ans.get("doors", [])), "corridors_as_areas": n_decl, "why": "the reading differs from the one the reply was made on: region ids translated by area overlap"}
 
 
 def from_name(name):

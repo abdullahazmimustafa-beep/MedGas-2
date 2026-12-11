@@ -140,10 +140,10 @@ def test_the_bundle_ships_the_legend_as_product_data(tmp_path):
     build_bundle(engine, tmp_path / "b.zip")
     names = zipfile.ZipFile(tmp_path / "b.zip").namelist()
     v = open(os.path.join(engine, "VERSION")).read().strip()
-    assert v == "5.0"
+    assert v.startswith("5.")                      # 5.0 and later carry the legend (5.1: test_v51_bundle)
     for f in ("legend/legend.json", "legend/legend.dxf", "legend/rooms.json", "legend/aliases.json", "config/corridors.json", "learning.py"):
-        assert f"medgas-architect-v5.0/medgas_architect/{f}" in names
-    assert "medgas-architect-v5.0/docs/LEARNING_STORE.md" in names
+        assert f"medgas-architect-v{v}/medgas_architect/{f}" in names
+    assert f"medgas-architect-v{v}/docs/LEARNING_STORE.md" in names
 
 
 # ---- fix round of 2026-12-11 (first real drawing prepared with the legend): old names of the engineer's own blocks

@@ -227,6 +227,9 @@
     if (/unit must be one of/i.test(m)) return tr('وحدة الرسم غير محدّدة.');
     if (/existing \.dxf file/i.test(m)) return tr('ملف الإدخال يجب أن يكون DXF موجودًا.');
     if (/nothing is routed yet/i.test(m)) return tr('لم يُوصل شيء بعد: أسئلة الدليل بلا جواب. أجب عنها ثم اضغط «تابع».');
+    // engine 5.1: the causes of a routing stop, floor by floor, in the engineer's language (the engine's text stays below)
+    const causes = window.MGQuestions && window.MGQuestions.stopCauses ? window.MGQuestions.stopCauses(m) : '';
+    if (causes) return causes;
     if (/no demand is confirmed/i.test(m)) return tr('لم يُقرأ أي مخرج مؤكَّد من الرسمة.');
     return tr('توقّف التشغيل قبل أن يكتمل.');
   }
