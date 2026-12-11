@@ -13,14 +13,14 @@
   // ---------- texts ----------
   const KIND_TITLE = {
     layer_gas: tr('أي غاز وأي قطر على هذه الطبقة؟'), colour_conflict: tr('لون الخط يخالف طبقته: أي غاز هو؟'), gas_conflict: tr('نص القطر يذكر غازًا غير غاز الأنبوب'),
-    diameter_conflict: tr('القطر المكتوب يخالف قطر الطبقة'), ambiguous_label: tr('نص قطر لا يُعرف أنبوبه'), attach: tr('وحدة بجانب نهاية أنبوب: هل هي موصولة به؟'),
+    diameter_conflict: tr('القطر المكتوب يخالف قطر الطبقة'), ambiguous_label: tr('نص قطر لا يُعرف أنبوبه'), text_conflict: tr('نصّا قطر مختلفان على مقطع واحد'), attach: tr('وحدة بجانب نهاية أنبوب: هل هي موصولة به؟'),
     source: tr('من أين يبدأ هذا الغاز؟'), source_choice: tr('أي محطة هي مصدر هذا الغاز؟'), symbol: tr('ما هذا الرمز؟'), department: tr('أي قسم هذا؟'),
     dead_end: tr('أنابيب تنتهي بلا وحدة'), size_differs: tr('القطر المرسوم يخالف المحسوب (معلومة)'),
   };
   const OPTION = {
     ignore: tr('تجاهلها في الحساب'), remove: tr('احذفها من الحساب'), layer: tr('كما تقول الطبقة'), text: tr('كما يقول النص'), nearest: tr('لأقرب أنبوب'),
     attach: tr('موصولة'), not_attached: tr('غير موصولة'), terminal: tr('مخرج'), plant: tr('محطة'), box: tr('صندوق صمامات'), line_valve: tr('صمام خط'),
-    bed: tr('سرير'), not_in_drawing: tr('المصدر ليس في هذه الرسمة'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'),
+    bed: tr('سرير'), not_in_drawing: tr('المصدر ليس في هذه الرسمة'), not_gas: tr('ليست طبقة غاز'), keep_written: tr('أبقِ المرسوم'), use_computed: tr('استعمل المحسوب'), computed: tr('استعمل المحسوب'),
   };
   const VERDICT = { 'within limit': tr('ضمن الحد'), 'over limit': tr('يتجاوز الحد'), 'not judged': tr('لم يُحكم'), 'flow only': tr('جريان فقط') };
   const UNIT_TYPE = { bedhead: tr('وحدة رأس السرير'), wall_outlet: tr('مخرج جداري'), pendant: tr('وحدة سقفية (pendant)') };
@@ -111,7 +111,14 @@
     for (const k of Object.keys(per).sort()) out[k] = per[k];
     return { per_place: out };
   }
-  const openBlocking = (qs, doc) => (qs || []).filter((q) => q.blocks && q.blocks.level !== 'none' && !settled(q, ((doc && doc.answers) || {})[q.id])).length;
+  // The same count as the result screen and the workbook (the run's own blocking questions): an answer the run was
+  // already given with that value (questions.json "answers_seen") settles nothing here; only one given since the run does.
+  const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x));
+  const givenSince = (q, saved, seen) => !!saved && !(seen && Object.prototype.hasOwnProperty.call(seen, q.id) && canon(seen[q.id]) === canon(saved.value));
+  const openBlocking = (qs, doc, seen) => (qs || []).filter((q) => {
+    const saved = ((doc && doc.answers) || {})[q.id];
+    return q.blocks && q.blocks.level !== 'none' && !(givenSince(q, saved, seen) && settled(q, saved));
+  }).length;
   // the numbered places of a dead-end question (each may be declared a unit without a symbol)
   const deadPlaces = (q) => (q.places || []).flatMap((p) => ((p.marks && p.marks.candidates) || []).filter((c) => c.key).map((c) => ({ tag: c.tag, key: c.key, label: c.label })));
   // the answer "these places are units without a symbol": the ticked places (with those declared before), the unit type
@@ -209,12 +216,15 @@
     const { shown: qs, more: moreN, others: otherLayers } = onScreen(r.questions);
     const more = [];
     const all = qs;
+    // every question the run asks (shown and beyond the cap): the count of what still blocks is over all of them
+    const asked = ((r.questions && r.questions.questions) || []).concat((r.questions && r.questions.items_to_check_questions) || []);
+    const seen = (r.questions && r.questions.answers_seen) || {};
     let doc = r.answers;
     const edits = {};
     const top = h('div', { class: 'qs-sum' });
     const paintTop = () => put(top, ...[
       h('span', { class: 'chip' }, trn(all.length, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا'])),
-      h('span', { class: 'chip' + (openBlocking(all, doc) ? ' warn' : ' ok') }, tr('تمنع الحكم بلا جواب: {0}', [openBlocking(all, doc)])),
+      h('span', { class: 'chip' + (openBlocking(asked, doc, seen) ? ' warn' : ' ok') }, tr('تمنع الحكم بلا جواب: {0}', [openBlocking(asked, doc, seen)])),
       moreN ? h('span', { class: 'chip' }, trn(moreN, ['سؤال آخر بعد أن تجيب عن هذه', 'سؤالان آخران بعد أن تجيب عن هذه', '{0} أسئلة أخرى بعد أن تجيب عن هذه', '{0} سؤالًا آخر بعد أن تجيب عن هذه']), ' · ', tr('في «بنود للتحقق»')) : null].filter(Boolean));
 
     async function save(items) {
@@ -277,7 +287,7 @@
     const list = h('nav', { class: 'qs-list', 'aria-label': tr('الأسئلة') });
     const stage = h('div', { class: 'qs-stage' });
     const side = h('div', { class: 'qs-side' });
-    const answered = (q) => settled(q, ((doc && doc.answers) || {})[q.id]);
+    const answered = (q) => { const sv = ((doc && doc.answers) || {})[q.id]; return givenSince(q, sv, seen) && settled(q, sv); };
     const ticks = {};                                // dead ends: question id -> {place key: true}, and the chosen unit type
     const unitType = {};
     // The options as buttons. A question whose answer may differ per place (per_place) has them twice: for the place
@@ -440,7 +450,7 @@
           h('button', { onclick: () => C.go('takeoff') }, tr('حساب رسمة أخرى')))));
   }
 
-  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, onScreen, CAP, deadPlaces, declareValue, settled, placeValue, optionButtons, openBlocking, layerQuestions, otherQuestions };
+  const api = { KIND_TITLE, OPTION, layerRows, layerItems, confirmAll, onScreen, CAP, deadPlaces, declareValue, settled, givenSince, placeValue, optionButtons, openBlocking, layerQuestions, otherQuestions };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGTakeoff = Object.assign(api, { init(ctx) { C = ctx; }, viewStart, viewRun, viewQuestions, viewResult, onProgress });
 })(typeof window !== 'undefined' ? window : globalThis);

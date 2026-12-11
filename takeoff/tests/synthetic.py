@@ -95,6 +95,10 @@ def build(path, unit_m=0.001, variant=None):
     if variant == "ambiguous_label":
         # the tip sits on the tee at x = 18: main before, main after and the tail all touch it
         label("O2 15mm", 18.0, 5.0)
+    if variant == "contradicting_label":
+        # the tip sits 0.02 m before the first ground tee: on the zone main that already carries "O2 22mm", 0.02 m from
+        # the tail and the main beyond the tee (ambiguous); its nearest pipe contradicts the text already on it
+        label("O2 15mm", 13.98, 5.0)
     if variant == "brand_label":
         # a maker's label written just above each ground-floor bed-head unit (a label of the equipment, not a room name)
         for x in UNIT_X:

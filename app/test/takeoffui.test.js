@@ -542,6 +542,7 @@ function everyKind() {
     q('colour_conflict', ['layer', 'VAC'], 'VAC'), q('gas_conflict', ['layer', 'N2O'], 'layer'),
     q('diameter_conflict', ['layer', 'text'], 'layer', [{ tag: 1, option: 'layer', label: 'layer 35 mm' }, { tag: 2, option: 'text', label: 'text 28 mm' }]),
     q('ambiguous_label', ['nearest', 'ignore'], 'ignore', [{ tag: 1, option: 'nearest', label: 'nearest pipe 22 mm' }]),
+    q('text_conflict', ['text:1A', 'text:2B', 'computed'], null, [{ tag: 1, option: 'text:1A', label: 'text 22 mm' }, { tag: 2, option: 'text:2B', label: 'text 15 mm' }]),
     q('attach', ['attach', 'not_attached'], 'attach'), q('source', ['n1'], null, [{ tag: 1, option: 'n1', label: 'open end' }]),
     q('source_choice', ['n7', 'n9'], 'n7', [{ tag: 1, option: 'n7', label: 'plant A' }, { tag: 2, option: 'n9', label: 'plant B' }]),
     q('symbol', ['terminal', 'plant', 'box', 'line_valve', 'bed', 'not_gas'], null), q('department', ['ward', 'theatre'], null),
@@ -592,4 +593,25 @@ test('the five steps stay five', () => {
   assert.strictEqual(steps.length, 5);
   assert.deepStrictEqual(steps.map((s) => s.key), ['check', 'questions', 'draw', 'repair', 'edit3']);
   assert.ok(!steps.some((s) => 'takeoff' in s.kinds));
+});
+
+// ---------- round 9: the questions page and the result count the same blocking questions ----------
+test('after an answers round trip the questions page counts what the result and the workbook count', () => {
+  const base = DEAD.questions.find((x) => x.kind === 'dead_end');
+  const mk = (id) => Object.assign(JSON.parse(JSON.stringify(base)), { id });
+  // the run applied "ignore" to A and still asks it (an answer that did not settle it); B is new, unanswered
+  const qd = { questions: [mk('dead_end|O2|A'), mk('dead_end|O2|B')], items_to_check_questions: [mk('dead_end|O2|C')],
+    answers_seen: { 'dead_end|O2|A': 'ignore', 'dead_end|O2|C': 'ignore' } };
+  const doc = R.applyAnswers(R.emptyAnswers(), qd.questions.concat(qd.items_to_check_questions),
+    [{ qid: 'dead_end|O2|A', value: 'ignore' }, { qid: 'dead_end|O2|C', value: 'ignore' }]).doc;
+  const tk = { status: 'questions', calc: { status: 'INCOMPLETE', gases: {}, summary: { questions_open: 3, items_to_check_rows: 1 } } };
+  const all = qd.questions.concat(qd.items_to_check_questions);
+  assert.strictEqual(T.openBlocking(all, doc, qd.answers_seen), R.resultView(tk, qd).blocking);
+  assert.strictEqual(T.openBlocking(all, doc, qd.answers_seen), 3);
+  // an answer given since the run settles its question on the page (and the next run's count follows)
+  const later = R.applyAnswers(doc, all, [{ qid: 'dead_end|O2|B', value: 'remove' }]).doc;
+  assert.strictEqual(T.openBlocking(all, later, qd.answers_seen), 2);
+  // the page counts every question the run asks, not only the ones on screen
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'takeoff.js'), 'utf8');
+  assert.match(src, /openBlocking\(asked, doc, seen\)/);
 });
