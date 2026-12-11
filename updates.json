@@ -44,6 +44,14 @@
       "sha256": "b90e59fedce0f674f37bfeb19d35bb3f0ab6fbfd41629f9a0a51cebbf63f6459",
       "bytes": 319643,
       "notes": "4.1: two slips that recur in marked drawings no longer need a fix per block: a unit just outside one zone polygon (up to 1 m, clearly nearer that zone) is assigned to it, and a unit on a non-gas layer inside a zone whose block writes its gases is read with them. Each rule is one item per floor for the engineer to confirm, the units marked ASSUMED on the grey layer MG-CHECK-ASSUMED and listed in the workbook; farther or ambiguous units, and blocks that write no gases, stay to fix. Evidence is ranked (what the block declares, then its layer, then the geometry): conflicting or double slips are never guessed; gases can also be read from block attributes; the engineer can exclude a whole group, and the units then stay to fix. Drawings without these slips give the same results as 4.0. Earlier versions stay installed beside it."
+    },
+    {
+      "name": "medgas-architect",
+      "version": "5.0",
+      "file": "bundles/medgas-architect-v5.0.zip",
+      "sha256": "04b6392da88082b227f1ca8ee11e9c44bf9fd4e76b0dbe8e702fb663f59f5f28",
+      "bytes": 764279,
+      "notes": "5.0 (first part, command line; the application pages come later): a new legend mode for a drawing as received, with no marks. The engine knows the engineer's 38 standard blocks from his legend of 2026-12-10 and finds them in a drawing even when they are renamed, turned, mirrored or scaled. It proposes corridors and the standard block for each room by the room's name. It also proposes where each unit goes (at a drawn bed, or on the wall facing the door, marked ASSUMED), the risers and the valve boxes. The engine asks about these as picture questions; nothing is used until it is answered. Pipes run only in confirmed corridors and enter a room by its door, never through a wall. Every unit is checked gas by gas, and the run says COMPLETE or INCOMPLETE first. Diameter labels never overlap each other or a block; a label with no free place is left out and counted. Sheet frames and far-away stray objects are ignored. Answers can be remembered for exactly matching cases; conflicting ones are marked disputed and asked again. Not yet proven on a real drawing prepared with the legend. Earlier versions stay installed beside it."
     }
   ],
   "more_bundles": [
