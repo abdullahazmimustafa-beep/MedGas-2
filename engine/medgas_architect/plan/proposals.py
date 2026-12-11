@@ -1132,7 +1132,12 @@ def apply_room_doors(state, answers, confirmed, names):
             orphans.append(key)
             continue
         point = None
-        if isinstance(v, str) and v.startswith("d"):      # a door at Python's opening n of the floor (as the card showed)
+        kind_, xy_ = RC.parse_pt(v, f) if isinstance(v, str) else (None, None)
+        if kind_ in ("d", "s"):                             # integration 9: the place itself (stable between rounds)
+            point = xy_
+        elif kind_ == "o":
+            point = None                                    # through a neighbour: after the analysis (through_neighbour)
+        elif isinstance(v, str) and v.startswith("d"):      # older answers: a door at Python's opening n of the floor
             ops = state.setdefault("_openings_before_doors", {}).get(fid)
             if ops is None:
                 from ..understand import corridors as CO_
@@ -1171,8 +1176,16 @@ def through_neighbour(state, A, answers, names):
         rid = next((r for r, g in sorted(sp.regions.items(), key=lambda kv: int(kv[0][1:])) if RC.room_key(names[fid], g, f) == key), None)
         if rid is None or rid not in A[fid]["access"]:
             continue
-        oid = int(v[1:])
         ops = A[fid]["openings"]
+        kind_, xy_ = RC.parse_pt(v, f)
+        if kind_ == "o":                                    # integration 9: the opening at that place, now
+            near = [o for o in ops if rid in (o["a"], o["b"]) and math.dist(o["xy"], xy_) * f <= 0.75]
+            if not near:
+                state.setdefault("_room_doors_skipped", {})[key] = "no opening of the room lies at that place in the current reading"
+                continue
+            oid = min(near, key=lambda o: (math.dist(o["xy"], xy_), o["id"]))["id"]
+        else:
+            oid = int(v[1:])
         if oid >= len(ops) or rid not in (ops[oid]["a"], ops[oid]["b"]):
             continue
         nb = ops[oid]["b"] if ops[oid]["a"] == rid else ops[oid]["a"]

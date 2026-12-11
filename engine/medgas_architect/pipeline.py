@@ -226,7 +226,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         # 5.1: what the router could not reach is asked again in this run (riser, valve box, way into a room)
         LMod.recovery(out, state, stage, N, prefs, pictures=project.get("question_pictures", True))
         P["legend"]["open_cards"] = len(stage["R"]["cards"])
-        acc, room_names = LMod.access_of(stage)
+        acc, room_names = LMod.access_of(stage, state)
         P["legend"]["completeness"] = CPL.check(stage["R"]["units"], N, state["f"], access=acc, room_names=room_names,
                                                 open_items=stage["R"]["items"], open_cards=len(stage["R"]["cards"]))
     _json(out / "plan.json", P)

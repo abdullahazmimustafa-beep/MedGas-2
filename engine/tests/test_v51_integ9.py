@@ -57,3 +57,25 @@ def test_1b_an_answer_that_cannot_be_applied_is_listed_with_its_reason():
     items = r3["legend"]["completeness"]["other_items"]
     hit = [i for i in items if i.get("code") == "L-ANSWER-NOT-APPLIED" and rk in i["message"]]
     assert hit and "edit stage" in hit[0]["message"], [i.get("code") for i in items]
+
+
+def test_3_door_options_name_regions_like_the_reason_and_carry_their_place():
+    """The reason said "opens only to R10, R25" while the option said "toward R39"; and d<n>/o<n>/s<n> were numbers into
+    a list that changed between rounds (doors opened meanwhile), so an answer could open another opening. Options now
+    carry their place, and options and reasons name a region the same way: "<name> (R<n>)"."""
+    import re
+    truth, r, q, ans, d, p = run_with([floor({("bottom", 1): {"behind": True}})])
+    c = next(c for c in q["cards"] if c["kind"] == "room_door")
+    pts = [a for a in c["answers"] if a["value"] != "edit_stage"]
+    assert pts and all(re.fullmatch(r"[ods]-?\d+_-?\d+", a["value"]) for a in pts), [a["value"] for a in pts]
+    assert all(a.get("mark") and a["mark"][0] == a["value"][0] for a in pts)
+    marks = {m[2] for m in c["picture"]["marks"]}
+    assert all(a["mark"] in marks for a in pts)
+    o = next(a for a in pts if a["value"].startswith("o"))
+    assert re.search(r"WARD 1 \(R\d+\)", o["text"]), o["text"]
+    reason = next(i["reason"] for i in r["legend"]["completeness"]["items"] if i.get("code") == "C-UNIT" and i["room"] == "WARD 2")
+    assert re.search(r"WARD 1 \(R\d+\)", reason), reason
+    # the answer opens the door where the option showed it
+    a2 = dict(copy.deepcopy(ans), room_doors={c["subjects"][0]["key"]: next(a["value"] for a in pts if a["value"].startswith("s"))})
+    r2 = again(p, d, a2, "run2")
+    assert r2["legend"]["completeness"]["complete"] == r2["legend"]["completeness"]["units"]

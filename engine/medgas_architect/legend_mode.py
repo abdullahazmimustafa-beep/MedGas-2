@@ -420,10 +420,16 @@ def plan_block(stage, state):
             "learned": stage["learned"]}
 
 
-def access_of(stage):
+def access_of(stage, state=None):
+    """(access per floor, the name of every region per floor). 5.1: with ``state`` every region is named as on the cards
+    and pictures, "WARD 1 (R2)" (recovery.region_name), so reasons and options name a region the same way."""
     R = stage["R"]
-    return ({fid: a["access"] for fid, a in R["analysis"].items()},
-            {fid: {r["region"]: r["label"] for r in R["rooms"] if r["floor"] == fid} for fid in R["analysis"]})
+    if state is not None:
+        from .plan.recovery import region_name
+        names = {fid: {rid: region_name(state["spaces"][fid], rid) for rid in state["spaces"][fid].regions} for fid in R["analysis"]}
+    else:
+        names = {fid: {r["region"]: r["label"] for r in R["rooms"] if r["floor"] == fid} for fid in R["analysis"]}
+    return ({fid: a["access"] for fid, a in R["analysis"].items()}, names)
 
 
 def workbook(xlsx, plan):

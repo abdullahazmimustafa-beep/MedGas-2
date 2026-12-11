@@ -43,6 +43,34 @@ def _m(xy, f):
     return [round(float(xy[0]) * f, 2), round(float(xy[1]) * f, 2)]
 
 
+def region_name(sp, rid):
+    """How a region is named on the cards, in the reasons and on the pictures: its text and its number, "WARD 1 (R2)"."""
+    r = sp.regions.get(rid)
+    label = " ".join(t for _, t in r.labels) if r is not None else ""
+    return f"{label} ({rid})" if label else rid
+
+
+def pt_value(prefix, xy, f):
+    """An option that is a place (o: through a neighbour's opening, d: a door at an opening, s: a door in the wall toward
+    a corridor) carries the place itself, in centimetres of the metre frame: an answer stays valid when other doors are
+    opened meanwhile (integration 9: numbers into a list changed between rounds)."""
+    return f"{prefix}{int(round(xy[0] * f * 100))}_{int(round(xy[1] * f * 100))}"
+
+
+def parse_pt(v, f):
+    import re
+    m = re.fullmatch(r"([ods])(-?\d+)_(-?\d+)", str(v))
+    return (m.group(1), (int(m.group(2)) / 100 / f, int(m.group(3)) / 100 / f)) if m else (None, None)
+
+
+def on_boundary(sp, xy, rid, f, tol_m=0.75):
+    """True when a cell of region ``rid`` lies within ``tol_m`` of ``xy`` (the option really is on that region's edge)."""
+    r0, c0 = sp.cell_of(*xy)
+    n = int(np.ceil(tol_m / (sp.cell * f)))
+    sub = sp.labels[max(0, r0 - n):r0 + n + 1, max(0, c0 - n):c0 + n + 1]
+    return bool((sub == int(rid[1:])).any())
+
+
 def room_key(floor_name, reg, f):
     """A room's key for ``legend.room_doors``: floor name and centroid in metres (stable for one reading)."""
     return f"{floor_name}|{reg.centroid[0] * f:.2f}|{reg.centroid[1] * f:.2f}"
@@ -215,23 +243,23 @@ def cards(state, R, net, masks, prefs=None, answers=None):
                 o = ops[oid]
                 nb = o["b"] if o["a"] == rid else o["a"]
                 nb_acc = acc.get(nb) or {}
-                if not nb_acc.get("corridor_doors"):
-                    continue                                # a door into a room that has no corridor door itself
-                nl = " ".join(t for _, t in sp.regions[nb].labels) or nb
-                opts.append({"value": f"o{oid}", "text": f"through the door to {nl} ({o['width_m']:.1f} m wide), then by its corridor door",
-                             "xy_m": _m(o["xy"], f)})
-                marks.append([o["xy"][0], o["xy"][1], f"o{oid}"])
+                if not nb_acc.get("corridor_doors") or not (on_boundary(sp, o["xy"], rid, f) and on_boundary(sp, o["xy"], nb, f)):
+                    continue                                # a door into a room without a corridor door, or not on both edges
+                mk = f"o{sum(1 for x in opts if x['value'][0] == 'o') + 1}"
+                opts.append({"value": pt_value("o", o["xy"], f), "mark": mk, "region": nb,
+                             "text": f"through the door to {region_name(sp, nb)} ({o['width_m']:.1f} m wide), then by its corridor door", "xy_m": _m(o["xy"], f)})
+                marks.append([o["xy"][0], o["xy"][1], mk])
             for i, (p, cr, length) in enumerate(sides(state, fid, rid, conf)):
-                cl = " ".join(t for _, t in sp.regions[cr].labels) or cr
-                opts.append({"value": f"s{i}", "text": f"a door in the wall toward the corridor {cl} here (the wall side is {length:.1f} m long)",
-                             "xy_m": _m(p, f)})
-                marks.append([p[0], p[1], f"s{i}"])
+                mk = f"s{i + 1}"
+                opts.append({"value": pt_value("s", p, f), "mark": mk, "region": cr,
+                             "text": f"a door in the wall toward the corridor {region_name(sp, cr)} here (the wall side is {length:.1f} m long)", "xy_m": _m(p, f)})
+                marks.append([p[0], p[1], mk])
             opts.append({"value": "edit_stage", "text": "I decide the way in at the edit stage"})
             label = " ".join(t for _, t in reg.labels)
             nbs = sorted(set(a.get("opens_to") or []) | {c_ for c_ in conf if _touches(sp, rid, c_, f)}, key=lambda r: int(r[1:]))
             c = _card_any(_card, "room_door", fid,
                           [{"key": key, "region": rid, "label": label, "state": a["state"], "units": len(rooms[rid]),
-                            "opens_to": [{"region": r, "label": " ".join(t for _, t in sp.regions[r].labels)} for r in a.get("opens_to") or []],
+                            "opens_to": [{"region": r, "label": region_name(sp, r)} for r in a.get("opens_to") or []],
                             "signature": _region_sig(reg, fl.name, f)}],
                           {"floor": fid, "bbox": [round(v, 3) for v in _grow(reg.bbox, SETTINGS["room_card_pad_m"] / f)],
                            "regions": [rid] + nbs, "marks": marks, "outline": [round(v, 3) for v in reg.bbox]},
@@ -371,13 +399,17 @@ def branch_card(state, R, fid, fl, rid, ufails, conf):
         marks.append([b0["xy"][0], b0["xy"][1], b0["id"]])
     for o in sorted((o for o in ops if rid in (o["a"], o["b"])), key=lambda o: o["id"]):
         nb = o["b"] if o["a"] == rid else o["a"]
-        nl = " ".join(t for _, t in sp.regions[nb].labels) if nb in sp.regions else nb
-        opts.append({"value": f"d{o['id']}", "text": f"a door is here (an opening {o['width_m']:.1f} m wide toward {nl or nb})", "xy_m": _m(o["xy"], f)})
-        marks.append([o["xy"][0], o["xy"][1], f"d{o['id']}"])
+        if nb not in sp.regions or not (on_boundary(sp, o["xy"], rid, f) and on_boundary(sp, o["xy"], nb, f)):
+            continue                                        # offered only where it really lies on both regions' edges
+        mk = f"d{sum(1 for x in opts if x['value'][0] == 'd') + 1}"
+        opts.append({"value": pt_value("d", o["xy"], f), "mark": mk, "region": nb,
+                     "text": f"a door is here (an opening {o['width_m']:.1f} m wide toward {region_name(sp, nb)})", "xy_m": _m(o["xy"], f)})
+        marks.append([o["xy"][0], o["xy"][1], mk])
     for i, (p, cr, length) in enumerate(sides(state, fid, rid, conf)):
-        cl = " ".join(t for _, t in sp.regions[cr].labels) or cr
-        opts.append({"value": f"s{i}", "text": f"a door in the wall toward the corridor {cl} here (the wall side is {length:.1f} m long)", "xy_m": _m(p, f)})
-        marks.append([p[0], p[1], f"s{i}"])
+        mk = f"s{i + 1}"
+        opts.append({"value": pt_value("s", p, f), "mark": mk, "region": cr,
+                     "text": f"a door in the wall toward the corridor {region_name(sp, cr)} here (the wall side is {length:.1f} m long)", "xy_m": _m(p, f)})
+        marks.append([p[0], p[1], mk])
     opts.append({"value": "edit_stage", "text": "I connect it at the edit stage"})
     label = " ".join(t for _, t in reg.labels)
     xs = [m[0] for m in marks] + list(reg.bbox[0::2]); ys = [m[1] for m in marks] + list(reg.bbox[1::2])

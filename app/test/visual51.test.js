@@ -199,3 +199,11 @@ test('integ9 item 2: every door option of a room card (o, d, s) reads in Arabic,
     }
   }
 });
+
+test('integ9 item 3: a door option carries its place; the card shows its picture mark', () => {
+  const card = { kind: 'room_door', stage: 'legend', answers: [] };
+  const t = Q.answerText({ value: 'o600_305', mark: 'o1', text: 'through the door to WARD 1 (R2)' }, card);
+  assert.match(t, /o1/); assert.doesNotMatch(t, /600_305/);
+  assert.match(Q.answerText({ value: 's895_595', mark: 's1' }, { kind: 'branch_blocked', stage: 'legend' }), /s1/);
+  assert.match(Q.answerText({ value: 'd-120_40', mark: 'd2' }, { kind: 'branch_blocked', stage: 'legend' }), /d2/);
+});

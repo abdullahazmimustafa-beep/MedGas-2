@@ -349,7 +349,7 @@
       "oneOf": [
        {
         "type": "string",
-        "pattern": "^(o[0-9]+|s[0-9]+|d[0-9]+|edit_stage)$"
+        "pattern": "^([ods]-?[0-9]+_-?[0-9]+|o[0-9]+|s[0-9]+|d[0-9]+|edit_stage)$"
        },
        {
         "type": "object",
