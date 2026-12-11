@@ -634,3 +634,25 @@ test('after an answers round trip the questions page counts what the result and 
   const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'takeoff.js'), 'utf8');
   assert.match(src, /openBlocking\(asked, doc, seen\)/);
 });
+
+// ---------- round 9: one option label per place in the pager, the note of a place without a picture ----------
+test('a per-place question labels each option once, from the place shown; a place beyond the pictures says so', async () => {
+  const pl = (i) => ({ sheet: 0, floor: 'F', xy: [i, 0], target: 'H' + i, title: 't' + i,
+    marks: { texts: ['H' + i], candidates: [{ tag: 1, option: 'nearest', label: 'nearest pipe' }, { tag: 2, option: null, label: 'as near' }] } });
+  const q = { id: 'ambiguous_label|MA4|12', kind: 'ambiguous_label', gas: 'MA4', per_place: true, options: ['nearest', 'ignore'], recommended: 'ignore',
+    targets: Array.from({ length: 22 }, (_, i) => 'H' + i), places: Array.from({ length: 22 }, (_, i) => pl(i)), text: 'x', tier: 3,
+    blocks: { level: 'verdict', gases: ['MA4'], units: 0, flow_lpm: 0, text: 'y' } };
+  assert.deepStrictEqual(T.optionButtons(q, 13).map((o) => [o.value, o.label]), [['nearest', '1 · nearest pipe'], ['ignore', 'ignore']]);
+  assert.deepStrictEqual(T.optionButtons(q).map((o) => [o.value, o.label]), [['nearest', '1 · nearest pipe'], ['ignore', 'ignore']]);
+  q.places[21].picture_note = 'no picture: only the first 30 places of a question have one; this place is listed';
+  const P = page('en'); P.load('i18n.js'); P.load('takeoff.js');
+  const doc = { questions: [q], items_to_check_questions: [] };
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: doc, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(null, doc) }),
+    takeoffImage: async () => ({ ok: true, src: 'data:image/png;base64,AA==' }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' }); await tick(); await tick();
+  assert.ok(!/1, 1/.test(allText(view)), 'a run of tags "1, 1, ..." in a button');
+  for (let k = 0; k < 21; k++) { findButton(view, 'Next place').dispatch('click'); await tick(); await tick(); }
+  assert.ok(allText(view).includes('only the first 30 places of a question have one'), allText(view).slice(0, 300));
+});

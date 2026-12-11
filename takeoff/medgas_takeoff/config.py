@@ -170,6 +170,7 @@ DEFAULT_UNIT_TYPE = "bedhead"               # used, and said, when no word of th
 OPEN_END_IS_UNIT = False    # an open pipe end with no terminal symbol is a dead end (asked), never a unit by itself
 SOURCE_OPTIONS_MAX = 10      # source candidates offered in one question (pipe ends near a plant, trunk ends)
 SOURCE_OPEN_ENDS_MAX = 40    # with no candidate: open pipe ends offered, trunk ends first
+PICTURE_PLACES_MAX = 30      # pictures per question: every place up to this many; the places beyond are listed with a note
 DECLARED_UNIT_NAME = "engineer-declared unit"   # an open pipe end the engineer answered is a unit without a symbol (provenance: engineer)
 DECLARED_UNIT_TYPES = ("bedhead", "wall_outlet", "pendant")   # asked with the answer: the unit's design length depends on it
 DECLARED_END_M = 0.05       # an answered place is the open end within this distance of it
@@ -244,6 +245,7 @@ EVIDENCE = {
     "DECLARED_END_M": "coordinator decision 2026-12-11: the answered place is the open end's own coordinate as the question gave it; 0.05 m only absorbs node merging (NODE_TOL_M) and rounding to a drawing unit; no drawing-based spread",
     "SOURCE_OPTIONS_MAX": "a question a person can read at once (the cap that was 10 in the code); not measured on drawings",
     "SOURCE_OPEN_ENDS_MAX": "round 8, provisional: numbered tags a whole-floor picture can still show apart; not measured on drawings",
+    "PICTURE_PLACES_MAX": "round 9, provisional: integration test of 1785163 on Al-Warith, the largest questions had 27 places (O2 12 mm size texts) and 22 (MA4 12 mm), 19 dead ends on one floor; 30 covers each with every place pictured; not measured on other drawings",
     "MAIN_PLANT_RATIO": "coordinator decision 2026-12-10, provisional: reviewer's case main plant 3.5 m2 vs reserve cylinder 0.95 m2; no drawing-based spread",
     "EQUIPMENT_LABEL_M": "coordinator decision 2026-12-10, provisional (= TOUCH_M): maker's labels beside outlets measured 0.1-0.2 m from the outlet symbols on one learning drawing (n=30)",
     "NEAR_UNIT_M": "provisional, unproven: chosen to catch an outlet drawn a little off its pipe end (reviewer's case: 0.35 m); only asks, never attaches by itself", "RISER_RADIUS_MAX_M": _INHERITED, "RISER_CIRCLE_PAD_M": _INHERITED, "BOX_INSIDE_M": _INHERITED,

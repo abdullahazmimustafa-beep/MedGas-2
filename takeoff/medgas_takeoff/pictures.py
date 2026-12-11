@@ -21,12 +21,12 @@ import numpy as np  # noqa: E402
 from matplotlib.collections import LineCollection  # noqa: E402
 from matplotlib.patches import Circle, Rectangle  # noqa: E402
 
+from . import config as C  # noqa: E402
 from .questions import file_key  # noqa: E402
 from .reader import geom, gread  # noqa: E402
 
 CROP_HALF_M = 6.0          # half width of a crop around a place, metres (grown to show every candidate, up to CROP_MAX_M)
 CROP_MAX_M = 30.0
-MAX_PLACES = 6             # pictures per question (the other places are listed without a picture)
 PIPE_TYPES = ("LINE", "LWPOLYLINE", "POLYLINE")
 SAVE = {"dpi": 110, "metadata": {"Software": None}}
 FOCUS = "#1f4fd8"
@@ -93,7 +93,10 @@ def render(dumped, model, questions, out_dir):
     for q in questions:
         key = file_key(q["id"])
         all_cands = [c for p in q["places"] for c in p.get("marks", {}).get("candidates", [])]
-        for i, p in enumerate(q["places"][:MAX_PLACES], 1):
+        for i, p in enumerate(q["places"], 1):
+            if i > C.PICTURE_PLACES_MAX:                # listed, said: never a silent place without a picture
+                p["picture_note"] = "no picture: only the first %d places of a question have one; this place is listed" % C.PICTURE_PLACES_MAX
+                continue
             p["picture"] = _crop(idx, model, q, p, all_cands, gas_of, s, out_dir, "pictures/%s-%d.png" % (key, i))
             p["thumbnail"] = _floor(idx, sheets.get(p.get("sheet")), p, gas_of, out_dir, "pictures/%s-%d-floor.png" % (key, i))
     return questions

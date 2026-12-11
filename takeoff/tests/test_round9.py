@@ -118,3 +118,25 @@ def test_a_gas_whose_source_is_not_in_the_drawing_reports_the_building_total_as_
     assert cell["Source flow (L/min)"] == 32.0 and cell["Source flow basis"] == "building total (no source in the drawing)"
     assert cell["Verdict"] == "not judged"
 
+
+# ---------------------------------------------------------------- F3: a picture for every place (up to the cap)
+def test_every_place_of_a_question_has_its_picture_up_to_the_cap_and_the_rest_are_said(tmp_path):
+    from medgas_takeoff import config as C, pictures
+    from medgas_takeoff.reader import dump as D
+    dxf = tmp_path / "b.dxf"
+    synthetic.build(str(dxf))
+    model, nets, _ = synthetic.read_confirmed(str(dxf))
+    sid = model["sheets"][0]["id"]
+
+    def q(n):
+        return {"id": "dead_end|O2|P%d" % n, "kind": "dead_end", "gas": "O2",
+                "places": [Q._place(model, sid, [12000.0 + 10 * i, 5000.0], {"points": [[12000.0 + 10 * i, 5000.0]]}, "place %d" % i) for i in range(n)]}
+    cap = getattr(C, "PICTURE_PLACES_MAX", 30)
+    qs = [q(8), q(cap + 2)]
+    pictures.render(D.dump(str(dxf)), model, qs, str(tmp_path / "out"))
+    assert [bool(p.get("picture")) for p in qs[0]["places"]] == [True] * 8
+    many = qs[1]["places"]
+    assert all(p.get("picture") and (tmp_path / "out" / p["picture"]).is_file() for p in many[:cap])
+    assert [p.get("picture") for p in many[cap:]] == [None, None]
+    assert {p.get("picture_note") for p in many[cap:]} == {"no picture: only the first %d places of a question have one; this place is listed" % cap}
+    assert C.PICTURE_PLACES_MAX == 30 and "PICTURE_PLACES_MAX" in C.EVIDENCE

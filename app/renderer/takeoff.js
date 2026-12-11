@@ -78,11 +78,15 @@
   const layerItems = (rows, edits) => rows.map((r) => ({ qid: r.qid, value: edits && Object.prototype.hasOwnProperty.call(edits, r.qid) ? edits[r.qid] : r.value }));
 
   // a question's options as buttons; an option with numbered places on the picture is labelled with its numbers
-  function optionButtons(q) {
-    const cands = (q.places || []).flatMap((p) => (p.marks && p.marks.candidates) || []);
+  // ``place``: the place shown; a question answered place by place labels its options from that place only. A number
+  // or a label repeated over places is given once (never "1, 1, 1 … nearest pipe, nearest pipe").
+  function optionButtons(q, place) {
+    const pls = q.per_place && place !== undefined && (q.places || [])[place] ? [q.places[place]] : (q.places || []);
+    const cands = pls.flatMap((p) => (p.marks && p.marks.candidates) || []);
+    const once = (xs) => Array.from(new Set(xs));
     return (q.options || []).map((o) => {
       const tags = cands.filter((c) => c.option !== null && c.option !== undefined && same(c.option, o));
-      const label = tags.length ? tags.map((c) => c.tag).join(', ') + ' · ' + tags.map((c) => c.label).filter(Boolean).join(', ') : String(o);
+      const label = tags.length ? once(tags.map((c) => c.tag)).join(', ') + ' · ' + once(tags.map((c) => c.label).filter(Boolean)).join(', ') : String(o);
       return { value: o, label, recommended: q.recommended !== null && q.recommended !== undefined && same(q.recommended, o) };
     });
   }
@@ -299,7 +303,7 @@
       const pl = (q.places || [])[placeOf(q)] || {};
       const perPlace = !!q.per_place && pl.target !== undefined && (q.places || []).length > 1;
       const mine = sv && typeof sv === 'object' && sv.per_place ? sv.per_place[pl.target] : undefined;
-      const row = (scope) => h('div', { class: 'qs-answers' }, optionButtons(q).map((o) => {
+      const row = (scope) => h('div', { class: 'qs-answers' }, optionButtons(q, placeOf(q)).map((o) => {
         const on = scope === 'place' ? (mine !== undefined ? same(mine, o.value) : (sv !== undefined && same(sv, o.value))) : (sv !== undefined && same(sv, o.value));
         return h('button', {
           class: ['qs-ans', on ? 'on' : '', !saved && o.recommended ? 'pre' : ''].filter(Boolean).join(' '), 'data-scope': scope, 'data-value': typeof o.value === 'string' ? o.value : JSON.stringify(o.value),
@@ -385,7 +389,7 @@
           h('span', { class: 'muted small' }, tr('الموضع {0} من {1}', [pi + 1, n])),
           h('button', { disabled: pi >= n - 1, onclick: () => turn(1) }, tr('الموضع التالي'))) : null,
         pic ? h('div', { class: 'qs-pic' }, h('img', { src: pic, alt: tr('صورة السؤال: المنطقة مكبّرة'), style: 'position:static;width:100%;height:100%;object-fit:contain' }))
-          : h('div', { class: 'pv-none' }, h('b', {}, tr('لا صورة لهذا السؤال.'))),
+          : h('div', { class: 'pv-none' }, h('b', {}, tr('لا صورة لهذا السؤال.')), place.picture_note ? h('p', { class: 'muted small', dir: 'ltr' }, place.picture_note) : null),
         h('p', { class: 'muted small pv-cap', dir: 'auto' }, place.title || ''),
         thumb ? h('img', { src: thumb, alt: tr('الطابق كله'), style: 'max-width:220px;max-height:140px;align-self:flex-start;border:1px solid var(--line)' }) : null].filter(Boolean));
     }
