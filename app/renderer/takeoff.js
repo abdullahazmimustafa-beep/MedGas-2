@@ -25,6 +25,8 @@
   const VERDICT = { 'within limit': tr('ضمن الحد'), 'over limit': tr('يتجاوز الحد'), 'not judged': tr('لم يُحكم'), 'flow only': tr('جريان فقط') };
   const UNIT_TYPE = { bedhead: tr('وحدة رأس السرير'), wall_outlet: tr('مخرج جداري'), pendant: tr('وحدة سقفية (pendant)') };
   // the words of an option; the same value reads differently by the kind of question (a symbol is not a "layer")
+  // what a source flow figure is when it is not the flow at a source in the drawing (takeoff.json source_flow_basis)
+  const FLOW_BASIS = { 'building total (no source in the drawing)': tr('مجموع المبنى (المصدر ليس في الرسمة)') };
   const OPTION_BY_KIND = { symbol: { not_gas: tr('ليس وحدة غاز طبي') } };
   const optionText = (q, value) => (typeof value === 'string' ? ((OPTION_BY_KIND[q.kind] || {})[value] || OPTION[value]) : undefined);
   const SOURCE = { saved: tr('محفوظ'), earlier: tr('جوابك السابق'), proposal: tr('مقترح'), undecided: tr('لم يُحدَّد'), earlier_not_gas: tr('جوابك السابق: ليست طبقة غاز') };
@@ -417,7 +419,8 @@
     const v = r.view || {};
     const ok = v.result === 'COMPLETE';
     const rows = (v.gases || []).map((g) => h('tr', {},
-      h('td', { class: 'mono' }, g.gas), h('td', { class: 'num' }, fmt(g.sourceFlow), g.sourceFlowPartial === true ? ' ' + tr('(جزئي)') : ''),
+      h('td', { class: 'mono' }, g.gas), h('td', { class: 'num' }, fmt(g.sourceFlow), g.sourceFlowPartial === true ? ' ' + tr('(جزئي)') : '',
+        g.sourceFlowBasis ? h('small', { class: 'muted' }, ' (' + (FLOW_BASIS[g.sourceFlowBasis] || g.sourceFlowBasis) + ')') : null),
       h('td', { class: 'num' }, g.limit === null ? tr('جريان فقط') : g.drop === 'not judged'
         ? [tr('لم يُحكم'), typeof g.limit === 'number' ? [' · ', tr('الحد'), ' ', lr(fmt(g.limit) + ' ' + fmt(g.unit))] : null, g.estimate !== null && g.estimate !== undefined ? h('small', { class: 'muted' }, ' (' + tr('تقدير {0} بالأقطار المحسوبة', [g.estimate]) + ')') : null]
         : lr(fmt(g.drop) + ' / ' + fmt(g.limit) + ' ' + fmt(g.unit))),

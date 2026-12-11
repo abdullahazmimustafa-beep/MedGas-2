@@ -294,7 +294,7 @@ def test_the_source_question_states_the_options_offered_and_takes_not_in_this_dr
     qd = json.loads((tmp_path / "o2" / "questions.json").read_text(encoding="utf-8"))
     assert [q["gas"] for q in qd["questions"] if q["kind"] == "source"] == ["MA4", "VAC"]        # O2 is settled, the others still asked
     g = tk["calc"]["gases"]["O2"]
-    assert g["status"] == "source_not_in_drawing" and g["source_flow_lpm"] is None and g["index_path"] is None
+    assert g["status"] == "source_not_in_drawing" and g["source_flow_lpm"] == 32.0 and g["index_path"] is None      # round 9: the building total
     assert g["not_judged_because"] == ["the source is not in this drawing (engineer's answer): flows are given, no pressure drop is calculated"]
     assert tk["calc"]["building_flows"]["O2"]["flow_lpm"] == 32.0                              # the flows are still given
     assert [e["gas"] for e in tk["calc"]["excluded"] if e["kind"] == "source_not_in_drawing"] == ["O2"]

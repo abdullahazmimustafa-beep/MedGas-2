@@ -91,3 +91,30 @@ def test_answers_seen_by_the_run_are_written_with_the_questions(tmp_path):
     assert qd["answers_seen"] == {k: v["value"] for k, v in doc["answers"].items()}
     assert tk["calc"]["summary"]["questions_open"] == _app_open_blocking(qd, doc) == len(Q.blocking(_all(qd))) > 0
 
+
+# ---------------------------------------------------------------- F2: no source in the drawing: the building total
+def test_a_gas_whose_source_is_not_in_the_drawing_reports_the_building_total_as_its_source_flow(tmp_path):
+    import openpyxl
+    dxf = tmp_path / "np.dxf"
+    synthetic.build_organised(str(dxf), variant="no_plant")
+    _, qd = _go(tmp_path, dxf, "o1")
+    doc = A.from_questions([x for x in _all(qd) if x["kind"] == "layer_gas"])
+    _, qd = _go(tmp_path, dxf, "o2", doc)
+    for q in _all(qd):
+        if q["kind"] == "source":
+            doc["answers"][q["id"]] = {"value": "not_in_drawing", "targets": q["targets"]}
+    tk, qd = _go(tmp_path, dxf, "o3", doc)
+    for gas, g in tk["calc"]["gases"].items():
+        b = tk["calc"]["building_flows"][gas]
+        assert g["status"] == "source_not_in_drawing"
+        assert b["flow_lpm"] is not None and g["source_flow_lpm"] == b["flow_lpm"], gas
+        assert g["source_flow_basis"] == "building total (no source in the drawing)"
+        assert g["index_path"] is None and g["not_judged_because"]          # pressure not judged
+    assert tk["calc"]["gases"]["O2"]["source_flow_lpm"] == 32.0
+    ws = openpyxl.load_workbook(str(tmp_path / "o3" / "np - calculation.xlsx"))["Summary"]
+    head = next(r for r in ws.iter_rows(values_only=True) if r and r[0] == "Gas")
+    row = next(r for r in ws.iter_rows(values_only=True) if r and r[0] == "O2")
+    cell = dict(zip(head, row))
+    assert cell["Source flow (L/min)"] == 32.0 and cell["Source flow basis"] == "building total (no source in the drawing)"
+    assert cell["Verdict"] == "not judged"
+

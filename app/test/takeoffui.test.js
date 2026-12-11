@@ -296,6 +296,25 @@ test('the result screen shows the status line and the per-gas figures of the fix
   assert.deepStrictEqual(opened, [['T1', 'xlsx'], ['T1', 'folder']]);
 });
 
+test('a gas whose source is not in the drawing shows the building total as its source flow, named so (round 9)', async () => {
+  const tk = FX('takeoff-complete.json');
+  Object.assign(tk.calc.gases.O2, { status: 'source_not_in_drawing', source_flow_lpm: 872, source_flow_basis: 'building total (no source in the drawing)',
+    not_judged_because: ['the source is not in this drawing (engineer\'s answer): flows are given, no pressure drop is calculated'] });
+  delete tk.calc.gases.O2.index_path;
+  const o2 = R.resultView(tk, { questions: [] }).gases.find((g) => g.gas === 'O2');
+  assert.deepStrictEqual([o2.sourceFlow, o2.sourceFlowBasis, o2.verdict], [872, 'building total (no source in the drawing)', 'not judged']);
+  for (const lang of ['ar', 'en']) {
+    const P = page(lang); P.load('i18n.js'); P.load('takeoff.js');
+    const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: { questions: [] }, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(tk, { questions: [] }) }) };
+    const view = P.h('main', {});
+    P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+    await P.win.MGTakeoff.viewResult({ runId: 'T1' });
+    const t = allText(view);
+    assert.ok(t.includes('872'), lang);
+    assert.ok(t.includes(lang === 'en' ? 'building total (no source in the drawing)' : 'مجموع المبنى (المصدر ليس في الرسمة)'), lang);
+  }
+});
+
 // ---------- round 6 item 6: display in Arabic ----------
 async function resultPage(lang) {
   const P = page(lang); P.load('i18n.js'); P.load('takeoff.js');
