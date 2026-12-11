@@ -100,7 +100,7 @@ def test_a_takeoff_job_end_to_end_with_the_stamped_workbook(installed, tmp_path)
     res, out = run_job(tmp_path, engine, helper, drawing, af, tag="done")
     assert res["status"] == "done" and res["takeoff"]["result"] == "COMPLETE"
     stamp = res["stamp"]
-    assert stamp["stage"] == "Calculation only" and stamp["helper"] == "medgas-takeoff 0.1" and stamp["bundle"].startswith("medgas-architect 4.")
+    assert stamp["stage"] == "Calculation only" and stamp["helper"] == "medgas-takeoff 0.1" and stamp["bundle"] == "medgas-architect " + (ENGINE / "VERSION").read_text().strip()
     assert stamp["input_sha256"] == before and stamp["drawing_unit"] == "cm" and stamp["written"] == {"xlsx": "ok", "dxf": None}
     wb = openpyxl.load_workbook(res["files"]["xlsx"])
     info = {r[0]: r[1] for r in wb["MedGas Info"].iter_rows(values_only=True)}
