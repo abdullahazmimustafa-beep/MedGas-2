@@ -64,3 +64,48 @@ def test_a_standard_block_picture_is_drawn_from_the_bundle_legend(tmp_path):
     assert res["ok"] and res["segments"] > 10 and out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     p = subprocess.run([sys.executable, "-B", str(Path(job.__file__).parent / "legendpic.py"), str(eng), "No Such Block", str(tmp_path / "q.png")], capture_output=True, text=True, timeout=120)
     assert json.loads(p.stdout.strip().splitlines()[-1]) == {"ok": False, "error": "no such block in the legend"}
+
+
+def test_a_legend_project_through_the_app_answers_reaches_a_result(tmp_path):
+    """The real engine (source tree) in legend mode through job._draw, answered round by round with the app's own answers
+    code (lib/answers.js, via node): every answers file the app writes is accepted by the engine, and the run ends
+    with no open legend question and a COMPLETE / INCOMPLETE status."""
+    import shutil
+    import subprocess
+    import pytest
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    eng = Path(__file__).resolve().parents[3] / "engine"
+    sys.path.insert(0, str(eng / "tests"))
+    from synthetic_e5 import make_e5
+    from test_v50_end_to_end import FLOORS
+    drawing = tmp_path / "hospital.dxf"
+    make_e5(str(drawing), FLOORS)
+    helper = Path(__file__).resolve().parents[2] / "test" / "fixtures" / "answer_legend.js"
+    for m in [m for m in sys.modules if m.startswith("medgas_architect")]:
+        del sys.modules[m]
+    sys.path.insert(0, str(eng))
+    store = tmp_path / "learning" / "learning-store.json"
+    answers, copy, res = tmp_path / "answers.json", None, None
+    try:
+        for rnd in range(8):
+            out = tmp_path / ("out%d" % rnd)
+            out.mkdir()
+            res = job._draw({"drawing": str(drawing), "unit": "m", "answers": str(copy) if copy else None, "mode": "legend", "learning_store": str(store)}, out)
+            assert "answers file was not used" not in res.get("message", ""), res["message"]
+            assert "legend" in res, res
+            if not res["legend"]["open_questions"]:
+                break
+            q = json.loads((out / "questions.json").read_text(encoding="utf-8"))
+            assert q["stage"] == "legend" and q["cards"]
+            copy = tmp_path / ("engine-answers%d.json" % rnd)
+            p = subprocess.run(["node", str(helper), str(out / "questions.json"), str(answers), str(copy)], capture_output=True, text=True, timeout=60)
+            assert p.returncode == 0, p.stderr
+        assert res["status"] == "done" and not res["legend"]["open_questions"], res.get("message")
+        assert res["legend"]["status"] == "COMPLETE" and rnd >= 3       # corridors+blocks, capacity+places, risers, valve boxes
+        assert json.loads(store.read_text(encoding="utf-8"))["entries"]      # the engineer's reusable answers were learned
+        assert json.loads(answers.read_text(encoding="utf-8"))["legend"]["corridors"]
+    finally:
+        sys.path.remove(str(eng))
+        for m in [m for m in sys.modules if m.startswith("medgas_architect")]:
+            del sys.modules[m]
