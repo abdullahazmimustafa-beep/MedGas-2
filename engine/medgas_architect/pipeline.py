@@ -95,7 +95,9 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         else:
             model = understand(arch, out, unit=unit, project=project, provider=provider, decisions_file=decisions, cache_dir=cache_dir, maps=maps)
             from .understand import rooms as _RM
-            sc.put("reading", rkey, {"files": SCm.read_files(out, ["understanding.json", "preflight.json", "demand-registry.json", "state.pkl"]),
+            # the agent requests the reading left pending are part of its result (integration 9: a cached run said 0)
+            pend = [str(p_.relative_to(out)) for p_ in sorted((out / "agent-requests").glob("*.json"))] if (out / "agent-requests").exists() else []
+            sc.put("reading", rkey, {"files": SCm.read_files(out, ["understanding.json", "preflight.json", "demand-registry.json", "state.pkl"] + pend),
                                      "model": model, "globals": {"overrides": dict(_RM.LABEL_OVERRIDES), "source": dict(_RM.LABEL_SOURCE),
                                                                  "tags": sorted(_RM.TAG_NAME_IDS)}})
     cp.append({"stage": "understand", "s": round(time.time() - t0, 1), "summary": model["registry_summary"]})

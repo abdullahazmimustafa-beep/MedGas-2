@@ -79,3 +79,17 @@ def test_3_door_options_name_regions_like_the_reason_and_carry_their_place():
     a2 = dict(copy.deepcopy(ans), room_doors={c["subjects"][0]["key"]: next(a["value"] for a in pts if a["value"].startswith("s"))})
     r2 = again(p, d, a2, "run2")
     assert r2["legend"]["completeness"]["complete"] == r2["legend"]["completeness"]["units"]
+
+
+def test_5_a_cached_run_reports_the_same_pending_agent_requests_as_a_full_run():
+    import tempfile
+    from synthetic_e5 import make_e5
+    from medgas_architect.api import run_job
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "h.dxf")
+    make_e5(p, [floor({("bottom", 2): {"label": "QWERTY ZONE"}})])          # a room name no vocabulary reads: asked
+    cache = os.path.join(d, "cache")
+    a = run_job(p, os.path.join(d, "o1"), unit="m", mode="legend", cache_dir=cache)
+    b = run_job(p, os.path.join(d, "o2"), unit="m", mode="legend", cache_dir=cache)
+    assert a["agent"]["pending_requests"] >= 1
+    assert b["agent"]["pending_requests"] == a["agent"]["pending_requests"], (a["agent"], b["agent"])

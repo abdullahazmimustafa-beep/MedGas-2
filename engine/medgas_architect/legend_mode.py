@@ -161,7 +161,8 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
         vis_res, visual = visual_stage(arch, out, state, project, rec, provider=provider, cache_dir=cache_dir, lib=lib)
         if reading_key:
             vdir = out / "visual"
-            files = SCm.read_files(out, ["visual-reading.json"] + ([str(p_.relative_to(out)) for p_ in sorted(vdir.rglob("*.json"))] if vdir.exists() else []))
+            pend = [str(p_.relative_to(out)) for p_ in sorted((out / "agent-requests").glob("floor_reading-*.json"))] if (out / "agent-requests").exists() else []
+            files = SCm.read_files(out, ["visual-reading.json"] + ([str(p_.relative_to(out)) for p_ in sorted(vdir.rglob("*.json"))] if vdir.exists() else []) + pend)
             # stored under the key of the reply cache as it is AFTER this stage (a live reply may have been added to it)
             vkey2 = sc.key("visual", reading=reading_key, provider=None if provider is None else str(getattr(provider, "label", type(provider).__name__)),
                            replies=SCm.file_sha(vcache) if vcache.exists() else None, setting=(project or {}).get("visual_reading"))
