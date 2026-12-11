@@ -114,6 +114,7 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
         lg = r.get("legend") or {}
         res["legend"] = {"status": lg.get("status", "INCOMPLETE"), "headline": lg.get("headline") or (r.get("stopped") or {}).get("reason"),
                          "questions": str(out / "questions.json"), "open_questions": ((lg.get("stage") or lg).get("questions") or {}).get("cards"),
+                         "open": list((lg.get("stage") or lg).get("why_not_ready") or []),
                          "learned": ((lg.get("stage") or lg).get("learned") or {}).get("applied", []),
                          "recommended_answers": bool(lg.get("recommended_answers"))}
     if r.get("stopped") or (out / "STOPPED.md").exists() and "validation" not in r:

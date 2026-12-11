@@ -444,10 +444,25 @@
   function withText(s) { s.attention.forEach((x) => { x.text = textOf(x); }); return s; }
 
   // ---------- engine 5.0: the completeness of a legend run ----------
+  // The engine's "nothing is routed yet" reason (English, with what is still open) is shown in the page language.
+  const NOT_ROUTED = /^INCOMPLETE: nothing is routed yet\./;
+  const WHY = [[/^(.+): corridors not confirmed$/, '{0}: الممرات لم تُؤكَّد'], [/^(.+): no corridor could be proposed$/, '{0}: تعذّر اقتراح ممر'],
+    [/^capacity of (.+) not given$/, 'سعة {0} لم تُعطَ'], [/^(.+): the engineer gave no riser$/, '{0}: لم تحدّد موضع الصاعد'], [/^(.+): riser not settled$/, '{0}: الصاعد لم يُحسم'],
+    [/^(.+): valve boxes not confirmed$/, '{0}: صناديق الصمامات لم تُؤكَّد'], [/^some accepted units have no accepted valve box$/, 'بعض الوحدات المقبولة بلا صندوق صمامات مقبول'],
+    [/^no room of this drawing reads as a room kind of the legend/, 'لا غرفة في هذه الرسمة تُقرأ نوعًا من غرف الدليل: لم تُقترح وحدات']];
+  function whyText(w) { for (const [re, t] of WHY) { const m = re.exec(String(w)); if (m) return tr(t, m.slice(1)); } return String(w); }
+  function legendHeadline(L) {
+    const h = String(L.headline || '');
+    if (!NOT_ROUTED.test(h)) return h;
+    const m = /Open: (.*?)\. Answer /.exec(h);            // runs written before the engine listed them apart
+    const open = Array.isArray(L.open) && L.open.length ? L.open : m ? m[1].split('; ') : [];
+    return open.length ? tr('غير مكتمل: لم يُوصل شيء بعد. ما زال مفتوحًا: {0}. أجب عن أسئلة الدليل ثم اضغط «تابع».', [open.map(whyText).join(tr('؛ '))])
+      : tr('غير مكتمل: لم يُوصل شيء بعد. أجب عن أسئلة الدليل ثم اضغط «تابع».');
+  }
   function legendOf(L) {
     const items = (L.items || []).map((i) => ({ what: i.unit ? [i.unit, i.block].filter(Boolean).join(' · ') : String(i.code || ''), floor: i.floor || '', room: i.room || '',
       missing: Array.isArray(i.missing) ? i.missing.slice() : [], reason: i.reason || i.message || '', level: i.level || 'fix' }));
-    return { status: L.status === 'COMPLETE' ? 'COMPLETE' : 'INCOMPLETE', headline: L.headline || '', items, openQuestions: num(L.open_questions) || 0,
+    return { status: L.status === 'COMPLETE' ? 'COMPLETE' : 'INCOMPLETE', headline: legendHeadline(L), items, openQuestions: num(L.open_questions) || 0,
       learned: Array.isArray(L.learned) ? L.learned.length : 0, recommended: !!L.recommended_answers };
   }
   const LEGEND_SHOWN = 60;
@@ -455,7 +470,7 @@
     const ok = L.status === 'COMPLETE';
     const shown = L.items.slice(0, LEGEND_SHOWN);
     return h('div', { class: 'pbody legendbox' },
-      h('div', { class: 'lg-status ' + (ok ? 'ok' : 'bad') }, h('b', {}, ok ? tr('مكتمل') : tr('غير مكتمل')), ' ', h('span', { class: 'muted', dir: 'ltr' }, L.headline)),
+      h('div', { class: 'lg-status ' + (ok ? 'ok' : 'bad') }, h('b', {}, ok ? tr('مكتمل') : tr('غير مكتمل')), ' ', h('span', { class: 'muted', dir: NOT_ROUTED.test(L.headline) ? null : 'ltr' }, L.headline)),
       L.recommended ? h('p', { class: 'warnv small' }, tr('هذا التشغيل بأجوبة «كما اقتُرح» للاختبار، لا بأجوبتك.')) : null,
       L.openQuestions ? h('p', { class: 'small' }, tr('أسئلة الدليل بلا جواب: {0}. ما يعتمد عليها لم يُوصل.', [L.openQuestions])) : null,
       L.learned ? h('p', { class: 'muted small' }, tr('أجوبة من «ما تعلّمه التطبيق» استُعملت هنا: {0} (معلَّمة «متعلَّم» في المخرجات).', [L.learned])) : null,

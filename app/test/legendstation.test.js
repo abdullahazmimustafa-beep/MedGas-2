@@ -46,3 +46,33 @@ test('the project pipe shows the waiting state', () => {
   assert.match(src, /st\.state === 'waiting' \? '\?'/);
   assert.match(require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'style.css'), 'utf8'), /\.station\.waiting \.valve\{/);
 });
+
+// Integration test of 136f68a: the Arabic page showed the engine's English reason, naming its internal file
+// questions.json. The reason reaches the page through i18n; the engine no longer names the file.
+const OLD = 'INCOMPLETE: nothing is routed yet. Open: GROUND FLOOR PLAN: corridors not confirmed; capacity of ICU Bridge not given; FIRST FLOOR PLAN: valve boxes not confirmed. Answer the cards of questions.json (answers file, section "legend") and run again.';
+const NEW = 'INCOMPLETE: nothing is routed yet. Open: GROUND FLOOR PLAN: corridors not confirmed. Answer the legend questions and run again.';
+function loadStages(lang) {
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const root = { localStorage: { getItem: () => lang, setItem() {} } };
+  root.window = root; root.globalThis = root;
+  const ctx = vm.createContext(root);
+  for (const f of ['i18n.js', 'steps.js', 'stages.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', f), 'utf8'), ctx);
+  return root.MGStages;
+}
+test('the legend "nothing routed yet" reason is shown in the page language, without internal file names', () => {
+  for (const lang of ['ar', 'en']) {
+    const S2 = loadStages(lang);
+    for (const h of [OLD, NEW]) {
+      const L = S2.legendOf({ status: 'INCOMPLETE', headline: h, open_questions: 3, open: ['GROUND FLOOR PLAN: corridors not confirmed', 'capacity of ICU Bridge not given', 'FIRST FLOOR PLAN: valve boxes not confirmed'] });
+      assert.ok(!/questions\.json|answers file/.test(L.headline), L.headline);
+      if (lang === 'ar') { assert.match(L.headline, /لم يُوصل شيء بعد/); assert.match(L.headline, /GROUND FLOOR PLAN: الممرات لم تُؤكَّد/); assert.match(L.headline, /سعة ICU Bridge لم تُعطَ/); }
+      else { assert.match(L.headline, /^INCOMPLETE: nothing is routed yet\. Still open: /); assert.match(L.headline, /GROUND FLOOR PLAN: corridors not confirmed/); }
+    }
+    // a COMPLETE / INCOMPLETE headline of a routed run stays the engine's
+    assert.strictEqual(S2.legendOf({ status: 'COMPLETE', headline: 'COMPLETE: 12 units' }).headline, 'COMPLETE: 12 units');
+  }
+});
+test('the stop box of a legend run names the open questions in the page language', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'project.js'), 'utf8');
+  assert.match(src, /if \(\/nothing is routed yet\/i\.test\(m\)\) return tr\('لم يُوصل شيء بعد: أسئلة الدليل بلا جواب. أجب عنها ثم اضغط «تابع».'\);/);
+});

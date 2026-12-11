@@ -210,6 +210,7 @@
     if (/engineer rule book/i.test(m)) return tr('في كتاب قواعد المهندس قاعدة لا يمكن تطبيقها كما كُتبت. صحّحها أو اجعل حالتها draft.');
     if (/unit must be one of/i.test(m)) return tr('وحدة الرسم غير محدّدة.');
     if (/existing \.dxf file/i.test(m)) return tr('ملف الإدخال يجب أن يكون DXF موجودًا.');
+    if (/nothing is routed yet/i.test(m)) return tr('لم يُوصل شيء بعد: أسئلة الدليل بلا جواب. أجب عنها ثم اضغط «تابع».');
     if (/no demand is confirmed/i.test(m)) return tr('لم يُقرأ أي مخرج مؤكَّد من الرسمة.');
     return tr('توقّف التشغيل قبل أن يكتمل.');
   }

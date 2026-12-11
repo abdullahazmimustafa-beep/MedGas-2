@@ -103,8 +103,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         if not stage["ready"]:
             why = "; ".join(stage["stage"]["why_not_ready"]) or "no unit was accepted"
             reason = {"stage": "legend questions", "stopped": True, "questions": stage["stage"]["questions"],
-                      "reason": f"INCOMPLETE: nothing is routed yet. Open: {why}. Answer the cards of questions.json "
-                                "(answers file, section \"legend\") and run again."}
+                      "reason": f"INCOMPLETE: nothing is routed yet. Open: {why}. Answer the legend questions and run again."}
             cp.append(reason); _json(out / "checkpoints.json", cp)
             _json(out / "legend-result.json", {"status": "INCOMPLETE", "headline": reason["reason"], "stage": stage["stage"]})
             return {"understanding": model, "legend": stage["stage"], "stopped": reason, "mode": "legend"}

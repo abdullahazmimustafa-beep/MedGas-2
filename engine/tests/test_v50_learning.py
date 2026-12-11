@@ -136,3 +136,11 @@ def test_a_legend_run_counts_by_its_learning_key(tmp_path):
     entries = json.loads(open(store).read())["entries"].values()
     applied = [e for e in entries if e["times_applied"]]
     assert applied and all(e["times_applied"] == 1 and e["applied_in"] == ["P9"] for e in applied)
+
+
+def test_the_legend_stop_reason_names_no_internal_file():
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "medgas_architect", "pipeline.py"), encoding="utf-8").read()
+    i = src.index("INCOMPLETE: nothing is routed yet.")
+    assert "questions.json" not in src[i:i + 300] and "Answer the legend questions and run again." in src[i:i + 300]
+    api = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "medgas_architect", "api.py"), encoding="utf-8").read()
+    assert '"open": list((lg.get("stage") or lg).get("why_not_ready") or [])' in api

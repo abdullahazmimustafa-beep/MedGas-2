@@ -1087,6 +1087,18 @@
  "ينتظر أجوبتك": "Waiting for your answers",
  "تجريبي — يعمل على رسمات القوالب الثابتة": "experimental — for drawings with the standard blocks",
  "يختلف عن صف بالنص نفسه في: ": "Differs from a row with the same text in: ",
+ "{0}: الممرات لم تُؤكَّد": "{0}: corridors not confirmed",
+ "{0}: تعذّر اقتراح ممر": "{0}: no corridor could be proposed",
+ "سعة {0} لم تُعطَ": "capacity of {0} not given",
+ "{0}: لم تحدّد موضع الصاعد": "{0}: no riser given",
+ "{0}: الصاعد لم يُحسم": "{0}: riser not settled",
+ "{0}: صناديق الصمامات لم تُؤكَّد": "{0}: valve boxes not confirmed",
+ "بعض الوحدات المقبولة بلا صندوق صمامات مقبول": "some accepted units have no accepted valve box",
+ "لا غرفة في هذه الرسمة تُقرأ نوعًا من غرف الدليل: لم تُقترح وحدات": "no room of this drawing reads as a room kind of the legend: no unit is proposed",
+ "؛ ": "; ",
+ "غير مكتمل: لم يُوصل شيء بعد. ما زال مفتوحًا: {0}. أجب عن أسئلة الدليل ثم اضغط «تابع».": "INCOMPLETE: nothing is routed yet. Still open: {0}. Answer the legend questions, then press Continue.",
+ "غير مكتمل: لم يُوصل شيء بعد. أجب عن أسئلة الدليل ثم اضغط «تابع».": "INCOMPLETE: nothing is routed yet. Answer the legend questions, then press Continue.",
+ "لم يُوصل شيء بعد: أسئلة الدليل بلا جواب. أجب عنها ثم اضغط «تابع».": "Nothing is routed yet: legend questions are unanswered. Answer them, then press Continue.",
 };
   const KEY = 'medgas.lang';
   let lang = 'ar';
