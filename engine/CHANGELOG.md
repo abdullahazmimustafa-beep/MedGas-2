@@ -60,6 +60,14 @@ asked again after a stop" and the blockers found on the first real drawing prepa
   grid-axis layer words are whole words checked after walls and structure; the visual reading's cache key holds the
   provider and the prompt (not the picture's bytes) and the provider is kept per floor; room door answers that match no
   room are listed as orphans.
+- **Integration round in the application (first real legend drawing):** a valve box kept for the edit stage leaves the
+  routing and is not asked again (its units EDIT STAGE, the engineer's decision, not an open question); a riser suggested
+  after a refusal is one the router accepts (its own 5 % rule) and farther than 3 m from the refused point, and the card
+  says the previous answer failed; one recovery thread per room (same card, the failed answer and why; after two failed
+  answers only the edit stage, a click and free text; `legend.room_door_history`); the valve-box move states its distance
+  and the units it leaves unreachable; a floor whose confirmed corridors are separate pieces (riser on one, boxes on
+  others) is a card `corridor_split` (pieces numbered; a click confirms the joining region, `legend.corridor_links`; or
+  the edit stage); the job result says whether the visual reading ran.
 
 ## 5.0
 Engine 5.0 is a new bundle beside 4.1 (design `docs/superpowers/specs/2026-12-11-engine-5.0-design.md`, plan
