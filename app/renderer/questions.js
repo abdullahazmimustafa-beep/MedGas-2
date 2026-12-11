@@ -101,9 +101,9 @@
     if (k === 'riser' && /^c\d+$/.test(String(a.value)) && /main corridor network/.test(String(a.text || ''))) return tr('النقطة {0} في الصورة · أقرب نقطة من شبكة الممرات الرئيسية في الطابق', [a.value]);
     if (k === 'riser' && /^c\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة', [a.value]) + ' · ' + String(a.text || '').replace(/: the corridor point beside it$/, '');
     // engine 5.1, a room without a way in: Python's openings (o…) and the sides toward a corridor (s…), numbered on the picture
-    if (k === 'room_door' && /^o\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: عبر الباب إلى الغرفة المجاورة ثم من بابها على الممر', [a.value]);
+    if ((k === 'room_door' || k === 'branch_blocked') && /^o\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: عبر الباب إلى الغرفة المجاورة ثم من بابها على الممر', [a.value]);
     if ((k === 'room_door' || k === 'branch_blocked') && /^s\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: باب في الجدار المواجه للممر هنا', [a.value]);
-    if (k === 'branch_blocked' && /^d\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: هنا باب (فتحة وجدها التطبيق)', [a.value]);
+    if ((k === 'branch_blocked' || k === 'room_door') && /^d\d+$/.test(String(a.value))) return tr('النقطة {0} في الصورة: هنا باب (فتحة وجدها التطبيق)', [a.value]);
     // an unknown block's nearest standard blocks come first, each with how alike it is (the engine's ranking)
     if (k === 'unknown_block' && typeof a.similarity === 'number') return (a.text || String(a.value)) + ' · ' + tr('تشابه {0}%', [Math.round(a.similarity * 100)]);
     if (card && card.stage === 'legend') return a.text || String(a.value);

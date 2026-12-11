@@ -189,3 +189,13 @@ test('integ8 item 6: a split corridor network card; each click adds a link (lege
   assert.deepStrictEqual(A.validateShape(a), []);
   assert.match(Q.causeText('corridor network split'), /قطع/);
 });
+
+test('integ9 item 2: every door option of a room card (o, d, s) reads in Arabic, whatever the card kind', () => {
+  for (const kind of ['room_door', 'branch_blocked']) {
+    const card = { kind, stage: 'legend', answers: [] };
+    for (const v of ['o3', 'd6', 's0']) {
+      const t = Q.answerText({ value: v, text: 'a door is here (an opening 1.0 m wide toward R39)' }, card);
+      assert.match(t, /النقطة/, `${kind} ${v}`); assert.doesNotMatch(t, /a door is here/, `${kind} ${v}`);
+    }
+  }
+});
