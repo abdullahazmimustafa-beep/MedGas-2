@@ -13,6 +13,7 @@ const { currentDrawing } = require('./lib/drawing');
 const { runDetails, copyName } = require('./lib/results');
 const { nextStep, afterQuestions, drawStart, repairable } = require('./lib/chain');
 const AN = require('./lib/answers');
+const LS = require('./lib/learning');
 const { buildHtml } = require('./lib/problemsPdf');
 const DEC = require('./lib/decisions');
 const TK = require('./lib/takeoff');
@@ -224,7 +225,7 @@ function getProject(id) {
   }) : [];
   return p;
 }
-function createProject({ name, drawing, unit, beds }) {
+function createProject({ name, drawing, unit, beds, mode }) {
   if (!UNITS.includes(unit)) return { ok: false, error: 'unit' };
   if (!drawing || !fs.existsSync(drawing) || path.extname(drawing).toLowerCase() !== '.dxf') return { ok: false, error: 'dxf' };
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
@@ -235,6 +236,7 @@ function createProject({ name, drawing, unit, beds }) {
   fs.copyFileSync(drawing, copy);                     // the engineer's own file is never opened for writing
   const p = { id, name: String(name || path.basename(drawing, '.dxf')).slice(0, 120), created: new Date().toISOString(),
     drawing: copy, original: drawing, unit, beds: beds ? Number(beds) : null };
+  if (mode === 'legend') p.mode = 'legend';           // engine 5.0: the drawing is run in legend mode (its draws ask the legend questions)
   writeJson(path.join(d, 'project.json'), p);
   return { ok: true, project: p };
 }
@@ -259,6 +261,16 @@ const runMeta = (projectId, runId) => (safeId(runId) ? readJson(path.join(projec
 // Engines from 4.0 ask the engineer picture questions (reading before the draw, crossing after it).
 const QUESTION_STAGES = ['reading', 'crossing'];
 const asksQuestions = (b) => !!(b && b.dir && fs.existsSync(path.join(b.dir, 'medgas_architect', 'questions.py')));
+// engine 5.0 on: the legend mode (standard blocks, corridors, picture questions, learning store)
+const hasLegend = (b) => !!(b && b.dir && fs.existsSync(path.join(b.dir, 'medgas_architect', 'legend_mode.py')));
+const legendRun = (p, b) => !!(p && p.mode === 'legend' && hasLegend(b));
+// the learning store of the legend mode: one file under the app's data folder (engine docs/LEARNING_STORE.md)
+const learningFile = () => path.join(dir('learning'), 'learning-store.json');
+// the standard blocks of an engine's legend (legend.json of the installed bundle): name, role, gases, description
+function legendBlocks(b) {
+  const doc = b && b.dir ? readJson(path.join(b.dir, 'medgas_architect', 'legend', 'legend.json'), null) : null;
+  return doc && Array.isArray(doc.blocks) ? doc.blocks.map((x) => ({ name: x.name, role: x.role, unit_type: x.unit_type || null, gases: x.gases || [], description: x.description || '' })) : [];
+}
 // Content hash of a drawing copy, kept while the file is unchanged (a draw reuses reading questions of the same content).
 const shaCache = new Map();
 function fileSha(f) {
@@ -283,7 +295,7 @@ function writeAnswers(projectId, a) {
 // A draw may replay the agent replies of an earlier questions run (decisionsFrom); afterCrossing marks the draw that
 // follows the crossing questions (the chain then goes on to complete connections or the edit file).
 async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPath, bundleName, bundleVersion, useAgent, chain, chainAgent, decisionsFrom, afterCrossing,
-  drawingPath, unit, answersPath }) {
+  drawingPath, unit, answersPath, legendFrom }) {
   if (job) return { ok: false, error: 'busy' };
   kind = kind || 'draw';
   if (kind === 'takeoff') return startTakeoff({ drawingPath, unit, answersPath, bundleName, bundleVersion });
@@ -306,7 +318,7 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
       const readingRuns = p.runs.filter((r) => r.meta && r.meta.kind === 'questions')
         .map((r) => ({ id: r.id, stage: r.meta.stage, bundle: r.meta.bundle, drawingSha: fileSha(r.meta.drawing), status: r.result && r.result.status }));
       const drawingSha = fileSha(p.original && fs.existsSync(p.original) ? p.original : p.drawing);
-      const step = drawStart({ chain, decisionsFrom, afterCrossing }, { asks: asksQuestions(b), bundle: b, drawingSha, readingRuns });
+      const step = drawStart({ chain, decisionsFrom, afterCrossing }, { asks: asksQuestions(b), legend: legendRun(p, b), bundle: b, drawingSha, readingRuns });
       if (step.kind === 'questions') return startJob({ projectId, kind: 'questions', stage: 'reading', bundleName, bundleVersion, useAgent, chain: true, chainAgent });
       decisionsFrom = step.decisionsFrom;
     }
@@ -358,6 +370,8 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     helper: helper ? { name: helper.name, version: helper.version } : null, agent: !!useAgent,
     model: useAgent ? (kind === 'repair' ? REPAIR_MODEL : s.model) : null, app: APP_VERSION, chain: !!chain, chain_agent: chainAgent === undefined ? hasKey() : !!chainAgent,   // stage 2 was tested with one model only
     stage: kind === 'questions' ? stage : null, decisions_from: decisionsOut ? decisionsFrom : null, after_crossing: kind === 'draw' && !!afterCrossing };
+  const legend = kind === 'draw' && legendRun(p, b);
+  if (legend) { meta.legend = true; meta.legend_from = safeId(legendFrom) ? legendFrom : null; }
   writeJson(path.join(runDir, 'run.json'), meta);
   // The answers as they are now, kept with the run (without the notes): the run reads this copy, so it records what it used.
   let answersCopy = null;
@@ -370,6 +384,7 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     cache_dir: dir('projects', projectId, 'cache'), geom_dir: dir('projects', projectId, 'geom'), app_version: APP_VERSION, run_id: runId,
     stage: meta.stage, from_run: kind === 'questions' ? fromOut : null, answers: answersCopy, decisions_from: decisionsOut,
     ...DEC.specExtras(p, kind) };      // task Z: the 4.1 rules the engineer declined (exclude all) for this project
+  if (legend) { spec.mode = 'legend'; spec.learning_store = learningFile(); }
   const specFile = path.join(runDir, 'spec.json');
   writeJson(specFile, spec);
   const log = fs.createWriteStream(path.join(runDir, 'engine.log'));
@@ -394,7 +409,8 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     let chainStep = null, next = null;
     if (meta.chain) {
       const fromResult = kind === 'questions' && meta.from ? readJson(path.join(runOut(projectId, meta.from), 'job-result.json'), null) : null;
-      chainStep = nextStep(kind, result, { runId, from: meta.from, hasKey: hasKey(), cancelled, asks: asksQuestions(b), stage: meta.stage, afterCrossing: meta.after_crossing, fromResult });
+      chainStep = nextStep(kind, result, { runId, from: meta.from, hasKey: hasKey(), cancelled, asks: asksQuestions(b), stage: meta.stage, afterCrossing: meta.after_crossing, fromResult,
+        legend: kind === 'draw' ? !!meta.legend : kind === 'check' && legendRun(p, b) });
       if (chainStep.kind) {
         const r = await startJob({ projectId, kind: chainStep.kind, stage: chainStep.stage, fromRunId: chainStep.fromRunId, bundleName: meta.bundle && meta.bundle.name,
           bundleVersion: meta.bundle && meta.bundle.version, useAgent: chainStep.kind === 'draw' || chainStep.kind === 'questions' ? (meta.chain_agent && hasKey()) : undefined,
@@ -519,17 +535,19 @@ async function previewFor(projectId, runId, out, meta, it) {
 // ---------- questions ----------
 // The cards of one questions run and, for each card, what the project's answers file says about it. "continued": a draw
 // already started from this run (Continue was pressed).
+// Engine 5.0: a legend draw run holds its own questions (questions.json, stage "legend"); its page is the same.
 function questionsOf(projectId, runId) {
   const meta = runMeta(projectId, runId);
-  if (!meta || meta.kind !== 'questions') return { ok: false, error: 'run' };
+  if (!meta || !(meta.kind === 'questions' || (meta.kind === 'draw' && meta.legend))) return { ok: false, error: 'run' };
   const doc = readJson(path.join(runOut(projectId, runId), 'questions.json'), null);
   if (!doc || !Array.isArray(doc.cards)) return { ok: false, error: 'run' };
+  if (meta.kind === 'draw' && doc.stage !== 'legend') return { ok: false, error: 'run' };
   const answers = readAnswers(projectId);
   const choices = {};
   for (const c of doc.cards) choices[c.id] = AN.choiceOf(answers, c);
   const runsDir = path.join(projectDir(projectId), 'runs');
-  const continued = fs.readdirSync(runsDir).some((rid) => rid > runId && (readJson(path.join(runsDir, rid, 'run.json'), {}) || {}).decisions_from === runId);
-  return { ok: true, stage: meta.stage, questions: doc, choices, continued, started: meta.started, bundle: meta.bundle || null };
+  const continued = fs.readdirSync(runsDir).some((rid) => { const m = readJson(path.join(runsDir, rid, 'run.json'), {}) || {}; return rid > runId && (m.decisions_from === runId || m.legend_from === runId); });
+  return { ok: true, stage: meta.kind === 'draw' ? 'legend' : meta.stage, questions: doc, choices, continued, started: meta.started, bundle: meta.bundle || null };
 }
 
 // ---------- IPC ----------
@@ -601,7 +619,13 @@ function handlers() {
       if (!q.ok) return q;
       const card = q.questions.cards.find((c) => c.id === cardId);
       if (!card) return { ok: false, error: 'card' };
-      const a = AN.mergeAnswers(readAnswers(projectId), card, choice);
+      let opts = null;
+      if (card.writes === 'room_blocks') {          // engine 5.0: "another standard block" may be any terminal unit of the run's legend
+        const meta = runMeta(projectId, runId);
+        const b = meta && meta.bundle && findBundle(await listBundles(), meta.bundle.name, meta.bundle.version);
+        opts = { legendBlocks: legendBlocks(b).filter((x) => x.role === 'terminal_unit').map((x) => x.name) };
+      }
+      const a = AN.mergeAnswers(readAnswers(projectId), card, choice, opts);
       const bad = AN.validateShape(a);
       if (bad.length) return { ok: false, error: bad[0] };
       writeAnswers(projectId, a);
@@ -612,12 +636,48 @@ function handlers() {
   ipcMain.handle('questions:continue', async (e, projectId, runId) => {
     try {
       const meta = runMeta(projectId, runId);
-      if (!meta || meta.kind !== 'questions') return { ok: false, error: 'run' };
-      const step = afterQuestions(meta.stage, { runId });
+      if (!meta || !(meta.kind === 'questions' || (meta.kind === 'draw' && meta.legend))) return { ok: false, error: 'run' };
+      const step = afterQuestions(meta.kind === 'draw' ? 'legend' : meta.stage, { runId });
       if (!step.kind) return { ok: false, error: 'kind' };
       return await startJob({ projectId, kind: step.kind, bundleName: meta.bundle && meta.bundle.name, bundleVersion: meta.bundle && meta.bundle.version,
-        useAgent: !!meta.chain_agent && hasKey(), chain: true, chainAgent: meta.chain_agent, decisionsFrom: step.decisionsFrom, afterCrossing: step.afterCrossing });
+        useAgent: !!meta.chain_agent && hasKey(), chain: true, chainAgent: meta.chain_agent, decisionsFrom: step.decisionsFrom, afterCrossing: step.afterCrossing, legendFrom: step.legendFrom });
     } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  // engine 5.0: the standard blocks of a run's engine (for "another standard block") and a block's own picture
+  ipcMain.handle('legend:blocks', async (e, projectId, runId) => {
+    try {
+      const meta = runMeta(projectId, runId);
+      const b = meta && meta.bundle && findBundle(await listBundles(), meta.bundle.name, meta.bundle.version);
+      return { ok: true, blocks: legendBlocks(b) };
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  ipcMain.handle('legend:picture', async (e, projectId, runId, name) => {
+    try {
+      const meta = runMeta(projectId, runId);
+      const b = meta && meta.bundle && findBundle(await listBundles(), meta.bundle.name, meta.bundle.version);
+      if (!b || !legendBlocks(b).some((x) => x.name === name)) return { ok: false };
+      const cache = dir('legend-pictures', `${b.name}-${b.version}`);
+      const f = path.join(cache, crypto.createHash('sha256').update(String(name)).digest('hex').slice(0, 24) + '.png');
+      if (!fs.existsSync(f)) {
+        const r = await runPython('legendpic.py', [b.dir, String(name), f]);
+        if (!r || !r.ok || !fs.existsSync(f)) return { ok: false };
+      }
+      return { ok: true, src: 'data:image/png;base64,' + fs.readFileSync(f).toString('base64') };
+    } catch (err) { return { ok: false }; }
+  });
+  // engine 5.0: the page "What the app learned" (the learning store the legend runs write; lib/learning.js)
+  ipcMain.handle('learning:list', async () => {
+    try { return { ok: true, rows: LS.listing(readJson(learningFile(), null)), file: learningFile() }; } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  ipcMain.handle('learning:settle', async (e, id, answer) => {
+    if (job && job.kind === 'draw') return { ok: false, error: 'busy' };     // a legend run may be writing the store
+    try { writeJson(learningFile(), LS.settle(readJson(learningFile(), null), String(id), answer, new Date().toISOString().slice(0, 10))); return { ok: true, rows: LS.listing(readJson(learningFile(), null)) }; }
+    catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  ipcMain.handle('learning:delete', async (e, id) => {
+    if (job && job.kind === 'draw') return { ok: false, error: 'busy' };
+    try { writeJson(learningFile(), LS.remove(readJson(learningFile(), null), String(id))); return { ok: true, rows: LS.listing(readJson(learningFile(), null)) }; }
+    catch (err) { return { ok: false, error: String(err.message || err) }; }
   });
   // calculation only (outside the five steps): the run's questions, answers, earlier layer answers and result view
   ipcMain.handle('takeoff:get', async (e, runId) => {
@@ -692,7 +752,7 @@ function handlers() {
   ipcMain.handle('token:clear', async () => clearToken());
   ipcMain.handle('updates:check', async () => checkUpdates());
   ipcMain.handle('updates:downloadApp', async () => downloadAppUpdate());
-  ipcMain.handle('bundles:list', async () => (await listBundles()).map((b) => Object.assign({}, b, { asks: asksQuestions(b) })));   // asks: the engine has the questions (4.0 on)
+  ipcMain.handle('bundles:list', async () => (await listBundles()).map((b) => Object.assign({}, b, { asks: asksQuestions(b), legend: hasLegend(b) })));   // asks: the engine has the questions (4.0 on)
   ipcMain.handle('bundles:install', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'ZIP', extensions: ['zip'] }] });
     if (r.canceled || !r.filePaths[0]) return { ok: false, cancelled: true };

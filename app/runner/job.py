@@ -5,7 +5,7 @@
 spec = {"kind": "check" | "draw" | "questions" | "repair" | "edit" | "recalc" | "takeoff", "bundle_dir", "drawing", "out", "unit", "beds" (or null),
         "agent" ("none" | "anthropic"), "cache_dir", "app_version", "run_id",
         and for the helper stages: "helper_dir", "from_out" (the run folder the stage starts from),
-        "stage" and "from_run" (questions: "reading" | "crossing", and the draw run the crossing starts from), "answers" (the answers file, draw and questions), "decisions_from" (draw: the questions run whose agent replies are replayed),
+        "stage" and "from_run" (questions: "reading" | "crossing", and the draw run the crossing starts from), "answers" (the answers file, draw and questions), "mode" ("legend": engine 5.0 legend mode) and "learning_store" (its file), "decisions_from" (draw: the questions run whose agent replies are replayed),
         "edited" (recalc: the drawing the engineer edited), "edit_name" (edit: file name to write), "max_calls" (repair)}
 takeoff (calculation only, outside the five steps): "bundle_dir" (engine), "helper_dir" (medgas-takeoff), "drawing", "out",
         "unit" (m | cm | mm, or metres per drawing unit), "answers" (optional answers file of the takeoff questions).
@@ -76,6 +76,11 @@ def _draw(spec, out):
         extra["answers_file"] = spec.get("answers") or None
     if "mode" in have:
         extra["mode"] = "auto"
+    # engine 5.0: a legend project runs in legend mode, with the application's learning store (engine docs/LEARNING_STORE.md);
+    # an engine without the legend mode runs as before
+    if spec.get("mode") == "legend" and "learning_store" in have:
+        extra["mode"] = "legend"
+        extra["learning_store"] = spec.get("learning_store") or None
     proj = {k: list(spec[k]) for k in ("assumptions_off", "proposals_accepted") if spec.get(k)}   # engine 4.1: his decisions
     if proj and "project" in have:
         extra["project"] = proj
