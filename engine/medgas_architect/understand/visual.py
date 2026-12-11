@@ -45,6 +45,8 @@ SCHEMA_FILE = Path(__file__).resolve().parent.parent / "agent" / "schema" / "hyb
 FIXED_IS = ("not a medical-gas item", "plant or source equipment", "patient position", "shaft mark", "door")
 ROOMISH = ("room", "toilet/wet")
 PROTECTED = ("room", "toilet/wet", "stair/lift/shaft")
+# the engine's own room kinds (understand/rooms.py): a corridor polygon never takes them, whatever a reply says
+ENGINE_ROOM_KINDS = ("clinical", "non_clinical", "prohibited", "shaft", "source_room")
 REGION_COLOUR = "#1f5fbf"
 BLOCK_COLOUR = "#c2185b"
 
@@ -445,6 +447,24 @@ def cells_of(poly, R):
     return m
 
 
+def room_overlap(g, shp, kinds, engine_kinds):
+    """The reason a corridor polygon ``g`` is refused for covering rooms, or None. A room is a region the reply labels
+    room / toilet / stair, or one the engine reads as a room kind (ENGINE_ROOM_KINDS) whatever the reply says; the
+    polygon may overlap one by at most ``declared_room_overlap`` (2.0 m2 and 15 % of the room: a polygon drawn on the wall
+    faces touches the rooms beside it)."""
+    a_max, share = config()["validation"]["declared_room_overlap"]
+    eaten = []
+    for rid in sorted(shp, key=lambda r: int(r[1:])):
+        kd, ek = kinds.get(rid), engine_kinds.get(rid)
+        if not (kd in PROTECTED or ek in ENGINE_ROOM_KINDS) or shp[rid] is None or not shp[rid].intersects(g):
+            continue
+        ov = shp[rid].intersection(g).area
+        if ov > a_max or ov > share * shp[rid].area:
+            who = f"this answer labels {kd}" if kd in PROTECTED else f"the engine reads as {ek}"
+            eaten.append(f"{rid} ({who}, {ov:.1f} m2 = {ov / shp[rid].area:.0%})")
+    return ("it covers rooms: " + ", ".join(eaten[:8])) if eaten else None
+
+
 def declared_polygon(d):
     from shapely.geometry import LineString, Polygon
     if d.get("polygon_m"):
@@ -534,14 +554,9 @@ def validate(geom, R, ans, legend_names, handles=None):
         if wall_share > V["declared_wall_max"]:
             rej("declared_corridors", i, f"{wall_share:.0%} of its inside (shrunk {V['declared_shrink_m']} m) is wall or structure "
                                          f"(max {V['declared_wall_max']:.0%}): it crosses walls", d); continue
-        eaten = []
-        for rid, kd in kinds.items():
-            if kd in PROTECTED and shp.get(rid) is not None and shp[rid].intersects(g):
-                ov = shp[rid].intersection(g).area
-                if ov > V["declared_room_overlap"][0] or ov > V["declared_room_overlap"][1] * shp[rid].area:
-                    eaten.append(f"{rid} ({kd}, {ov:.1f} m2 = {ov / shp[rid].area:.0%})")
-        if eaten:
-            rej("declared_corridors", i, "it covers regions this answer labels room / toilet / stair: " + ", ".join(eaten[:8]), d); continue
+        why = room_overlap(g, shp, kinds, {r["id"]: r["engine_kind"] for r in geom["regions"]})
+        if why:
+            rej("declared_corridors", i, why, d); continue
         dd = dict(d)
         dd["checked"] = {"area_m2": round(area, 2), "mean_width_m": round(width, 2), "outside_share": round(out_share, 3), "wall_share_inside": round(wall_share, 3)}
         ext = g.exterior if g.geom_type == "Polygon" else max(g.geoms, key=lambda q: q.area).exterior
@@ -747,7 +762,7 @@ def carve_polygons(state, fid, polys, protect=()):
     """Make each confirmed corridor polygon a corridor region of floor ``fid``'s reading. ``polys``: [(id, shapely
     polygon in metres)]; ``protect``: region ids no polygon may take cells from (rooms, toilets, shafts the reading or the
     engineer names). Free cells only (no wall, no structure); line work inside the polygon shrunk by 0.3 m that is not
-    structure (e.g. a grid line) is made passable there; the polygon's own edges (the corridor walls) stay walls.
+    structure (e.g. a grid line) and lies farther than ``wall_keep_m`` from every protected region is made passable there; the polygon's own edges (the corridor walls) stay walls.
     Regions that lost cells get their area recomputed and keep their centroid and box, so the engineer's answers about them
     (signatures: floor, centroid, label) still match; a region left with no cell is kept with area 0 for the same reason.
     Returns {polygon id: {"region": new region id, "cells": n, "opened": n}} (a polygon with no free cell is left out).
@@ -762,6 +777,10 @@ def carve_polygons(state, fid, polys, protect=()):
     made, touched, made_ids = {}, set(), set()
     nxt = max([int(k[1:]) for k in sp.regions] + [int(lab.max())]) + 1
     shrink = config()["validation"]["declared_shrink_m"]
+    from scipy import ndimage
+    # a wall cell within ``wall_keep_m`` of a protected region is never opened (it is that room's wall)
+    keep = max(1, int(np.ceil(config()["validation"].get("wall_keep_m", 0.6) / (sp.cell * f))))
+    near_prot = ndimage.binary_dilation(np.isin(lab, prot), iterations=keep) if prot else np.zeros(lab.shape, bool)
     for did, g in polys:
         x0, y0, x1, y1 = [v / f for v in g.bounds]
         c0, c1 = max(0, int((x0 - sp.origin[0]) / sp.cell)), min(nx, int((x1 - sp.origin[0]) / sp.cell) + 1)
@@ -778,7 +797,7 @@ def carve_polygons(state, fid, polys, protect=()):
         if not inner.is_empty:
             mi = np.zeros((ny, nx), bool)
             mi[r0:r1, c0:c1] = contains_xy(inner, X, Y)
-            op = mi & sp.barrier & ~sp.structure & ~np.isin(lab, prot)
+            op = mi & sp.barrier & ~sp.structure & ~np.isin(lab, prot) & ~near_prot
             if op.any():
                 sp.barrier[op] = False
                 opened = int(op.sum())

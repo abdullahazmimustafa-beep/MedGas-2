@@ -48,3 +48,58 @@ def test_a_failed_visual_reading_is_listed_with_its_floor_and_reason():
     assert fl["status"] == "failed" and "simulated provider outage" in fl["reason"]
     it = res["items"][0]
     assert it["code"] == "L-VISUAL-FAILED" and it["message"].startswith("visual reading failed on floor ")
+
+
+def test_outside_and_narrow_polygons_are_rejected():
+    d, p, truth, S, rec = built()
+    def make(rq):
+        return fixture_reply(rq, truth, declared=[
+            {"id": "D1", "polygon_m": [[200, 200], [210, 200], [210, 203], [200, 203]], "status": "inferred", "evidence": "outside"},
+            {"id": "D2", "polygon_m": [[1.0, 7.0], [20.0, 7.0], [20.0, 7.5], [1.0, 7.5]], "status": "inferred", "evidence": "narrow"}])
+    prov = Fixture(make)
+    res = VI.read(S, d, Exchange(d, provider=prov), rec, PROJECT, arch=p)
+    fl = next(iter(res["floors"].values()))
+    assert fl["declared_corridors"] == []
+    rep = json.load(open(os.path.join(d, "visual", next(iter(res["floors"])), "validation.json")))
+    print([r["reason"] for r in rep["rejected"]])
+    assert prov.calls == 2
+
+
+def _reply_without_room(truth, poly, drop_xy):
+    def make(rq):
+        r = fixture_reply(rq, truth, declared=[{"id": "D1", "polygon_m": poly, "status": "inferred", "evidence": "fixture"}])
+        rid = region_at_m(rq["geometry"], drop_xy)
+        r["regions"] = [x for x in r["regions"] if x["id"] != rid]        # an incomplete reply: that room is not labelled
+        return r
+    return make
+
+
+def test_carving_never_takes_a_room_of_the_engine_nor_opens_its_wall():
+    d, p, truth, S, rec = built()
+    poly = [[0.3, 3.8], [5.7, 3.8], [5.7, 8.2], [0.3, 8.2]]              # corridor + 2.2 m of WARD 1 below it
+    prov = Fixture(_reply_without_room(truth, poly, (3.0, 2.0)))
+    res, visual = LM.visual_stage(p, d, S, PROJECT, rec, provider=prov)
+    fl = next(iter(res["floors"].values()))
+    # 5.1 review: the validation now refuses it (test below); an engineer could still confirm such a polygon by hand
+    fid = next(iter(visual))
+    sp = S["spaces"][fid]
+    ward = sp.region_at(3.0 / S["f"], 2.0 / S["f"])
+    a0 = ward.area_m2; bar0 = int(sp.barrier.sum())
+    ans = {"corridor_polygons": {truth["floors"][0]["title"]: [{"id": "D1", "polygon_m": poly, "corridor": True, "by": "engineer"}]}}
+    PR.propose(S, rec, ans, visual=visual)
+    print("WARD 1", ward.id, "area before", round(a0, 2), "after", round(S["spaces"][fid].regions[ward.id].area_m2, 2),
+          "barrier cells opened", bar0 - int(S["spaces"][fid].barrier.sum()))
+    assert S["spaces"][fid].regions[ward.id].area_m2 >= a0 - 0.5, "a room region of the engine lost cells to the polygon"
+    assert bar0 - int(S["spaces"][fid].barrier.sum()) == 0, "a wall cell next to a room was opened"
+
+
+
+def test_validation_rejects_a_polygon_over_a_room_of_the_engine_even_when_the_reply_does_not_name_it():
+    d, p, truth, S, rec = built()
+    poly = [[0.3, 3.8], [5.7, 3.8], [5.7, 8.2], [0.3, 8.2]]
+    prov = Fixture(_reply_without_room(truth, poly, (3.0, 2.0)))
+    res = VI.read(S, d, Exchange(d, provider=prov), rec, PROJECT, arch=p)
+    fl = next(iter(res["floors"].values()))
+    assert fl["declared_corridors"] == []
+    rep = json.load(open(os.path.join(d, "visual", next(iter(res["floors"])), "validation.json")))
+    assert any("the engine reads as" in r["reason"] for r in rep["rejected"]), [r["reason"] for r in rep["rejected"]]

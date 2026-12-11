@@ -1096,7 +1096,7 @@ def through_neighbour(state, A, answers, names):
 def apply_corridor_polygons(state, answers):
     """Engine 5.1, item 2: ``legend.corridor_polygons`` = {floor name: [{"id", "polygon_m": [[x, y], ...] metres,
     "corridor": bool, "by"}]}. Each polygon the engineer confirmed (corridor true) becomes a corridor region of the
-    reading (understand/visual.py ``carve_polygons``), once per state; shafts keep their cells.
+    reading (understand/visual.py ``carve_polygons``), once per state; the engine's rooms keep their cells and walls.
     Returns {floor id: [{"id", "region", "cells", "opened"}]} of the polygons in force."""
     from shapely.geometry import Polygon
     from ..understand import visual as VI
@@ -1113,9 +1113,8 @@ def apply_corridor_polygons(state, answers):
             key = f"{fid}|{d['id']}|{_hash(d['polygon_m'])}"
             if key not in done:
                 sp = state["spaces"][fid]
-                # the engineer confirmed this area as corridor (the picture showed it over the reading): only shafts keep
-                # their cells; a named region the polygon covers is usually a corridor the reading merged with rooms
-                protect = [rid for rid, r in sp.regions.items() if r.kind == "shaft"]
+                # 5.1 review: the engine's own rooms keep their cells and walls, whatever the polygon covers
+                protect = [rid for rid, r in sp.regions.items() if r.kind in VI.ENGINE_ROOM_KINDS]
                 got = VI.carve_polygons(state, fid, [(str(d["id"]), Polygon(d["polygon_m"]).buffer(0))], protect=protect)
                 done[key] = got.get(str(d["id"]))
             if done[key]:

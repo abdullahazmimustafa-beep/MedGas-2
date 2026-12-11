@@ -29,7 +29,7 @@ asked again after a stop" and the blockers found on the first real drawing prepa
   not offered, item `L-VISUAL-RISER`). Block cards show its identity first with the reason. Nothing is accepted from it.
 - **Corridor polygons are an input** (`legend.corridor_polygons` {floor name: [{id, polygon_m, corridor}]},
   `proposals.apply_corridor_polygons`, `visual.carve_polygons`): a confirmed polygon becomes a corridor region (free
-  cells only; shafts keep their cells, and the reading's validation already refuses a polygon over a room it names; slivers between it and the wall faces of the regions it
+  cells only; the engine's rooms (clinical, non-clinical, prohibited, shaft, source room) keep their cells and walls, and the validation refuses a polygon over more than 2 m2 or 15 % of such a room; slivers between it and the wall faces of the regions it
   covers join it); regions that lost cells keep their centroid, so answers about them still match.
 - **Recovery after a stop** (`plan/recovery.py`, `legend_mode.recovery`, called by the pipeline after routing): a riser
   point the router cannot use (re-asked with the reason, the nearest point of the floor's main corridor network, a
