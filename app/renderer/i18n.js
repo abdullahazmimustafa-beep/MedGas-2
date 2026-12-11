@@ -1016,6 +1016,7 @@
  "{0} مرضى لكل وحدة": "{0} patients per unit",
  "{0} مريضًا لكل وحدة": "{0} patients per unit",
  "النقطة {0} في الصورة": "Point {0} on the picture",
+ "المساحات الملوّنة في الصورة هي الممرات المؤكدة. انقر موضع الصاعد داخلها أو على بعد {0} م منها على الأكثر، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية ممر مؤكد، ولا يُقبل أبعد من ذلك أو في جدار أو خارج المبنى.": "The filled areas of the picture are the confirmed corridors. Click the riser's place inside them or at most {0} m from them, then “Use this point”. It is moved to the nearest confirmed-corridor cell; a point farther away, in a wall or outside the building is not accepted.",
  "انقر موضع الصاعد على الصورة، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية ممر، ولا يُقبل في جدار أو خارج المبنى.": "Click the riser's place on the picture, then “Use this point”. It is moved to the nearest corridor cell; a point in a wall or outside the building is not accepted.",
  "استعمل هذه النقطة": "Use this point",
  "امسح النقطة": "Clear the point",

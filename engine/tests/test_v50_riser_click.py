@@ -60,7 +60,8 @@ def test_a_floor_without_a_riser_candidate_asks_for_a_click():
     R, ans = settle(S, rec)
     cards = riser_cards(R)
     assert len(cards) == 1 and cards[0]["subjects"][0]["candidates"] == 0
-    assert cards[0]["pick"] == {"kind": "point", "writes": "risers", "transform": f"questions/{cards[0]['id']}.json"}
+    assert cards[0]["pick"] == {"kind": "point", "writes": "risers", "transform": f"questions/{cards[0]['id']}.json",
+                                "tolerance_m": 3.0, "shows": "confirmed corridors (filled)"}
     assert [a["value"] for a in cards[0]["answers"]] == ["none"]
     assert R["ready"] is False and all("no riser is settled" in u["not_routed_reason"] for u in R["units"])
 
@@ -165,3 +166,31 @@ def test_the_picture_writes_its_world_to_pixel_transform_beside_the_png(tmp_path
     wx = T["origin"][0] + px * T["scale"][0]
     wy = T["origin"][1] - py * T["scale"][1]
     assert math.dist((wx, wy), target) <= 2 * max(T["scale"])           # within two pixels
+
+
+def test_the_riser_picture_fills_the_confirmed_corridors_and_states_the_tolerance(tmp_path):
+    truth, S, rec, _ = read([NO_SHAFT], unit="mm")
+    R, ans = settle(S, rec)
+    fl = S["floors"][0]
+    card = riser_cards(R)[0]
+    conf = sorted({a["region"] for a in PR.recommended(R["cards"], ans).get("corridors") or [] if a.get("corridor") and a.get("floor") == fl.id},
+                  key=lambda r: int(r[1:]))
+    assert conf and card["picture"]["regions"] == conf                 # the floor's confirmed corridors are drawn
+    assert card["pick"]["tolerance_m"] == PR.SETTINGS["riser_click_snap_m"] == 3.0
+    png = tmp_path / "r.png"
+    LM.picture(json.loads(json.dumps(card)), S, png)
+    T = json.loads((tmp_path / "r.json").read_text())
+    import matplotlib.image as mpimg
+    from scipy import ndimage
+    from medgas_architect.understand import corridors as CO
+    img = mpimg.imread(str(png))
+    sp = S["spaces"][fl.id]
+    mask = CO.corridor_mask(sp, conf)
+    dist = ndimage.distance_transform_edt(mask)
+    r, c = np.unravel_index(int(np.argmax(dist)), dist.shape)          # the corridor cell farthest from its edge
+    wx, wy = sp.origin[0] + (c + 0.5) * sp.cell, sp.origin[1] + (r + 0.5) * sp.cell
+    px = (wx - T["origin"][0]) / T["scale"][0]; py = (T["origin"][1] - wy) / T["scale"][1]
+    bx, by = T["origin"][0] + px * T["scale"][0], T["origin"][1] - py * T["scale"][1]
+    assert math.hypot((bx - wx) / T["scale"][0], (by - wy) / T["scale"][1]) <= 1.0
+    rgb = img[int(py), int(px), :3]
+    assert rgb[2] > rgb[0] + 0.15 and rgb.min() > 0.5                   # filled light blue, not white or line work

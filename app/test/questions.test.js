@@ -84,3 +84,13 @@ test('the bridge offers the questions page only named actions', () => {
   assert.match(main, /'questions', 'draw', 'repair', 'edit', 'recalc'\]\.includes\(kind\)/);
   assert.match(main, /questions:image[\s\S]{0,200}\[0-9a-f\]/);           // card ids only, never a path from the page
 });
+
+test('the riser click card says the filled areas are the confirmed corridors and states the acceptance tolerance', () => {
+  const card = { id: 'c0ffee0000000009', kind: 'riser', pick: { kind: 'point', writes: 'risers', transform: 'questions/x.json', tolerance_m: 3.0, shows: 'confirmed corridors (filled)' } };
+  const t = Q.pickHint(card, true);
+  assert.match(t, /3 م/);                                               // the tolerance from the card, not a fixed text
+  assert.match(t, /المساحات الملوّنة/);
+  assert.match(Q.pickHint({ ...card, pick: { ...card.pick, tolerance_m: 2.5 } }, true), /2\.5 م/);
+  assert.doesNotMatch(Q.pickHint({ ...card, pick: { kind: 'point' } }, true), /undefined|NaN/);   // an older engine: no tolerance named
+  assert.match(Q.pickHint(card, false), /لا تحويل/);
+});

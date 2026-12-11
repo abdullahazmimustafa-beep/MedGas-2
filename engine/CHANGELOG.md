@@ -50,6 +50,11 @@ drawings and run on three earlier hospitals without their pipes; their generalis
   asked again with `subjects[0].rejected`. An accepted point has provenance engineer and is routed from. The numbered
   candidates and "none" stay. No card asks for the source/plant position in legend mode: none is added.
   Tests `tests/test_v50_riser_click.py`.
+- **Riser card picture shows where a click is accepted**: the riser card's picture fills the floor's confirmed corridors
+  (`picture.regions`, light blue) and `pick` names the tolerance (`tolerance_m` = `riser_click_snap_m`) and what is
+  filled (`shows`), so the card text can state it. Before, the picture showed line work only and a click in a visible
+  but unconfirmed corridor was refused ("no confirmed corridor within 3 m"). The transform is unchanged (a corridor-cell
+  centre to pixels and back within 1 px).
 - Thresholds of 5.0 are provisional and say so where they are defined.
 - Tests: `tests/test_v50_*.py`, builder `tests/synthetic_e5.py`.
 

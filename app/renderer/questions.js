@@ -113,6 +113,14 @@
     if (px < 0 || py < 0 || px > naturalW || py > naturalH) return null;
     return [round6(px), round6(py)];
   }
+  // The text of a point card: the filled areas of its picture are the floor's confirmed corridors, and a click is accepted
+  // within the engine's tolerance of them (card.pick.tolerance_m, engine 5.0); an older card names no tolerance.
+  function pickHint(card, clickable) {
+    if (!clickable) return tr('لا يمكن النقر على هذه الصورة: لا تحويل محفوظ معها.');
+    const tol = card && card.pick ? Number(card.pick.tolerance_m) : NaN;
+    if (!(tol > 0)) return tr('انقر موضع الصاعد على الصورة، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية ممر، ولا يُقبل في جدار أو خارج المبنى.');
+    return tr('المساحات الملوّنة في الصورة هي الممرات المؤكدة. انقر موضع الصاعد داخلها أو على بعد {0} م منها على الأكثر، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية ممر مؤكد، ولا يُقبل أبعد من ذلك أو في جدار أو خارج المبنى.', [String(Math.round(tol * 100) / 100)]);
+  }
   const fmtPoint = (p) => (Array.isArray(p) ? Number(p[0]).toFixed(2) + ', ' + Number(p[1]).toFixed(2) : '');
   const choices = (card) => (card.answers || []).filter((a) => a.value !== ALL);
   // engine 5.0: a legend card with the engine's proposal may be accepted as proposed (e.g. "confirm the floor's corridors")
@@ -317,7 +325,7 @@
       const T = state.transforms.get(card.id);
       const rej = r.subject && r.subject.rejected;
       return h('div', { class: 'qs-pick' },
-        h('p', { class: 'small' }, T ? tr('انقر موضع الصاعد على الصورة، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية ممر، ولا يُقبل في جدار أو خارج المبنى.') : tr('لا يمكن النقر على هذه الصورة: لا تحويل محفوظ معها.')),
+        h('p', { class: 'small' }, pickHint(card, !!T)),
         rej ? h('p', { class: 'small warn', dir: 'auto' }, tr('لم يقبل التطبيق النقطة السابقة: {0}', [rej.reason])) : null,
         pend ? h('p', { class: 'small mono', dir: 'ltr' }, tr('النقطة المختارة (إحداثيات الرسم): {0}', [fmtPoint(pend)])) : null,
         !pend && savedPt ? h('p', { class: 'small mono', dir: 'ltr' }, tr('النقطة المحفوظة (إحداثيات الرسم): {0}', [fmtPoint(savedPt)])) : null,
@@ -453,7 +461,7 @@
   }
 
   const sugName = (card) => (card && card.suggestion && card.suggestion.by === 'engine' ? tr('اقتراح التطبيق') : tr('اقتراح الوكيل'));
-  const api = { KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf, pixelToDrawing, drawingToPixel, clickPixel };
+  const api = { KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf, pixelToDrawing, drawingToPixel, clickPixel, pickHint };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGQuestions = Object.assign(api, { init(ctx) { C = ctx; }, view });
 })(typeof window !== 'undefined' ? window : globalThis);

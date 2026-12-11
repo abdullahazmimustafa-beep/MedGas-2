@@ -476,13 +476,15 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         if rejected:
             subj["rejected"] = rejected
         cards.append(_card("riser", fl.id, [subj],
-                           {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox], "regions": [],
+                           {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox],    # the confirmed corridors, filled, so a
+                            "regions": sorted(conf, key=lambda r: int(r[1:])),               # click lands where it is accepted
                             "marks": [[round(c["xy"][0], 3), round(c["xy"][1], 3), f"c{i}"] for i, c in enumerate(uniq)]},
                            opts + [{"value": "none", "text": "none of these (click the riser on the picture)"}],
                            {fl.name: "c0"} if len(uniq) == 1 else None,
                            {"answer": "no riser", "note": "nothing is routed on this floor: a riser is never invented"},
                            {"floor": fl.name, "candidates": [c["xy_m"] for c in uniq]}, 900))
-        cards[-1]["pick"] = {"kind": "point", "writes": "risers", "transform": f"questions/{cards[-1]['id']}.json"}
+        cards[-1]["pick"] = {"kind": "point", "writes": "risers", "transform": f"questions/{cards[-1]['id']}.json",
+                             "tolerance_m": SETTINGS["riser_click_snap_m"], "shows": "confirmed corridors (filled)"}
         if not uniq:
             items.append({"code": "L-NO-RISER", "level": "fix", "floor": fl.name,
                           "message": f"{fl.name}: no shaft mark or shaft touches a confirmed corridor: click the riser on the floor picture "
@@ -576,7 +578,8 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                                [{"key": b["key"], "block": b["block"], "block_basis": b["block_basis"], "gases": b["gases"],
                                  "gases_past_box": b["gases_past_box"], "rooms": b["rooms"],
                                  "units": len(b["units"]), "xy_m": _m(b["xy"], f)} for b in ask],
-                               {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox], "regions": [],
+                               {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox],    # the confirmed corridors, filled, so a
+                            "regions": sorted(conf, key=lambda r: int(r[1:])),               # click lands where it is accepted
                                 "marks": [[round(b["xy"][0], 3), round(b["xy"][1], 3), b["id"]] for b in ask]},
                                [{"value": "accept", "text": "place it"}, {"value": "skip", "text": "do not place"}],
                                {b["key"]: "accept" for b in ask},
