@@ -1062,6 +1062,20 @@
  "اعتمد: {0}": "Use: {0}",
  "أجوبتك في أسئلة الدليل محفوظة مع الحالة التي بُنيت عليها. يُعاد استعمال الجواب في رسمة أخرى فقط إذا تطابقت الحالة تمامًا، ويُعلَّم «متعلَّم» في المخرجات. جوابان مختلفان للحالة نفسها يجعلانها «متعارضة»: لا تُطبَّق حتى تختار الجواب هنا. الممرات والصاعد وصناديق الصمامات وإطارات اللوحات لا تُحفظ: تُسأل في كل رسمة.": "Your answers to the legend questions are kept with the case they rested on. An answer is reused on another drawing only when the case matches exactly, and it is marked “learned” in the outputs. Two different answers for the same case make it “DISPUTED”: it is not applied until you choose the answer here. Corridors, risers, valve boxes and sheet frames are never kept: they are asked on every drawing.",
  "تعذّرت قراءة ذاكرة التطبيق: {0}": "Could not read what the app learned: {0}",
+ "بدأ رسمٌ من أسئلة الدليل هذه.": "A draw has started from these legend questions.",
+ "أجب عن أسئلة الدليل ({0})، ثم اضغط «تابع» في صفحة الأسئلة.": "Answer the legend questions ({0}), then press “Continue” on the questions page.",
+ "لا يُوصل ما يعتمد على سؤال بلا جواب؛ لا شيء يُخترع.": "Nothing that depends on an unanswered question is connected; nothing is invented.",
+ "افتح أسئلة الدليل": "Open the legend questions",
+ "مكتمل": "COMPLETE",
+ "غير مكتمل": "INCOMPLETE",
+ "هذا التشغيل بأجوبة «كما اقتُرح» للاختبار، لا بأجوبتك.": "This run used the “as proposed” answers for testing, not your answers.",
+ "أسئلة الدليل بلا جواب: {0}. ما يعتمد عليها لم يُوصل.": "Legend questions without an answer: {0}. What depends on them is not connected.",
+ "أجوبة من «ما تعلّمه التطبيق» استُعملت هنا: {0} (معلَّمة «متعلَّم» في المخرجات).": "Answers from “What the app learned” used here: {0} (marked “learned” in the outputs).",
+ "الوحدة أو البند": "Unit or item",
+ "الغازات الناقصة": "Missing gases",
+ "و{0} بندًا آخر في ورقة Completeness في ملف Excel.": "And {0} more items in the sheet Completeness of the Excel file.",
+ "أحجام الأنابيب مكتوبة على طبقة MG-LABEL في ملف DXF: أطفئ الطبقة أو أشعلها في AutoCAD. ما لم يتّسع له مكان بلا تداخل موجود في ملف Excel.": "Pipe sizes are written on layer MG-LABEL of the DXF file: turn the layer off or on in AutoCAD. Labels with no room without overlap are in the Excel file.",
+ "ينتظر أجوبتك": "Waiting for your answers",
 };
   const KEY = 'medgas.lang';
   let lang = 'ar';

@@ -586,3 +586,8 @@ button.chip-btn.on{background:var(--amber);color:#111;border-color:var(--amber)}
 .lr-table th, .lr-table td { text-align: start; padding: 8px 6px; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); vertical-align: top; }
 .lr-settle { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
 .lr-rows { margin: 4px 0 0; padding-inline-start: 16px; }
+/* engine 5.0: COMPLETE / INCOMPLETE first in a legend run's results */
+.legendbox .lg-status { font-size: 18px; margin-bottom: 6px; }
+.legendbox .lg-status.ok b { color: var(--ok); }
+.legendbox .lg-status.bad b { color: var(--red); }
+.lg-items tr.bad td:first-child { border-inline-start: 3px solid var(--red); }

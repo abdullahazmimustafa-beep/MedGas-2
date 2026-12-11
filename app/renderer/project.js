@@ -269,7 +269,7 @@
   const COMPUTED = ['draw', 'repair', 'recalc'];
   function panel(p, run, latest, onLatest) {
     const h = C.h;
-    const s = S.summary(run, { hasKey: !!C.state.settings.hasKey, continued: (p.runs || []).some((x) => x.meta && x.meta.decisions_from === run.id) });
+    const s = S.summary(run, { hasKey: !!C.state.settings.hasKey, continued: (p.runs || []).some((x) => x.meta && (x.meta.decisions_from === run.id || x.meta.legend_from === run.id)) });
     const kind = s.kind;
     const meta = run.meta || {};
     const busy = C.state.info.busy;
@@ -285,6 +285,7 @@
         h('span', { class: 'sp' }), canRerun ? h('button', { class: 'quiet', disabled: busy, onclick: () => { rr.hidden = !rr.hidden; } }, kind === 'check' ? tr('أعد الفحص بإعدادات أخرى') : tr('أعد الرسم بإعدادات أخرى')) : null),
       older ? h('div', { class: 'olderbar' }, h('span', {}, tr('تعرض نتيجة سابقة. الملفات والحسابات هنا من هذا التشغيل.')), h('button', { onclick: onLatest }, tr('العودة إلى أحدث نتيجة'))) : null,
       rr);
+    if (s.legend) box.append(S.legendBlock(h, s.legend));
     const stop = stopBlock(s);
     if (stop) box.append(h('div', { class: 'pbody' }, stop));
     else if (s.done) box.append(h('p', { class: 'pbody runmsg' }, s.done.text));     // task M: "done with N items to check"

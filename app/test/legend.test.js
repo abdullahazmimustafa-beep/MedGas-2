@@ -257,3 +257,52 @@ test('the learned page is in the main navigation and in the page', () => {
   assert.match(html, /<script src="learned\.js"><\/script>/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8'), /learned: \(\) => window\.MGLearned\.view\(\)/);
 });
+
+// ---- B4: the results of a legend draw: COMPLETE / INCOMPLETE first, the completeness items, the label layer
+const legendRun = (status, extra) => ({ id: 'R9', meta: { kind: 'draw', legend: true, bundle: { name: 'medgas-architect', version: '5.0' } },
+  result: Object.assign({ status, stage: 'draw', mode: 'legend', legend: { status: 'INCOMPLETE', headline: 'INCOMPLETE: 15 of 16 units miss a service; 3 question(s) not answered',
+    open_questions: 3, learned: [{ kind: 'room_block' }], recommended_answers: false,
+    items: [{ unit: 'U-F4-R116-1', block: 'Wall Trunk 2 GASES O2. VAC', floor: 'THIRD FLOOR PLAN', room: 'Examination Room', code: 'C-UNIT', level: 'fix', missing: ['O2', 'VAC'], reason: 'no riser is settled on THIRD FLOOR PLAN (a riser is never invented)' },
+      { code: 'L-NO-VALVE-BOX', level: 'fix', floor: 'SECOND FLOOR PLAN', message: 'SECOND FLOOR PLAN: no valve box can be proposed for Ward 1' }] } }, extra || {}) });
+test('a legend draw: the summary carries COMPLETE / INCOMPLETE and its items; open legend questions are the next step, even when the draw stopped', () => {
+  const S = require('../renderer/stages.js');
+  for (const st of ['done', 'stopped']) {
+    const s = S.summary(legendRun(st, st === 'done' ? { outlets: { routed: 1, marked: 16, not_routed: [] }, rules: {}, for_engineer: [] } : { message: 'No outlet could be routed' }), {});
+    assert.strictEqual(s.legend.status, 'INCOMPLETE');
+    assert.strictEqual(s.legend.items.length, 2);
+    assert.deepStrictEqual(s.legend.items[0], { what: 'U-F4-R116-1 · Wall Trunk 2 GASES O2. VAC', floor: 'THIRD FLOOR PLAN', room: 'Examination Room', missing: ['O2', 'VAC'], reason: 'no riser is settled on THIRD FLOOR PLAN (a riser is never invented)', level: 'fix' });
+    assert.deepStrictEqual(s.legend.items[1], { what: 'L-NO-VALVE-BOX', floor: 'SECOND FLOOR PLAN', room: '', missing: [], reason: 'SECOND FLOOR PLAN: no valve box can be proposed for Ward 1', level: 'fix' });
+    assert.strictEqual(s.next.primary.action, 'questions', st);
+  }
+  const done = legendRun('done', { outlets: { routed: 16, marked: 16, not_routed: [] }, rules: {}, for_engineer: [] });
+  done.result.legend = Object.assign({}, done.result.legend, { status: 'COMPLETE', headline: 'COMPLETE: 16 of 16 units have every service', open_questions: 0, items: [] });
+  const s = S.summary(done, {});
+  assert.strictEqual(s.legend.status, 'COMPLETE');
+  assert.strictEqual(s.next.primary.action, 'edit');
+  assert.strictEqual(S.summary({ id: 'R1', meta: { kind: 'draw' }, result: { status: 'done', outlets: {} } }, {}).legend, undefined, 'a run of another mode has no legend part');
+});
+test('the legend block of the results shows COMPLETE / INCOMPLETE first, the items with missing gases and reason, and the MG-LABEL hint', () => {
+  for (const lang of ['ar', 'en']) {
+    const p = page(lang);
+    for (const f of ['i18n.js', 'steps.js', 'stages.js']) p.load(f);
+    const S = p.win.MGStages;
+    const el = S.legendBlock(p.h, S.summary(legendRun('done', { outlets: { routed: 1, marked: 16, not_routed: [] }, rules: {}, for_engineer: [] }), {}).legend);
+    assert.strictEqual(el.children[0].textContent.startsWith(lang === 'ar' ? 'غير مكتمل' : 'INCOMPLETE'), true, el.children[0].textContent);
+    const t = el.textContent;
+    assert.match(t, /U-F4-R116-1/); assert.match(t, /O2 VAC/); assert.match(t, /no riser is settled/);
+    assert.match(t, /MG-LABEL/);
+    assert.match(t, lang === 'ar' ? /أسئلة الدليل/ : /legend questions/i);
+    assert.match(t, lang === 'ar' ? /متعلَّم/ : /learned/i);
+    if (lang === 'en') assert.ok(!/[؀-ۿ]/.test(t), t);
+  }
+});
+test('the project page puts the legend block first in a run panel', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'project.js'), 'utf8');
+  assert.match(src, /if \(s\.legend\) box\.append\(S\.legendBlock\(h, s\.legend\)\);\s*\n\s*const stop = stopBlock\(s\);/);
+});
+test('the badge of a legend draw: waiting for answers, else COMPLETE / INCOMPLETE', () => {
+  const S = require('../renderer/stages.js');
+  assert.strictEqual(S.headline(legendRun('stopped')).level, 'warn');
+  const r = legendRun('done'); r.result.legend = Object.assign({}, r.result.legend, { open_questions: 0, status: 'COMPLETE' });
+  assert.deepStrictEqual(S.headline(r), { text: 'مكتمل', level: 'ok' });
+});

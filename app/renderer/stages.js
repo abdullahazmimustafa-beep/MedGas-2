@@ -160,6 +160,10 @@
   function headline(run) {
     const r = run && run.result;
     if (!r) return { text: run && run.meta && run.meta.cancelled ? tr('أُوقف') : tr('بلا نتيجة'), level: 'bad' };
+    if (r.legend && (r.status === 'done' || r.status === 'stopped') && kindOf(run) === 'draw') {      // engine 5.0 legend mode
+      if (num(r.legend.open_questions) > 0) return { text: tr('ينتظر أجوبتك'), level: 'warn' };
+      if (r.status === 'done') return r.legend.status === 'COMPLETE' ? { text: tr('مكتمل'), level: 'ok' } : { text: tr('غير مكتمل'), level: 'bad' };
+    }
     if (r.status === 'stopped') return { text: tr('توقّف'), level: 'bad' };
     if (r.status === 'error') return { text: tr('خطأ'), level: 'bad' };
     const k = kindOf(run);
@@ -283,8 +287,14 @@
     const hl = headline(run);
     const s = { kind: k, title: tr('نتيجة ') + RUN_NAME[k], badge: hl, figures: [], attention: [], files: [], next: null, rules: null, stopped: null };
     if (!run || !run.result) { s.stopped = { reason: 'none' }; return s; }
+    // engine 5.0 legend mode: COMPLETE / INCOMPLETE first, with the completeness items; open legend questions come next
+    if (k === 'draw' && r.legend) s.legend = legendOf(r.legend);
+    const legendNext = () => (s.legend && s.legend.openQuestions > 0
+      ? { text: opts && opts.continued ? tr('بدأ رسمٌ من أسئلة الدليل هذه.') : tr('أجب عن أسئلة الدليل ({0})، ثم اضغط «تابع» في صفحة الأسئلة.', [s.legend.openQuestions]),
+        hint: tr('لا يُوصل ما يعتمد على سؤال بلا جواب؛ لا شيء يُخترع.'), primary: { label: tr('افتح أسئلة الدليل'), action: 'questions' } } : null);
     if (r.status === 'stopped' || r.status === 'error') {
       s.stopped = { reason: r.status, message: r.message || '' };
+      if (legendNext()) { s.next = legendNext(); return s; }
       s.next = { text: r.status === 'error' ? tr('أرسل تقرير المشكلة للمطوّر، ثم أعد التشغيل.') : tr('صحّح الرسمة كما في السبب، ثم أعد التشغيل.'),
         primary: { label: k === 'check' || k === 'questions' ? tr('أعد الفحص') : tr('أعد التشغيل'), action: k === 'unknown' ? 'draw' : k === 'questions' ? 'check' : k } };
       return s;
@@ -408,6 +418,8 @@
         primary: { label: tr('أكمل الوصل'), action: 'repair' }, secondary: { label: tr('عدّل بيدك'), action: 'edit' } };
     } else if (k === 'recalc') {
       s.next = { text: tr('اكتمل الحساب على خطوطك. لتغيير شيء: عدّل الملف نفسه وأعد الحساب.'), primary: { label: tr('افتح ملف التعديل'), action: 'open-edit' }, secondary: { label: tr('أعد الحساب على ملف التعديل بعد حفظه'), action: 'recalc-again' } };
+    } else if (legendNext()) {
+      s.next = legendNext();
     } else {
       s.next = { text: m ? tr('الخطوة التالية: صِل المخارج الباقية ({0}) أو غيّر أي مسار بيدك في ملف التعديل.', [m]) : tr('الخطوة التالية: راجع المسارات، وغيّر ما تريد بيدك في ملف التعديل.'),
         hint: hasKey || k !== 'draw' || !m || !repairable(r) ? '' : tr('إكمال الوصل الآلي يحتاج مفتاح API في الإعدادات.'), primary: { label: tr('عدّل بيدك'), action: 'edit' } };
@@ -416,7 +428,32 @@
   }
   function withText(s) { s.attention.forEach((x) => { x.text = textOf(x); }); return s; }
 
-  const api = { STATIONS, SKIPPED, NO_KEY, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, engineAsks, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
+  // ---------- engine 5.0: the completeness of a legend run ----------
+  function legendOf(L) {
+    const items = (L.items || []).map((i) => ({ what: i.unit ? [i.unit, i.block].filter(Boolean).join(' · ') : String(i.code || ''), floor: i.floor || '', room: i.room || '',
+      missing: Array.isArray(i.missing) ? i.missing.slice() : [], reason: i.reason || i.message || '', level: i.level || 'fix' }));
+    return { status: L.status === 'COMPLETE' ? 'COMPLETE' : 'INCOMPLETE', headline: L.headline || '', items, openQuestions: num(L.open_questions) || 0,
+      learned: Array.isArray(L.learned) ? L.learned.length : 0, recommended: !!L.recommended_answers };
+  }
+  const LEGEND_SHOWN = 60;
+  function legendBlock(h, L) {
+    const ok = L.status === 'COMPLETE';
+    const shown = L.items.slice(0, LEGEND_SHOWN);
+    return h('div', { class: 'pbody legendbox' },
+      h('div', { class: 'lg-status ' + (ok ? 'ok' : 'bad') }, h('b', {}, ok ? tr('مكتمل') : tr('غير مكتمل')), ' ', h('span', { class: 'muted', dir: 'ltr' }, L.headline)),
+      L.recommended ? h('p', { class: 'warnv small' }, tr('هذا التشغيل بأجوبة «كما اقتُرح» للاختبار، لا بأجوبتك.')) : null,
+      L.openQuestions ? h('p', { class: 'small' }, tr('أسئلة الدليل بلا جواب: {0}. ما يعتمد عليها لم يُوصل.', [L.openQuestions])) : null,
+      L.learned ? h('p', { class: 'muted small' }, tr('أجوبة من «ما تعلّمه التطبيق» استُعملت هنا: {0} (معلَّمة «متعلَّم» في المخرجات).', [L.learned])) : null,
+      shown.length ? h('table', { class: 'lr-table lg-items' },
+        h('thead', {}, h('tr', {}, [tr('الوحدة أو البند'), tr('الطابق'), tr('الغازات الناقصة'), tr('السبب')].map((t) => h('th', {}, t)))),
+        h('tbody', {}, shown.map((i) => h('tr', { class: i.level === 'fix' ? 'bad' : '' },
+          h('td', { dir: 'ltr' }, i.what, i.room ? h('small', { class: 'muted' }, ' · ' + i.room) : null), h('td', { dir: 'ltr' }, i.floor),
+          h('td', { dir: 'ltr', class: 'mono' }, i.missing.join(' ')), h('td', { dir: 'ltr' }, i.reason))))) : null,
+      L.items.length > shown.length ? h('p', { class: 'muted small' }, tr('و{0} بندًا آخر في ورقة Completeness في ملف Excel.', [L.items.length - shown.length])) : null,
+      h('p', { class: 'muted small' }, tr('أحجام الأنابيب مكتوبة على طبقة MG-LABEL في ملف DXF: أطفئ الطبقة أو أشعلها في AutoCAD. ما لم يتّسع له مكان بلا تداخل موجود في ملف Excel.')));
+  }
+
+  const api = { legendOf, legendBlock, STATIONS, SKIPPED, NO_KEY, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, engineAsks, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGStages = api;
 })(typeof window !== 'undefined' ? window : globalThis);
