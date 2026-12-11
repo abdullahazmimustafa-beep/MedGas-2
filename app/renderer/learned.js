@@ -34,9 +34,12 @@
       } }, tr('احذف'));
       const settle = r.state === 'DISPUTED' ? h('div', { class: 'lr-settle' }, h('span', { class: 'muted small' }, tr('اختر الجواب الصحيح:')),
         r.answers.map((a) => h('button', { onclick: () => act(api.learningSettle(r.id, a)) }, tr('اعتمد: {0}', [String(a)])))) : null;
-      const from = (r.rows || []).length > 1 ? h('ul', { class: 'lr-rows muted small' }, r.rows.map((x) => h('li', { dir: 'ltr' }, `${x.answer} · ${x.source} · ${x.date}`))) : null;
+      // a row whose sentence another row also reads: what differs between them, and its answers with their drawings
+      const same = !!(r.differs && r.differs.length);
+      const diff = same ? h('div', { class: 'lr-differs small' }, tr('يختلف عن صف بالنص نفسه في: '), h('span', { dir: 'ltr', class: 'mono' }, r.differs.map((d) => `${d.key} = ${Array.isArray(d.value) ? d.value.join(', ') : String(d.value)}`).join(' · '))) : null;
+      const from = (r.rows || []).length > 1 || same ? h('ul', { class: 'lr-rows muted small' }, r.rows.map((x) => h('li', { dir: 'ltr' }, `${x.answer} · ${x.source} · ${x.date}`))) : null;
       return h('tr', { class: r.state === 'DISPUTED' ? 'lr-disputed' : '' },
-        h('td', { dir: 'ltr' }, r.text, from), h('td', {}, KIND[r.kind] || r.kind), h('td', { dir: 'ltr', class: 'mono' }, r.source), h('td', { class: 'mono' }, r.date),
+        h('td', { dir: 'ltr' }, r.text, diff, from), h('td', {}, KIND[r.kind] || r.kind), h('td', { dir: 'ltr', class: 'mono' }, r.source), h('td', { class: 'mono' }, r.date),
         h('td', { class: 'mono' }, String(r.times_applied)), h('td', {}, h('span', { class: 'badge ' + (r.state === 'DISPUTED' ? 'warn' : 'ok') }, STATE[r.state] || r.state)),
         h('td', {}, settle, del));
     }
