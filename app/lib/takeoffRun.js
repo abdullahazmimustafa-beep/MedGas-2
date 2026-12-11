@@ -112,7 +112,13 @@ function resultView(tk, questions) {
   const gases = Object.entries(calc.gases || {}).map(([gas, g]) => {
     const idx = g.index_path || null;
     const pressure = !!g.pressure;
-    return { gas, status: g.status || UNKNOWN, sourceFlow: num(g.source_flow_lpm), sourceFlowBasis: typeof g.source_flow_basis === 'string' ? g.source_flow_basis : null, sourceFlowPartial: g.source_flow_partial === true ? true : g.source_flow_partial === false ? false : UNKNOWN,
+    // a building total that is partly unknown (groups without an approved formula): the known sum is a lower bound,
+    // shown as "at least" with the count of those groups, never as the total (calc.building_flows)
+    const b = ((calc.building_flows || {})[gas]) || null;
+    const partBuilding = num(g.source_flow_lpm) === UNKNOWN && g.source_flow_basis === 'building total (no source in the drawing)' && b
+      && typeof b.known_lpm === 'number' && Number.isFinite(b.known_lpm) && typeof b.unknown_groups === 'number' && b.unknown_groups > 0;
+    return { gas, status: g.status || UNKNOWN, sourceFlow: num(g.source_flow_lpm),
+      sourceFlowAtLeast: partBuilding ? b.known_lpm : null, sourceFlowUnknownGroups: partBuilding ? b.unknown_groups : null, sourceFlowBasis: typeof g.source_flow_basis === 'string' ? g.source_flow_basis : null, sourceFlowPartial: g.source_flow_partial === true ? true : g.source_flow_partial === false ? false : UNKNOWN,
       // a number only for a judged path; not judged: the words, and the estimate with computed sizes kept apart
       drop: !pressure ? UNKNOWN : !idx || idx.verdict === 'not judged' ? 'not judged' : num(idx.total),
       estimate: pressure && idx && idx.verdict === 'not judged' && typeof idx.total_computed === 'number' ? idx.total_computed : null, limit: pressure ? num(g.limit) : null, unit: pressure ? (g.unit || UNKNOWN) : null,

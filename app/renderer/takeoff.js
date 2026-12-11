@@ -423,7 +423,9 @@
     const v = r.view || {};
     const ok = v.result === 'COMPLETE';
     const rows = (v.gases || []).map((g) => h('tr', {},
-      h('td', { class: 'mono' }, g.gas), h('td', { class: 'num' }, fmt(g.sourceFlow), g.sourceFlowPartial === true ? ' ' + tr('(جزئي)') : '',
+      h('td', { class: 'mono' }, g.gas), h('td', { class: 'num' }, typeof g.sourceFlowAtLeast === 'number'
+        ? [tr('على الأقل {0}', [g.sourceFlowAtLeast]), ' ', h('small', { class: 'muted' }, '(' + trn(g.sourceFlowUnknownGroups, ['مجموعة واحدة بلا معادلة', 'مجموعتان بلا معادلة', '{0} مجموعات بلا معادلة', '{0} مجموعة بلا معادلة']) + ')')]
+        : fmt(g.sourceFlow), g.sourceFlowPartial === true ? ' ' + tr('(جزئي)') : '',
         g.sourceFlowBasis ? h('small', { class: 'muted' }, ' (' + (FLOW_BASIS[g.sourceFlowBasis] || g.sourceFlowBasis) + ')') : null),
       h('td', { class: 'num' }, g.limit === null ? tr('جريان فقط') : g.drop === 'not judged'
         ? [tr('لم يُحكم'), typeof g.limit === 'number' ? [' · ', tr('الحد'), ' ', lr(fmt(g.limit) + ' ' + fmt(g.unit))] : null, g.estimate !== null && g.estimate !== undefined ? h('small', { class: 'muted' }, ' (' + tr('تقدير {0} بالأقطار المحسوبة', [g.estimate]) + ')') : null]

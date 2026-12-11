@@ -656,3 +656,34 @@ test('a per-place question labels each option once, from the place shown; a plac
   for (let k = 0; k < 21; k++) { findButton(view, 'Next place').dispatch('click'); await tick(); await tick(); }
   assert.ok(allText(view).includes('only the first 30 places of a question have one'), allText(view).slice(0, 300));
 });
+
+test('a building total partly unknown shows the known sum as a lower bound with the count of groups without a formula, never as the total', async () => {
+  const tk = FX('takeoff-complete.json');
+  Object.assign(tk.calc.gases.O2, { status: 'source_not_in_drawing', source_flow_lpm: null, source_flow_basis: 'building total (no source in the drawing)',
+    not_judged_because: ['the source is not in this drawing (engineer\'s answer): flows are given, no pressure drop is calculated'] });
+  delete tk.calc.gases.O2.index_path;
+  tk.calc.building_flows = { O2: { flow_lpm: null, known_lpm: 1007.5, unknown_groups: 3, basis: 'direct sum of group flows (no diversity between groups)' } };
+  const o2 = R.resultView(tk, { questions: [] }).gases.find((g) => g.gas === 'O2');
+  assert.deepStrictEqual([o2.sourceFlow, o2.sourceFlowAtLeast, o2.sourceFlowUnknownGroups], ['unknown', 1007.5, 3]);
+  // a total that is known, or a figure at the source, has no lower bound
+  const tk2 = FX('takeoff-complete.json');
+  tk2.calc.building_flows = { O2: { flow_lpm: 500, known_lpm: 500, unknown_groups: 0 } };
+  const o2b = R.resultView(tk2, { questions: [] }).gases.find((g) => g.gas === 'O2');
+  assert.deepStrictEqual([o2b.sourceFlowAtLeast, o2b.sourceFlowUnknownGroups], [null, null]);
+  for (const lang of ['ar', 'en']) {
+    const P = page(lang); P.load('i18n.js'); P.load('takeoff.js');
+    const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: { questions: [] }, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(tk, { questions: [] }) }) };
+    const view = P.h('main', {});
+    P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+    await P.win.MGTakeoff.viewResult({ runId: 'T1' });
+    const t = allText(view);
+    if (lang === 'en') {
+      assert.ok(t.includes('at least 1007.5'), t);
+      assert.ok(t.includes('3 groups without a formula'), t);
+      assert.ok(!/unknown\s*\(building total/.test(t), 'the known part hidden behind "unknown"');
+    } else {
+      assert.ok(t.includes('على الأقل 1007.5'), t);
+      assert.ok(t.includes('3 مجموعات بلا معادلة'), t);
+    }
+  }
+});
