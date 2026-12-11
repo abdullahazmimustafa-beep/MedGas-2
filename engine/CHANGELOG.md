@@ -68,6 +68,12 @@ asked again after a stop" and the blockers found on the first real drawing prepa
   and the units it leaves unreachable; a floor whose confirmed corridors are separate pieces (riser on one, boxes on
   others) is a card `corridor_split` (pieces numbered; a click confirms the joining region, `legend.corridor_links`; or
   the edit stage); the job result says whether the visual reading ran.
+- **Stage cache** (`stagecache.py`; owner's requirement of 2026-12-11 22:13): a round of answers recomputes only what it
+  can change. Stages reading, recognition, visual, picture, routing per floor, tail (calculation, export, validation,
+  independent verification) are stored in `<project>/cache/stages` under the sha256 of everything they read, with the
+  engine identity and the drawing's sha256; the router routes one floor at a time, so an answer on one floor does not
+  recompute another's routing. `stage-cache.json` and the job result say what was reused and recomputed; the app offers
+  "recalculate everything". Tests compare cached rounds with full recomputes (`tests/test_v51_stagecache.py`).
 
 ## 5.0
 Engine 5.0 is a new bundle beside 4.1 (design `docs/superpowers/specs/2026-12-11-engine-5.0-design.md`, plan
