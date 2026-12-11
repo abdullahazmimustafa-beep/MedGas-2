@@ -30,3 +30,37 @@ def test_1_a_valve_box_kept_for_the_edit_stage_is_not_asked_again_and_counts_as_
     kept = [row for row in comp["rows"] if row["state"] == "EDIT STAGE"]
     assert kept and all(i["level"] == "decided" for i in comp["items"] if i.get("code") == "C-UNIT" and i["unit"] in {k["unit"] for k in kept})
     assert "left to the edit stage by the engineer" in comp["headline"]
+
+
+def test_2_a_suggested_riser_point_is_one_the_router_accepts_and_never_beside_the_refused_one():
+    """In the application a riser answered in a small piece of corridor cut off from the floor's network (more than 6 m
+    from it, under 5 % of its cells) was refused, and the card offered c0 7 cm away, in the same piece: accepting it failed
+    again, round after round. The corridor mask is made here by hand: a 0.6 m pocket and the network from x = 9 m."""
+    import math
+    import numpy as np
+    from test_v51_visual import built
+    from medgas_architect.plan import recovery as RC
+    from medgas_architect.understand import corridors as CO
+    d, p, truth, S, rec = built()
+    fid = next(fl.id for fl in S["floors"] if not fl.auxiliary and fl.id in S["spaces"])
+    sp = S["spaces"][fid]
+    T = truth["floors"][0]
+    corr = CO.corridor_mask(sp, [sp.region_at(*T["corridor_centre"]).id])
+    xs = sp.origin[0] + (np.arange(sp.shape[1]) + 0.5) * sp.cell
+    corr &= ((xs < 0.6) | (xs > 9.0))[None, :]
+    refused = (0.3, 7.2)
+    g, ok, main = RC.network(S, fid, corr, refused)
+    p_ = RC.riser_candidate(g, ok, refused)
+    assert p_ is not None
+    assert math.dist(p_, refused) > RC.SETTINGS["riser_avoid_m"], f"c0 {p_} lies beside the refused point"
+    assert g.nearest_free_main(*p_, ok, max_m=6.0) is not None, "the router would refuse the suggested point"
+
+
+def test_2b_after_a_failed_riser_answer_the_card_says_so():
+    def edit(ans):
+        k = next(iter(ans["risers"]))
+        ans["risers"][k] = {"xy_m": [-7.0, 3.0], "basis": "test: outside"}
+    truth, r, q, ans, d, p = run_with([floor()], edit)
+    c = next(c for c in q["cards"] if c["kind"] == "riser" and c.get("recovery"))
+    rej = c["subjects"][0]["rejected"]
+    assert rej["previous_answer"] == "test: outside" and rej["failed"] is True

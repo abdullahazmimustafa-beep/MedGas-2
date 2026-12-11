@@ -31,6 +31,10 @@ SETTINGS = {
     "side_min_m": 1.0,           # a side shorter than this is not offered (no door fits)
     "room_card_pad_m": 4.0,      # the room card's picture: the room grown by this, so its neighbours show
     "point_snap_m": 3.0,         # a clicked box point moves at most this far to the corridor network (riser_click_snap_m)
+    "riser_avoid_m": 3.0,        # a riser suggested after a refusal lies farther than this from the refused point (the
+                                 # click tolerance: anything nearer is the same place for the engineer and the router)
+    "riser_min_share": 0.05,     # the router's own rule (grid.nearest_free_main): a riser joins a corridor piece that holds
+                                 # at least this share of the floor's passable corridor cells
 }
 
 
@@ -55,14 +59,39 @@ def network(state, fid, corridor_mask, riser_xy, prefs=None):
     if n == 0:
         return g, ok, ok
     keep = None
-    if riser_xy is not None:
-        c = g.nearest_free(*riser_xy, ok, max_m=6.0)
+    if riser_xy is not None:                             # the piece the router itself would join the riser to
+        c = g.nearest_free_main(*riser_xy, ok, max_m=6.0, min_share=SETTINGS["riser_min_share"])
         if c is not None:
             keep = lab[c]
     if keep is None:
         sizes = np.bincount(lab.ravel()); sizes[0] = 0
         keep = int(np.argmax(sizes))
     return g, ok, lab == keep
+
+
+def riser_candidate(g, ok, refused_xy):
+    """A riser point the router accepts (a cell of a corridor piece holding at least ``riser_min_share`` of the floor's
+    corridor cells, checked with the router's own grid.nearest_free_main) and farther than ``riser_avoid_m`` from the
+    refused point: the nearest such cell, ties by row and column; None when there is none."""
+    from scipy import ndimage
+    lab, n = ndimage.label(ok)
+    if n == 0:
+        return None
+    sizes = np.bincount(lab.ravel()); sizes[0] = 0
+    big = sizes >= max(1, SETTINGS["riser_min_share"] * sizes.sum())
+    cand = ok & big[lab]
+    rr, cc = np.nonzero(cand)
+    if not len(rr):
+        return None
+    X = g.origin[0] + (cc + 0.5) * g.cell; Y = g.origin[1] + (rr + 0.5) * g.cell
+    d = np.hypot(X - refused_xy[0], Y - refused_xy[1]) * g.f
+    for i in np.lexsort((cc, rr, np.round(d, 6))):
+        if d[i] <= SETTINGS["riser_avoid_m"]:
+            continue
+        p = (float(X[i]), float(Y[i]))
+        if g.nearest_free_main(*p, ok, max_m=6.0, min_share=SETTINGS["riser_min_share"]) is not None:
+            return p
+    return None
 
 
 def nearest_on(g, mask, xy, max_m=None):
@@ -99,12 +128,13 @@ def cards(state, R, net, masks, prefs=None):
         # riser
         rf = [x for x in fails if x.get("what") == "riser" and "passable" in str(x.get("reason"))]
         if rf and riser:
-            p, d = nearest_on(g, main, riser["xy"])
+            p = riser_candidate(g, ok, riser["xy"])
             units = sum(1 for u in R["units"] if u["floor"] == fid)
             opts = ([{"value": "c0", "text": "the nearest point of the floor's main corridor network", "xy_m": _m(p, f)}] if p else []) \
                 + [{"value": "none", "text": "none of these (click the riser on the picture)"}]
             c = _card("riser", fid, [{"key": fl.name, "candidates": 1 if p else 0,
-                                      "rejected": {"point": [round(riser["xy"][0], 3), round(riser["xy"][1], 3)],
+                                      "rejected": {"point": [round(riser["xy"][0], 3), round(riser["xy"][1], 3)], "failed": True,
+                                                   "previous_answer": str(riser.get("basis") or ""),
                                                    "reason": "the route finder found no passable corridor cell within 6 m of it "
                                                              "(a pocket closed by walls, or a wall)"}}],
                       {"floor": fid, "bbox": [round(v, 3) for v in fl.bbox], "regions": sorted(conf, key=lambda r: int(r[1:])),
