@@ -164,7 +164,8 @@ def cards(state, R, net, masks, prefs=None, answers=None):
             mtext = f"move it to the nearest point of the corridor network that reaches the riser ({d:.1f} m away)" if p else ""
             if cut:
                 mtext += f"; {len(cut)} of its {len(b['units'])} units cannot reach it from there (a wall or an unconfirmed corridor between)"
-            opts = ([{"value": "move", "text": mtext, "xy_m": _m(p, f), "unreachable_units": cut}] if p else []) \
+            opts = ([{"value": "move", "text": mtext, "xy_m": _m(p, f), "unreachable_units": cut, "unreachable": len(cut),
+                      "units": len(b["units"]), "distance_m": round(d, 1)}] if p else []) \
                 + [{"value": "keep", "text": "keep it where it is; I connect it at the edit stage"}]
             c = _card_any(_card, "valve_box_place", fid,
                           [{"key": b["key"], "block": b["block"], "units": len(b["units"]), "rooms": b["rooms"], "xy_m": _m(b["xy"], f),

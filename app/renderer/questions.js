@@ -86,6 +86,11 @@
   const STATE_NAME = { open: tr('بلا جواب'), partial: tr('أُجيب جزئيًا'), answered: tr('أُجيب'), not_sure: tr('لست متأكدًا') };
   function answerText(a, card) {
     const k = card && card.kind;
+    // integ8 item 4: the move of a valve box says how far, and how many of its units still cannot reach it
+    if (k === 'valve_box_place' && a.value === 'move' && typeof a.distance_m === 'number') {
+      return tr('انقله {0} م إلى أقرب نقطة من شبكة الممرات التي تصل إلى الصاعد (مبيّنة في الصورة)', [a.distance_m.toFixed(1)])
+        + (Number(a.unreachable) > 0 ? ' · ' + tr('{0} من {1} وحدات لا تصل إليه من هناك: لا يُنصح به', [a.unreachable, a.units]) : '');
+    }
     if (k && LEGEND_ANSWER[k] && LEGEND_ANSWER[k][a.value]) return LEGEND_ANSWER[k][a.value];
     if (k === 'unit_capacity' && Number.isInteger(Number(a.value))) return trn(Number(a.value), ['مريض واحد لكل وحدة', 'مريضان لكل وحدة', '{0} مرضى لكل وحدة', '{0} مريضًا لكل وحدة']);
     // riser: the option's number on the picture (c0, c1 …) first, then the engine's words for the place

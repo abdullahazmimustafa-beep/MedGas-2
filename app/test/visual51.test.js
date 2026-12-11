@@ -145,3 +145,12 @@ test('integ8 item 3: each answer to a room card is kept in legend.room_door_hist
   assert.match(t, /s0/); assert.match(t, /ليس للغرفة باب/);
   assert.match(Q.previousText({ answer: 'a clicked point', failed: 2, why: 'no door found' }), /مرحلة التعديل/);
 });
+
+test('integ8 item 4: the valve-box move shows its distance and the units that still cannot reach the box', () => {
+  const card = JSON.parse(JSON.stringify(box));
+  card.answers[0] = { value: 'move', text: 'move it ...', xy_m: [151.2, 59.6], distance_m: 4.3, unreachable: 2, units: 3 };
+  const t = Q.answerText(card.answers[0], card);
+  assert.match(t, /4\.3/); assert.match(t, /2/); assert.match(t, /3/);
+  const ok = Q.answerText({ value: 'move', xy_m: [1, 1], distance_m: 1.5, unreachable: 0, units: 3 }, card);
+  assert.match(ok, /1\.5/); assert.doesNotMatch(ok, /لا تصل/);
+});

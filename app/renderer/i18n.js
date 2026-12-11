@@ -1213,6 +1213,8 @@
  "النقطة {0}: ": "Point {0}: ",
  "اقتراح التطبيق والقراءة البصرية": "Suggested by the app and the visual reading",
  "اقتراح القراءة البصرية": "Suggested by the visual reading",
+ "انقله {0} م إلى أقرب نقطة من شبكة الممرات التي تصل إلى الصاعد (مبيّنة في الصورة)": "Move it {0} m to the nearest point of the corridor network that reaches the riser (shown on the picture)",
+ "{0} من {1} وحدات لا تصل إليه من هناك: لا يُنصح به": "{0} of {1} units cannot reach it from there: not recommended",
  "جوابك السابق ({0}) لم يُوصل الغرفة: {1}": "Your earlier answer ({0}) did not connect the room: {1}",
  "نقرة على الصورة": "a click on the picture",
  "فشل جوابان: يبقى «مرحلة التعديل» أو نقرة أو وصف بكلماتك.": "Two answers failed: the edit stage, a click or your own description remain.",

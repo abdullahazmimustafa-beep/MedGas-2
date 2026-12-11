@@ -190,7 +190,7 @@ def test_a_move_whose_rooms_cannot_reach_the_box_is_not_recommended_and_blocked_
         key = c["subjects"][0]["key"]
         assert (c["suggestion"] or {}).get("answers", {}).get(key) != "move", "a move its rooms cannot reach is recommended"
         mv = next((a for a in c["answers"] if a["value"] == "move"), None)
-        assert mv is None or "cannot reach" in mv["text"]
+        assert mv is None or ("cannot reach" in mv["text"] and mv["unreachable"] >= 1 and mv["units"] >= mv["unreachable"] and mv["distance_m"] >= 0)
     a2 = copy.deepcopy(ans)                                  # the engineer moves the box anyway (the reviewer's run)
     for c in vc:
         a2.setdefault("valve_box_places", {})[c["subjects"][0]["key"]] = "move"
