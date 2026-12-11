@@ -48,6 +48,16 @@ asked again after a stop" and the blockers found on the first real drawing prepa
   into bay-sized regions (8 to 16 per floor) that were not connected, the cause of "riser point not on a passable cell",
   "AVSU point not passable" and "no passable route". General vocabulary; generalisation beyond that drawing unproven.
 - Tests: `tests/test_v51_visual.py`, `tests/test_v51_recovery.py`, `tests/test_v51_grid_lines.py`, `tests/test_v51_bundle.py`.
+- **Review round (independent reviewer of 5a21ebe; his tests kept in `tests/test_v51_review.py`):** a provider failure on
+  a floor no longer breaks the run (the floor goes on without visual reading, item `L-VISUAL-FAILED`); validation and
+  carving protect the engine's own rooms (clinical, non-clinical, prohibited, shaft, source room) whatever the reply says
+  (overlap at most 2 m2 and 15 %), and carving never opens a wall within 0.6 m of them; stored corridor polygons are
+  checked again against the current reading (refused: `L-POLYGON-REFUSED` and the floor's corridors asked again with the
+  reason); units whose branch found no route get a card `branch_blocked` (door at one of Python's openings `d<n>`, a side,
+  a click, or the edit stage); a valve-box move is recommended only when every unit of the box can reach the moved point;
+  grid-axis layer words are whole words checked after walls and structure; the visual reading's cache key holds the
+  provider and the prompt (not the picture's bytes) and the provider is kept per floor; room door answers that match no
+  room are listed as orphans.
 
 ## 5.0
 Engine 5.0 is a new bundle beside 4.1 (design `docs/superpowers/specs/2026-12-11-engine-5.0-design.md`, plan
