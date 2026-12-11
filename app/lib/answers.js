@@ -11,11 +11,20 @@
 //   per room         {action: 'not_sure' | 'clear', keys: [subjectKey]}  takes back those subjects only (their defaults stay)
 //   note             {action: 'note', text}  free text kept in notes; never changes an answer
 // Everything the app writes is by "engineer".
+//
+// Engine 5.0 (legend mode): cards of stage "legend" write the "legend" section in the shapes the engine reads
+// (engine answers-1.0 schema, plan/proposals.py): frames [{bbox_m, answer}], corridors [{floor, region, signature,
+// corridor}], risers {floor name: {xy_m, basis} | "none"}, unit_capacity {block: integer}, and {subject: value} for
+// legend_blocks, room_blocks, unit_places, valve_boxes. A legend card with a suggestion may be accepted as proposed.
 'use strict';
 
 const FORMAT = 'medgas-answers/1.0';
 const ALL_AS_SUGGESTED = 'all_as_suggested';
 const PARTS = ['symbols', 'labels', 'regions', 'crossing'];
+const LEGEND_LISTS = ['frames', 'corridors'];
+const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_places', 'risers', 'valve_boxes'];
+const LEGEND_PARTS = LEGEND_LISTS.concat(LEGEND_MAPS);
+const isLegend = (card) => LEGEND_PARTS.includes(card && card.writes);
 const NOTE_MAX = 2000;
 
 const emptyAnswers = () => ({ format: FORMAT, symbols: {}, labels: {}, regions: [], crossing: [], notes: [] });
@@ -29,10 +38,49 @@ function normalise(existing) {
   if (Array.isArray(e.regions)) out.regions = e.regions.map((x) => Object.assign({}, x));
   if (Array.isArray(e.crossing)) out.crossing = e.crossing.map((x) => Object.assign({}, x));
   if (Array.isArray(e.notes)) out.notes = e.notes.map((x) => Object.assign({}, x));
+  if (isObj(e.legend)) out.legend = JSON.parse(JSON.stringify(e.legend));
   return out;
 }
 
 const offered = (card) => new Set((card.answers || []).map((a) => a.value));
+// the option a value names (a <select> gives the value as text: capacity options are numbers)
+const optionOf = (card, value) => (card.answers || []).find((a) => a.value === value || String(a.value) === String(value));
+const sameBox = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => Math.abs(Number(v) - Number(b[i])) < 1e-6);
+const near = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === 2 && b.length === 2 && Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.01;
+
+function putLegend(a, card, s, value) {
+  const L = a.legend = a.legend || {};
+  const w = card.writes;
+  if (w === 'corridors') {
+    L.corridors = (L.corridors || []).filter((x) => !sameRoom(s)(x));
+    L.corridors.push({ floor: s.floor, region: s.region, signature: s.signature, corridor: value === 'corridor' });
+  } else if (w === 'frames') {
+    L.frames = (L.frames || []).filter((x) => !sameBox(x.bbox_m, s.bbox_m));
+    L.frames.push({ bbox_m: s.bbox_m, answer: value });
+  } else if (w === 'risers') {
+    const o = optionOf(card, value);
+    L.risers = Object.assign({}, L.risers, { [s.key]: value === 'none' || !o || !o.xy_m ? 'none' : { xy_m: o.xy_m, basis: String(o.text || 'answered by the engineer').replace(/: the corridor point beside it$/, '') } });
+  } else {
+    L[w] = Object.assign({}, L[w], { [s.key]: value });
+  }
+}
+function dropLegend(a, card, s) {
+  const L = a.legend;
+  if (!L) return;
+  const w = card.writes;
+  if (w === 'corridors') L.corridors = (L.corridors || []).filter((x) => !sameRoom(s)(x));
+  else if (w === 'frames') L.frames = (L.frames || []).filter((x) => !sameBox(x.bbox_m, s.bbox_m));
+  else if (L[w]) delete L[w][s.key];
+}
+function legendValue(a, card, s) {
+  const L = a.legend || {};
+  const w = card.writes;
+  if (w === 'corridors') { const x = (L.corridors || []).find(answeredRoom(s)); return x ? (x.corridor ? 'corridor' : 'not corridor') : undefined; }
+  if (w === 'frames') { const x = (L.frames || []).find((y) => sameBox(y.bbox_m, s.bbox_m)); return x ? x.answer : undefined; }
+  const v = (L[w] || {})[s.key];
+  if (w === 'risers' && isObj(v)) { const o = (card.answers || []).find((x) => near(x.xy_m, v.xy_m)); return o ? o.value : undefined; }
+  return v;
+}
 const subjectByKey = (card) => new Map((card.subjects || []).map((s) => [s.key, s]));
 const sameRoom = (s) => (x) => x.floor === s.floor && x.region === s.region;
 // Final review I2: the engine applies a region answer only when its signature still matches the room (answers.py,
@@ -50,6 +98,7 @@ const answeredRoom = (s) => (x) => sameRoom(s)(x) && (!s.signature || sameSignat
 
 // Writes one subject's value into the card's part (replacing an earlier answer for the same subject).
 function put(a, card, s, value) {
+  if (isLegend(card)) return putLegend(a, card, s, value);
   if (card.writes === 'symbols') a.symbols[s.key] = value;
   else if (card.writes === 'labels') a.labels[s.key] = value;
   else if (card.writes === 'regions' || card.writes === 'crossing') {
@@ -60,6 +109,7 @@ function put(a, card, s, value) {
   } else throw new Error(`card ${card.id} writes an unknown part: ${card.writes}`);
 }
 function drop(a, card, s) {
+  if (isLegend(card)) return dropLegend(a, card, s);
   if (card.writes === 'symbols') delete a.symbols[s.key];
   else if (card.writes === 'labels') delete a.labels[s.key];
   else if (card.writes === 'regions' || card.writes === 'crossing') a[card.writes] = a[card.writes].filter((x) => !sameRoom(s)(x));
@@ -73,22 +123,29 @@ function setNote(a, card, patch) {
   if (i >= 0) { if (keep) a.notes[i] = n; else a.notes.splice(i, 1); } else if (keep) a.notes.push(n);
 }
 
-function mergeAnswers(existing, card, choice) {
+// opts.legendBlocks: the names of the standard blocks of the run's engine (main process, from its legend.json): a
+// room_block card may also be answered with any of them ("another standard block").
+function mergeAnswers(existing, card, choice, opts) {
   if (!isObj(card) || !Array.isArray(card.subjects)) throw new Error('not a question card');
   const a = normalise(existing);
   const c = isObj(choice) ? choice : {};
   const subjects = subjectByKey(card);
   const values = offered(card);
+  const extra = card.writes === 'room_blocks' && opts && Array.isArray(opts.legendBlocks) ? opts.legendBlocks : [];
   if (c.action === 'set') {
     const v = isObj(c.values) ? c.values : {};
+    const resolved = {};
     for (const [key, value] of Object.entries(v)) {
       if (!subjects.has(key)) throw new Error(`subject ${key} is not on card ${card.id}`);
-      if (value === ALL_AS_SUGGESTED || !values.has(value)) throw new Error(`answer ${value} is not offered by card ${card.id}`);
+      const o = value === ALL_AS_SUGGESTED ? null : (values.has(value) ? { value } : (isLegend(card) ? optionOf(card, value) : null));
+      if (o) resolved[key] = o.value;
+      else if (extra.includes(value)) resolved[key] = value;
+      else throw new Error(`answer ${value} is not offered by card ${card.id}`);
     }
-    for (const [key, value] of Object.entries(v)) put(a, card, subjects.get(key), value);
+    for (const [key, value] of Object.entries(resolved)) put(a, card, subjects.get(key), value);
     setNote(a, card, { not_sure: false });
   } else if (c.action === 'all_as_suggested') {
-    if (!values.has(ALL_AS_SUGGESTED) || !card.suggestion) throw new Error(`"all as suggested" is not offered by card ${card.id}`);
+    if (!(values.has(ALL_AS_SUGGESTED) || isLegend(card)) || !card.suggestion) throw new Error(`"all as suggested" is not offered by card ${card.id}`);
     for (const [key, value] of Object.entries(card.suggestion.answers || {})) {
       if (subjects.has(key) && values.has(value) && value !== ALL_AS_SUGGESTED) put(a, card, subjects.get(key), value);
     }
@@ -113,7 +170,8 @@ function choiceOf(answers, card) {
   const values = {};
   for (const s of card.subjects || []) {
     let v;
-    if (card.writes === 'symbols') v = a.symbols[s.key];
+    if (isLegend(card)) v = legendValue(a, card, s);
+    else if (card.writes === 'symbols') v = a.symbols[s.key];
     else if (card.writes === 'labels') v = a.labels[s.key];
     else if (card.writes === 'regions') { const x = a.regions.find(answeredRoom(s)); v = x && x.kind; }
     else if (card.writes === 'crossing') { const x = a.crossing.find(answeredRoom(s)); v = x ? (x.pass ? 'pass' : 'no pass') : undefined; }
@@ -128,7 +186,17 @@ function validateShape(answers) {
   const errs = [];
   if (!isObj(answers)) return ['(root): not an object'];
   if (answers.format !== FORMAT) errs.push(`format: must be ${FORMAT}`);
-  for (const k of Object.keys(answers)) if (!['format', 'notes'].concat(PARTS).includes(k)) errs.push(`${k}: not part of ${FORMAT}`);
+  for (const k of Object.keys(answers)) if (!['format', 'notes', 'legend'].concat(PARTS).includes(k)) errs.push(`${k}: not part of ${FORMAT}`);
+  if (answers.legend !== undefined) {
+    if (!isObj(answers.legend)) errs.push('legend: must be an object');
+    else {
+      for (const [k, v] of Object.entries(answers.legend)) {
+        if (!LEGEND_PARTS.includes(k)) errs.push(`legend.${k}: not part of the legend answers`);
+        else if (LEGEND_LISTS.includes(k) ? !Array.isArray(v) : !isObj(v)) errs.push(`legend.${k}: must be a ${LEGEND_LISTS.includes(k) ? 'list' : 'object'}`);
+      }
+      for (const [k, v] of Object.entries(answers.legend.unit_capacity || {})) if (!Number.isInteger(v) || v < 1 || v > 12) errs.push(`legend.unit_capacity.${k}: must be an integer from 1 to 12`);
+    }
+  }
   for (const part of ['symbols', 'labels']) {
     if (answers[part] === undefined) continue;
     if (!isObj(answers[part])) { errs.push(`${part}: must be an object`); continue; }
@@ -161,7 +229,11 @@ function validateShape(answers) {
 function forEngine(answers) {
   const a = normalise(answers);
   delete a.notes;
+  if (a.legend) {                                // empty legend parts are not sent
+    for (const k of Object.keys(a.legend)) if ((Array.isArray(a.legend[k]) && !a.legend[k].length) || (isObj(a.legend[k]) && !Object.keys(a.legend[k]).length)) delete a.legend[k];
+    if (!Object.keys(a.legend).length) delete a.legend;
+  }
   return a;
 }
 
-module.exports = { sameSignature, FORMAT, ALL_AS_SUGGESTED, emptyAnswers, mergeAnswers, choiceOf, validateShape, forEngine };
+module.exports = { LEGEND_PARTS, isLegend, sameSignature, FORMAT, ALL_AS_SUGGESTED, emptyAnswers, mergeAnswers, choiceOf, validateShape, forEngine };

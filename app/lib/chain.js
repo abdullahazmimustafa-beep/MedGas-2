@@ -17,7 +17,8 @@ function nextStep(kind, result, ctx) {
   if (kind === 'check') {
     const ch = r.check || {};
     if (!(r.status === 'checked' && ch.ready && !ch.stopped)) return { stop: 'check_fix' };
-    return c.asks ? { kind: 'questions', stage: 'reading' } : { kind: 'draw' };
+    // engine 5.0 legend mode: the draw itself asks its picture questions (legend stage), so no reading questions first
+    return c.asks && !c.legend ? { kind: 'questions', stage: 'reading' } : { kind: 'draw' };
   }
   if (kind === 'questions') {
     if (!['reading', 'crossing'].includes(c.stage) || !['questions', 'none'].includes(r.status)) return { stop: 'failed' };
@@ -25,6 +26,13 @@ function nextStep(kind, result, ctx) {
     if (c.stage === 'reading') return { kind: 'draw', decisionsFrom: c.runId };
     // nothing to ask about the crossings: the first draw stands and goes on as a draw would
     return nextStep('draw', c.fromResult, Object.assign({}, c, { runId: c.from, afterCrossing: true }));
+  }
+  if (kind === 'draw' && c.legend) {
+    // legend mode: open legend questions stop the run at them (the draw run holds questions.json, stage "legend"),
+    // whether it routed part of the drawing or stopped; without open questions a done draw goes to the edit file
+    if (num(r.legend && r.legend.open_questions) > 0) return { stop: 'questions', runId: c.runId };
+    if (r.status !== 'done') return { stop: 'failed' };
+    return nextStep('draw', r, Object.assign({}, c, { legend: false, afterCrossing: true }));
   }
   if (kind === 'draw') {
     if (r.status !== 'done') return { stop: 'failed' };
@@ -50,6 +58,7 @@ function afterQuestions(stage, ctx) {
   const c = ctx || {};
   if (stage === 'reading') return { kind: 'draw', decisionsFrom: c.runId };
   if (stage === 'crossing') return { kind: 'draw', decisionsFrom: c.runId, afterCrossing: true };
+  if (stage === 'legend') return { kind: 'draw', legendFrom: c.runId };
   return { stop: 'failed' };
 }
 
@@ -59,7 +68,7 @@ function afterQuestions(stage, ctx) {
 // A draw that already names its questions run, or that is not chained, or whose engine cannot ask, goes as it is.
 function drawStart(spec, ctx) {
   const s = spec || {}, c = ctx || {};
-  if (s.decisionsFrom || s.afterCrossing || !s.chain || !c.asks) return { kind: 'draw', decisionsFrom: s.decisionsFrom || null };
+  if (s.decisionsFrom || s.afterCrossing || !s.chain || !c.asks || c.legend) return { kind: 'draw', decisionsFrom: s.decisionsFrom || null };
   const b = c.bundle || {};
   const same = (c.readingRuns || []).find((r) => r.stage === 'reading' && ['questions', 'none'].includes(r.status) && !!c.drawingSha
     && r.drawingSha === c.drawingSha && r.bundle && r.bundle.name === b.name && r.bundle.version === b.version);

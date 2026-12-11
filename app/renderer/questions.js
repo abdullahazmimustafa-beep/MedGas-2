@@ -37,7 +37,8 @@
 
   // ---------- pure parts ----------
   const choices = (card) => (card.answers || []).filter((a) => a.value !== ALL);
-  const offersAll = (card) => (card.answers || []).some((a) => a.value === ALL) && !!card.suggestion;
+  // engine 5.0: a legend card with the engine's proposal may be accepted as proposed (e.g. "confirm the floor's corridors")
+  const offersAll = (card) => ((card.answers || []).some((a) => a.value === ALL) || card.stage === 'legend') && !!(card.suggestion && card.suggestion.answers && Object.keys(card.suggestion.answers).length);
   const suggested = (card, key) => (card.suggestion && card.suggestion.answers ? card.suggestion.answers[key] : undefined);
   // Each subject: the saved answer, the suggestion, and what the page shows selected (saved, else the suggestion).
   function subjectRows(card, choice) {
