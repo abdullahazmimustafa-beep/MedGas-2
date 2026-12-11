@@ -126,10 +126,11 @@
     };
     // engine 5.0 on: the project runs in legend mode (the engineer's standard blocks, corridors only, picture questions)
     const legendOf = () => { const v = bundle.value || (def && def.version); const b = list.find((x) => x.version === v); return !!(b && b.legend); };
+    const legendTitle = h('b', {}, tr('وضع الدليل (المحرّك {0})', [bundle.value || (def && def.version) || '']));
     const legendHint = h('div', { class: 'np-wide muted np-legend', hidden: true },
-      h('b', {}, tr('وضع الدليل (المحرّك 5.0)')), ' ',
+      legendTitle, ' ',
       tr('يتعرّف على البلوكات القياسية في دليلك أو يقترحها في الغرف، ويمدّ الأنابيب في الممرات فقط ويدخل كل غرفة من بابها، ويسأل بالصور عمّا لا يحسمه. ملفات الإخراج تقول أولًا: مكتمل أو غير مكتمل.'));
-    const paintLegend = () => { legendHint.hidden = !legendOf(); };
+    const paintLegend = () => { legendHint.hidden = !legendOf(); legendTitle.textContent = tr('وضع الدليل (المحرّك {0})', [bundle.value || (def && def.version) || '']); };
     bundle.addEventListener('change', paintEngine);
     bundle.addEventListener('change', paintLegend);
     const left = h('section', { class: 'np-main' },

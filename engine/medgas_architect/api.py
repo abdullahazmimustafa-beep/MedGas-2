@@ -116,7 +116,9 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
                          "questions": str(out / "questions.json"), "open_questions": (lambda q: q.get("open", q.get("cards")))((lg.get("stage") or lg).get("questions") or {}),
                          "open": list((lg.get("stage") or lg).get("why_not_ready") or []),
                          "learned": ((lg.get("stage") or lg).get("learned") or {}).get("applied", []),
-                         "recommended_answers": bool(lg.get("recommended_answers"))}
+                         "recommended_answers": bool(lg.get("recommended_answers")),
+                         # 5.1: whether the visual reading ran ("not run" with its reason when there is no provider)
+                         "visual_reading": {k: ((lg.get("stage") or lg).get("visual_reading") or {}).get(k) for k in ("status", "reason")}}
     if r.get("stopped") or (out / "STOPPED.md").exists() and "validation" not in r:
         why = (r.get("stopped") or {}).get("reason") or (out / "STOPPED.md").read_text(encoding="utf-8")
         return done(status="stopped", message=str(why).strip()[:1500])

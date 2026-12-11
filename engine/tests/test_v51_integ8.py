@@ -85,3 +85,15 @@ def test_3_one_recovery_thread_per_room_the_failed_answer_is_shown_and_after_two
     c3 = next(x for x in cards(d, "run3") if x.get("recovery") and x["subjects"][0]["key"] == key)
     assert c3["subjects"][0]["previous"]["failed"] == 2
     assert [a["value"] for a in c3["answers"]] == ["edit_stage"] and c3["pick"]["kind"] == "point"
+
+
+def test_5_the_job_result_says_the_visual_reading_was_not_run_without_a_provider():
+    import tempfile
+    from synthetic_e5 import make_e5
+    from medgas_architect.api import run_job
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "h.dxf")
+    make_e5(p, [floor()])
+    res = run_job(p, os.path.join(d, "out"), unit="m", mode="legend")
+    vr = res["legend"]["visual_reading"]
+    assert vr["status"] == "not run" and "no API key" in vr["reason"]

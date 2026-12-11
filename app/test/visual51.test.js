@@ -154,3 +154,16 @@ test('integ8 item 4: the valve-box move shows its distance and the units that st
   const ok = Q.answerText({ value: 'move', xy_m: [1, 1], distance_m: 1.5, unreachable: 0, units: 3 }, card);
   assert.match(ok, /1\.5/); assert.doesNotMatch(ok, /لا تصل/);
 });
+
+test('integ8 item 5: the result headline and the unit reasons are shown in Arabic; visual reading not run is said; the new-project hint names the chosen engine', () => {
+  const S = require('../renderer/stages.js');
+  const L = S.legendOf({ status: 'INCOMPLETE', headline: 'INCOMPLETE: 46 of 122 units miss a service; 4 of 122 units left to the edit stage by the engineer; 11 other item(s) to fix; 3 question(s) not answered',
+    items: [{ unit: 'U1', block: 'B', floor: 'F1', reason: 'riser: riser point not on a passable cell', level: 'fix', missing: ['O2'] }],
+    visual_reading: { status: 'not run', reason: 'no engineering provider is configured (no API key): visual reading not run' } });
+  assert.match(L.headline, /46 من 122/); assert.match(L.headline, /مرحلة التعديل/); assert.doesNotMatch(L.headline, /units miss/);
+  assert.match(L.items[0].reason, /الصاعد/);
+  assert.match(L.visual, /القراءة البصرية لم تُشغَّل/);
+  assert.match(S.legendOf({ status: 'COMPLETE', headline: 'COMPLETE: every service of all 12 units is connected', items: [] }).headline, /12/);
+  const np = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'newproject.js'), 'utf8');
+  assert.doesNotMatch(np, /المحرّك 5\.0\)/);
+});

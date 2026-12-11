@@ -484,9 +484,29 @@
   const STOPPED_BY_CHOICE = [[/already has pipes and you chose to calculate them as drawn/, 'في الرسمة أنابيب مرسومة واخترتَ حسابها كما هي: لا يُرسم شيء هنا. افتح الرسمة بزر «حساب فقط» في الصفحة الرئيسية.'],
     [/already has pipes and you chose to stop/, 'في الرسمة أنابيب مرسومة واخترتَ التوقف: لم يُرسم شيء.']];
   function whyText(w) { for (const [re, t] of WHY) { const m = re.exec(String(w)); if (m) return tr(t, m.slice(1)); } return String(w); }
+  // integ8 item 5: the engine's headline and reasons (English) in the engineer's language; an unknown form stays as written
+  const causeOf = (r) => { const Q = root.MGQuestions || (typeof module !== 'undefined' && module.exports ? require('./questions.js') : null); return Q && Q.causeText ? Q.causeText(r) : String(r || ''); };
+  function headlineAr(h) {
+    let m = /^COMPLETE: every service of all (\d+) units is connected$/.exec(h);
+    if (m) return tr('مكتمل: كل غازات الوحدات الـ{0} موصولة', [m[1]]);
+    m = /^INCOMPLETE: (.*)$/.exec(h);
+    if (!m) return null;
+    const parts = m[1].split('; ').map((x) => {
+      let k;
+      if ((k = /^(\d+) of (\d+) units miss a service$/.exec(x))) return tr('{0} من {1} وحدة ينقصها غاز', [k[1], k[2]]);
+      if ((k = /^(\d+) of (\d+) units left to the edit stage by the engineer$/.exec(x))) return tr('{0} من {1} وحدة تركتَها لمرحلة التعديل', [k[1], k[2]]);
+      if ((k = /^(\d+) other item\(s\) to fix$/.exec(x))) return tr('{0} بندًا آخر للتصحيح', [k[1]]);
+      if ((k = /^(\d+) question\(s\) not answered$/.exec(x))) return tr('{0} سؤالًا بلا جواب', [k[1]]);
+      if (/^no unit was placed$/.test(x)) return tr('لم توضع أي وحدة');
+      return null;
+    });
+    return parts.every((x) => x) ? tr('غير مكتمل: {0}', [parts.join(tr('؛ '))]) : null;
+  }
   function legendHeadline(L) {
     const h = String(L.headline || '');
     for (const [re, t] of STOPPED_BY_CHOICE) if (re.test(h)) return tr(t);
+    const ar = headlineAr(h);
+    if (ar) return ar;
     if (!NOT_ROUTED.test(h)) return h;
     const m = /Open: (.*?)\. Answer /.exec(h);            // runs written before the engine listed them apart
     const open = Array.isArray(L.open) && L.open.length ? L.open : m ? m[1].split('; ') : [];
@@ -495,8 +515,11 @@
   }
   function legendOf(L) {
     const items = (L.items || []).map((i) => ({ what: i.unit ? [i.unit, i.block].filter(Boolean).join(' · ') : String(i.code || ''), floor: i.floor || '', room: i.room || '',
-      missing: Array.isArray(i.missing) ? i.missing.slice() : [], reason: i.reason || i.message || '', level: i.level || 'fix' }));
-    return { status: L.status === 'COMPLETE' ? 'COMPLETE' : 'INCOMPLETE', headline: legendHeadline(L), items, openQuestions: num(L.open_questions) || 0,
+      missing: Array.isArray(i.missing) ? i.missing.slice() : [], reason: i.reason ? causeOf(i.reason) : (i.message || ''), level: i.level || 'fix' }));
+    const vr = L.visual_reading || null;
+    const visual = vr && vr.status === 'not run' ? (/no API key|no engineering provider/i.test(String(vr.reason || '')) ? tr('القراءة البصرية لم تُشغَّل: لا مفتاح API.') : tr('القراءة البصرية لم تُشغَّل.'))
+      : vr && vr.status === 'run' ? tr('شُغّلت القراءة البصرية: اقتراحاتها معلَّمة في الأسئلة ولا يُستعمل منها شيء بلا جوابك.') : '';
+    return { status: L.status === 'COMPLETE' ? 'COMPLETE' : 'INCOMPLETE', headline: legendHeadline(L), items, visual, openQuestions: num(L.open_questions) || 0,
       learned: Array.isArray(L.learned) ? L.learned.length : 0, recommended: !!L.recommended_answers };
   }
   const LEGEND_SHOWN = 60;
@@ -504,15 +527,16 @@
     const ok = L.status === 'COMPLETE';
     const shown = L.items.slice(0, LEGEND_SHOWN);
     return h('div', { class: 'pbody legendbox' },
-      h('div', { class: 'lg-status ' + (ok ? 'ok' : 'bad') }, h('b', {}, ok ? tr('مكتمل') : tr('غير مكتمل')), ' ', h('span', { class: 'muted', dir: NOT_ROUTED.test(L.headline) ? null : 'ltr' }, L.headline)),
+      h('div', { class: 'lg-status ' + (ok ? 'ok' : 'bad') }, h('b', {}, ok ? tr('مكتمل') : tr('غير مكتمل')), ' ', h('span', { class: 'muted', dir: /[؀-ۿ]/.test(L.headline) ? null : 'ltr' }, L.headline)),
       L.recommended ? h('p', { class: 'warnv small' }, tr('هذا التشغيل بأجوبة «كما اقتُرح» للاختبار، لا بأجوبتك.')) : null,
+      L.visual ? h('p', { class: 'muted small' }, L.visual) : null,
       L.openQuestions ? h('p', { class: 'small' }, tr('أسئلة الدليل بلا جواب: {0}. ما يعتمد عليها لم يُوصل.', [L.openQuestions])) : null,
       L.learned ? h('p', { class: 'muted small' }, tr('أجوبة من «ما تعلّمه التطبيق» استُعملت هنا: {0} (معلَّمة «متعلَّم» في المخرجات).', [L.learned])) : null,
       shown.length ? h('table', { class: 'lr-table lg-items' },
         h('thead', {}, h('tr', {}, [tr('الوحدة أو البند'), tr('الطابق'), tr('الغازات الناقصة'), tr('السبب')].map((t) => h('th', {}, t)))),
         h('tbody', {}, shown.map((i) => h('tr', { class: i.level === 'fix' ? 'bad' : '' },
           h('td', { dir: 'ltr' }, i.what, i.room ? h('small', { class: 'muted' }, ' · ' + i.room) : null), h('td', { dir: 'ltr' }, i.floor),
-          h('td', { dir: 'ltr', class: 'mono' }, i.missing.join(' ')), h('td', { dir: 'ltr' }, i.reason))))) : null,
+          h('td', { dir: 'ltr', class: 'mono' }, i.missing.join(' ')), h('td', { dir: 'auto' }, i.reason))))) : null,
       L.items.length > shown.length ? h('p', { class: 'muted small' }, tr('و{0} بندًا آخر في ورقة Completeness في ملف Excel.', [L.items.length - shown.length])) : null,
       h('p', { class: 'muted small' }, tr('أحجام الأنابيب مكتوبة على طبقة MG-LABEL في ملف DXF: أطفئ الطبقة أو أشعلها في AutoCAD. ما لم يتّسع له مكان بلا تداخل موجود في ملف Excel.')));
   }
