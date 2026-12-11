@@ -32,6 +32,7 @@ class Node0 {
   byTag(t) { const out = []; const T = t.toUpperCase(); const walk = (n) => { for (const k of n.children || []) { if (k.tagName === T) out.push(k); walk(k); } }; walk(this); return out; }
   dispatch(type) { for (const f of this.listeners[type] || []) f({ type, target: this, currentTarget: this, preventDefault() {}, stopPropagation() {} }); }
   querySelectorAll(sel) { return sel.startsWith('.') ? this.byClass(sel.slice(1)) : []; }
+  querySelector(sel) { const cls = sel.split('.').filter(Boolean); return sel.startsWith('.') ? this.byClass(cls[0]).find((n) => cls.every((c) => n.classList.contains(c))) || null : null; }
   scrollIntoView() {}
   focus() {}
 }

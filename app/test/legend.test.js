@@ -131,3 +131,77 @@ test('new project: the default engine stays as it is; picking 5.0 says so and cr
     assert.strictEqual(calls[1].mode, 'legend', lang);
   }
 });
+
+// ---- B2: the questions page with the legend cards (the cards of a real run's shapes)
+const legendCard = (id, kind, extra) => Object.assign({ id, kind, stage: 'legend', floor: 'F1', picture: { floor: 'F1' }, default: { answer: 'x' } }, extra);
+function legendCards() {
+  const many = Array.from({ length: 30 }, (_, i) => legendCard('bb' + String(i).padStart(14, '0'), 'valve_box', { writes: 'valve_boxes',
+    subjects: [{ key: 'F1|Z' + i, block: 'AVSU 3 GASES', gases: ['O2', 'MA4', 'VAC'], rooms: ['Ward 1'] }],
+    answers: [{ value: 'accept', text: 'place it' }, { value: 'skip', text: 'do not place' }], suggestion: { by: 'engine', answers: { ['F1|Z' + i]: 'accept' } } }));
+  return [corridors, riser, capacity, roomBlock, frame,
+    legendCard('ab00000000000009', 'riser', { writes: 'risers', subjects: [{ key: 'region 4', candidates: 0 }], answers: [], suggestion: null })].concat(many);
+}
+async function questionsPage(lang, saved) {
+  const p = page(lang);
+  for (const f of ['i18n.js', 'questions.js']) p.load(f);
+  const view = p.h('div', {});
+  const pics = [];
+  const api = {
+    project: async () => ({ id: 'P1', name: 'H' }),
+    questions: async () => ({ ok: true, stage: 'legend', questions: { stage: 'legend', page_size: 25, summary: { cards: 36 }, cards: legendCards() }, choices: {}, started: '2026-12-11' }),
+    questionImage: async () => ({ ok: true, src: 'data:image/png;base64,AA' }),
+    saveAnswer: async (pid, rid, cid, choice) => { saved.push([cid, choice]); return { ok: true, choice: { values: choice.values || {}, notSure: false, note: '' } }; },
+    legendPicture: async (pid, rid, name) => { pics.push(name); return { ok: true, src: 'data:image/png;base64,BB' }; },
+    legendBlocks: async () => ({ ok: true, blocks: [{ name: 'Patient BHU 3 GASES', role: 'terminal_unit', gases: ['O2'] }, { name: 'ICU Bridge', role: 'terminal_unit', gases: ['O2', 'VAC'] }, { name: 'AVSU', role: 'valve_box' }] }),
+  };
+  p.win.MGQuestions.init({ h: p.h, api, toast() {}, go() {}, errText: String, fmtDate: String, state: { info: { busy: false } }, view });
+  await p.win.MGQuestions.view({ projectId: 'P1', runId: 'R1' });
+  return { p, view, pics };
+}
+test('the legend questions: 25 cards on screen and the rest counted, never a card without options, every card with its options', async () => {
+  for (const lang of ['ar', 'en']) {
+    const saved = [];
+    const { view } = await questionsPage(lang, saved);
+    const items = view.byClass('qs-li');
+    assert.strictEqual(items.length, 25, lang);
+    const chips = view.byClass('chip').map((c) => c.textContent).join(' | ');
+    assert.match(chips, lang === 'ar' ? /أسئلة أخرى بعد هذه: 10/ : /more questions after these: 10/i);
+    assert.match(chips, lang === 'ar' ? /بلا خيارات \(في قائمة البنود\): 1/ : /without options \(in the items list\): 1/i);
+    assert.match(view.byTag('h1')[0].textContent, lang === 'ar' ? /أسئلة الدليل/ : /Legend questions/);
+    // the first card: corridors per floor, one toggle per region and "confirm the floor"
+    const side = view.byClass('qs-side')[0];
+    assert.strictEqual(side.byClass('qs-row').length, 3, 'header + two regions');
+    const confirm = side.byTag('button').find((b) => /أكّد ممرات هذا الطابق|Confirm this floor/.test(b.textContent));
+    assert.ok(confirm, lang);
+    confirm.dispatch('click'); await tick();
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(saved[0])), [corridors.id, { action: 'all_as_suggested' }]);
+    if (lang === 'en') assert.ok(!/[؀-ۿ]/.test(side.textContent), 'Arabic left on the English side: ' + side.textContent);
+  }
+});
+test('each legend kind shows its options: riser numbered by the picture and "not on this floor", capacity 1-4, room block with the block picture and another block', async () => {
+  const saved = [];
+  const { view, pics } = await questionsPage('en', saved);
+  const items = view.byClass('qs-li');
+  const side = () => view.byClass('qs-side')[0];
+  items[1].dispatch('click'); await tick();
+  let t = side().textContent;
+  assert.match(t, /Where does the riser serve this floor\?/);
+  assert.match(t, /Point c0 on the picture · shaft R71/);
+  assert.match(t, /None of these: this floor is not connected until its riser is given/);
+  assert.ok(!/answers file/.test(t), 'the app never asks to edit the answers file');
+  items[2].dispatch('click'); await tick();
+  t = side().textContent;
+  for (const n of ['1 patient per unit', '2 patients per unit', '3 patients per unit', '4 patients per unit']) assert.ok(t.includes(n), n + ' in ' + t);
+  items[3].dispatch('click'); await tick(); await tick();
+  t = side().textContent;
+  assert.match(t, /Which standard block serves these rooms\?/);
+  assert.match(t, /Standard block: Patient BHU 3 GASES/);
+  assert.ok(pics.includes('Patient BHU 3 GASES'));
+  const other = side().byTag('select')[0];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(other.children.map((o) => o.textContent))), ['— another standard block from the legend —', 'ICU Bridge · O2 VAC']);
+  other.value = 'ICU Bridge'; other.dispatch('change'); await tick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(saved.pop())), [roomBlock.id, { action: 'set', values: { ward: 'ICU Bridge' } }]);
+  items[4].dispatch('click'); await tick();
+  t = side().textContent;
+  assert.match(t, /sheet frame/i); assert.match(t, /Part of the building/);
+});

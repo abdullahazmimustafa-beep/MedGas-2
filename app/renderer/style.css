@@ -576,3 +576,8 @@ button.qs-unsure{padding:0 8px;font-size:13px;margin-inline-start:2px}
 /* task Z: one decision for a whole group of check findings */
 .decide-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 button.chip-btn.on{background:var(--amber);color:#111;border-color:var(--amber)}
+/* engine 5.0 legend questions: the standard block's own picture beside the answers, and "another standard block" */
+.qs-block { margin: 10px 0 0; }
+.qs-block-img img { display: block; max-width: 100%; max-height: 180px; background: #fff; border-radius: 6px; }
+.qs-other { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.qs-other select { flex: 1; min-width: 180px; }
