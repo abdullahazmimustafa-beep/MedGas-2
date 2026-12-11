@@ -66,7 +66,7 @@ test('the legend "nothing routed yet" reason is shown in the page language, with
       const L = S2.legendOf({ status: 'INCOMPLETE', headline: h, open_questions: 3, open: ['GROUND FLOOR PLAN: corridors not confirmed', 'capacity of ICU Bridge not given', 'FIRST FLOOR PLAN: valve boxes not confirmed'] });
       assert.ok(!/questions\.json|answers file/.test(L.headline), L.headline);
       if (lang === 'ar') { assert.match(L.headline, /^لم يُوصل شيء بعد/); assert.match(L.headline, /GROUND FLOOR PLAN: الممرات لم تُؤكَّد/); assert.match(L.headline, /سعة ICU Bridge لم تُعطَ/); }
-      else { assert.match(L.headline, /^Nothing is routed yet\. Still open: /); // the status word is shown beside it, never repeated assert.match(L.headline, /GROUND FLOOR PLAN: corridors not confirmed/); }
+      else { assert.match(L.headline, /^Nothing is routed yet\. Still open: /); assert.match(L.headline, /GROUND FLOOR PLAN: corridors not confirmed/); }
     }
     // a COMPLETE / INCOMPLETE headline of a routed run stays the engine's
     assert.strictEqual(S2.legendOf({ status: 'COMPLETE', headline: 'COMPLETE: 12 units' }).headline, 'COMPLETE: 12 units');
