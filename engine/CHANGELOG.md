@@ -74,6 +74,11 @@ asked again after a stop" and the blockers found on the first real drawing prepa
   engine identity and the drawing's sha256; the router routes one floor at a time, so an answer on one floor does not
   recompute another's routing. `stage-cache.json` and the job result say what was reused and recomputed; the app offers
   "recalculate everything". Tests compare cached rounds with full recomputes (`tests/test_v51_stagecache.py`).
+- **Integration round 9:** `legend.corridor_links` is a list of every answer (a later "edit stage" never erases a join and
+  applies only to the boxes still off the riser's piece); an answer that cannot be applied is listed
+  (`L-ANSWER-NOT-APPLIED`) and shown on the room's next card; door options carry their place (`o|d|s<x cm>_<y cm>`) and are
+  offered only on both regions' edges; options and reasons name regions as "<name> (R<n>)"; pending agent requests are
+  restored with the cached stages; each corridor piece has its own colour; the job result carries the completeness counts.
 
 ## 5.0
 Engine 5.0 is a new bundle beside 4.1 (design `docs/superpowers/specs/2026-12-11-engine-5.0-design.md`, plan
