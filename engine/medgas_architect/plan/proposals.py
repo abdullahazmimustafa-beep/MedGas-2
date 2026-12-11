@@ -411,7 +411,11 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             confirmed[fid] = confirmed[fid] + [x["region"] for x in lst if x["region"] not in confirmed[fid]]
     items += [{"code": "L-ANSWER-ORPHAN", "level": "fix", "message": f"A corridor answer ({o['label'] or 'unnamed'}) matches no region of this drawing: not applied.",
                "where_m": o["where_m"]} for o in orphans]
-    doors_used = apply_room_doors(state, answers, confirmed, names)
+    # a floor asked again for an orphan is settled by its matching answers after the analysis; its doors are applied
+    # with those answers now (the door must exist before the analysis reads the openings)
+    door_conf = dict(confirmed, **{fid: sorted((r for r, yes in earlier.get(fid, {}).items() if yes), key=lambda r: int(r[1:]))
+                                   for fid in stale if earlier.get(fid)})
+    doors_used = apply_room_doors(state, answers, door_conf, names)
     A = CO.analyse(state, confirmed)
     through_neighbour(state, A, answers, names)
     for fid in sorted(stale):                            # asked again until every corridor proposal of the floor is answered

@@ -148,3 +148,18 @@ def test_a_valve_box_the_router_cannot_reach_is_asked_and_moved_by_the_answer():
     assert [round(b["xy"][0] * S["f"], 2), round(b["xy"][1] * S["f"], 2)] == mv and not items
     PR.apply_box_place(S, b, {"valve_box_places": {b["key"]: "keep"}}, cm, R["risers"][fid]["xy"], items)
     assert b["edit_stage"]
+
+
+def test_a_room_door_answer_applies_on_a_floor_that_also_holds_an_orphaned_corridor_answer():
+    """Found on the real drawing: a floor asked again for an orphan and settled by its matching answers was not yet in the
+    confirmed set when the engineer's room doors were applied, so every door answer there was ignored."""
+    def orphan(ans):
+        a = copy.deepcopy(ans["corridors"][0])
+        a["region"] = "R9999"; a["signature"] = dict(a["signature"], centroid_m=[500.0, 500.0], label="GONE")
+        ans["corridors"].append(a)
+    truth, r, q, ans, d, p = run_with([floor({("bottom", 1): {"behind": True}})], orphan)
+    c = next(c for c in q["cards"] if c["kind"] == "room_door")
+    side = next(a["value"] for a in c["answers"] if a["value"].startswith("s"))
+    r2 = again(p, d, dict(copy.deepcopy(ans), room_doors={c["subjects"][0]["key"]: side}), "run2")
+    comp = r2["legend"]["completeness"]
+    assert comp["complete"] == comp["units"], [i["reason"] for i in comp["items"]]

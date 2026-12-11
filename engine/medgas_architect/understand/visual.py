@@ -801,6 +801,8 @@ def carve_polygons(state, fid, polys, protect=()):
         nxt += 1
     for k in sorted(touched):
         rid = f"R{k}"
+        if rid not in sp.regions:                           # a label the reading keeps no region for (too small)
+            continue
         rr, cc = np.nonzero(lab == k)
         reg = sp.regions[rid]
         if not len(rr):                                     # wholly taken by the polygon: kept with no cells, so the
