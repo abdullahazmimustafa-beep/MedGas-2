@@ -82,7 +82,21 @@
     }
     const list = runs || [];
     if (d && !engineAsks(d) && (!out.questions.run || list.indexOf(out.questions.run) > list.indexOf(d))) skip('questions', 'engine');
+    // engine 5.0: a legend draw holds its own questions (there is no questions run); the step shows their state
+    const lq = legendQuestions(list);
+    if (lq && (!out.questions.run || list.indexOf(out.questions.run) > list.indexOf(lq.run))) out.questions = lq;
     return out;
+  }
+  // The questions of the newest legend draw: waiting (open and not continued), done (answered and continued, or none asked).
+  function legendQuestions(list) {
+    const isLegend = (r) => kindOf(r) === 'draw' && r.meta && r.meta.legend && r.result && r.result.legend;
+    const ld = list.find(isLegend);
+    if (!ld) return null;
+    const open = num(ld.result.legend.open_questions) || 0;
+    const continued = list.some((r) => r.meta && r.meta.legend_from === ld.id);
+    if (open > 0 && !continued) return { state: 'waiting', run: ld, figure: trn0(open, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا']) + ' · ' + tr('ينتظر أجوبتك') };
+    const asked = open > 0 ? ld : list.find((r) => r.id === ld.meta.legend_from && isLegend(r));
+    return asked ? { state: 'done', run: asked, figure: tr('أُجيب') } : { state: 'done', run: ld, figure: tr('لا أسئلة') };
   }
   function currentStation(runs, opts) {
     const st = stationStates(runs);
@@ -91,6 +105,7 @@
     const latest = (runs || []).find((r) => r.result || (r.meta && r.meta.finished));
     if (latest && failed(latest) && st[stationOf(kindOf(latest))]) return stationOf(kindOf(latest));
     if (latest && kindOf(latest) === 'questions' && latest.result.status === 'questions' && num(latest.result.cards) > 0) return 'questions';
+    if (st.questions.state === 'waiting') return 'questions';       // engine 5.0: a legend draw waits for its answers
     if (st.edit3.run) return 'edit3';
     if (st.repair.state === 'done') return 'edit3';
     if (st.draw.state === 'done') return hasKey && (missing(st.draw.run) || 0) > 0 && repairable(st.draw.run.result || {}) ? 'repair' : 'edit3';

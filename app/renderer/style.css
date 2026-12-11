@@ -166,6 +166,7 @@ button.station:focus-visible{outline:2px solid #75f4db;outline-offset:4px}
 .station.optional .valve{border-style:dashed}
 .station.done .valve{border-color:var(--cyan);color:var(--cyan)}
 .station.failed .valve{border-color:var(--red);color:var(--red)}
+.station.waiting .valve{border-color:var(--amber);color:var(--amber)}
 .station.current .valve{border-color:var(--amber);color:#04222a;background:var(--amber);box-shadow:0 0 0 6px rgba(255,190,64,.14)}
 .station.current.failed .valve{border-color:var(--red);background:var(--red);box-shadow:0 0 0 6px rgba(255,122,122,.16)}
 .station.current.failed .nm{color:var(--red)}

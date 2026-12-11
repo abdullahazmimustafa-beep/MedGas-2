@@ -39,8 +39,8 @@
     S.STATIONS.forEach((s, i) => {
       const st = states[s.key];
       const cls = ['station', st.state, s.key === current ? 'current' : '', s.optional ? 'optional' : '', o.running === s.key ? 'running' : '', o.selected === s.key ? 'selected' : ''].filter(Boolean).join(' ');
-      const mark = st.state === 'done' ? '✓' : st.state === 'failed' ? '!' : st.state === 'running' ? '●' : st.state === 'skipped' ? '–' : String(i + 1);
-      const label = `${s.name}: ${st.state === 'running' ? tr('يعمل الآن') : st.state === 'done' ? tr('منجزة') : st.state === 'failed' ? tr('آخر تشغيل لم يكتمل') : st.state === 'skipped' ? st.figure : st.figure ? tr('لم تبدأ') + ' · ' + st.figure : tr('لم تبدأ')}${s.key === current ? tr('، الخطوة الحالية') : ''}`;
+      const mark = st.state === 'done' ? '✓' : st.state === 'failed' ? '!' : st.state === 'running' ? '●' : st.state === 'skipped' ? '–' : st.state === 'waiting' ? '?' : String(i + 1);
+      const label = `${s.name}: ${st.state === 'running' ? tr('يعمل الآن') : st.state === 'done' ? tr('منجزة') : st.state === 'failed' ? tr('آخر تشغيل لم يكتمل') : st.state === 'skipped' ? st.figure : st.state === 'waiting' ? tr('ينتظر أجوبتك') : st.figure ? tr('لم تبدأ') + ' · ' + st.figure : tr('لم تبدأ')}${s.key === current ? tr('، الخطوة الحالية') : ''}`;
       const node = h(o.onPick && st.run ? 'button' : 'div', { class: cls, 'aria-label': label, title: o.mini ? label : null, onclick: o.onPick && st.run ? () => o.onPick(s.key) : null },
         h('span', { class: 'valve' }, mark),
         o.mini ? null : h('span', { class: 'nm' }, s.name),
