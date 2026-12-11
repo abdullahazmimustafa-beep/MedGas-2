@@ -108,3 +108,20 @@ def test_6_each_corridor_piece_has_its_own_colour_matching_its_label():
         rgb = np.array([int(x["colour"][i:i + 2], 16) for i in (1, 3, 5)])
         near = (np.abs(img - rgb).sum(axis=2) < 60).sum()
         assert near > 50, f"piece {x['label']} not drawn in its colour {x['colour']}"
+
+
+def test_7_the_job_result_carries_the_completeness_counts():
+    import tempfile
+    from synthetic_e5 import make_e5
+    from medgas_architect import legend_mode as LM
+    from medgas_architect.api import run_job
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "h.dxf")
+    make_e5(p, [floor()])
+    ans = LM.settle_recommended(p, os.path.join(d, "q"), unit="m", project={"programme": {"approved": True}})
+    ans.pop("_recommended", None)
+    af = os.path.join(d, "a.json")
+    json.dump({"format": "medgas-answers/1.0", "legend": ans}, open(af, "w"))
+    res = run_job(p, os.path.join(d, "o"), unit="m", mode="legend", answers_file=af)
+    comp = json.load(open(os.path.join(d, "o", "legend-result.json")))["completeness"]
+    assert res["legend"]["units"] == comp["units"] and res["legend"]["complete"] == comp["complete"]

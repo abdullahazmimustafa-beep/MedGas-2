@@ -154,6 +154,7 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
     if mode == "legend":
         comp = r["legend"]["completeness"]
         res["legend"]["items"] = comp["items"] + [i for i in comp.get("other_items", [])]
+        res["legend"]["units"], res["legend"]["complete"] = comp["units"], comp["complete"]     # one count (integration 9)
         return done(status="done", message=f"{r['legend']['headline']}. {routed} of {marked} units routed; {len(res['for_engineer'])} items for the engineer; "
                                            f"{n_fail} engineer rules failed.")
     return done(status="done", message=f"Done with {n_items} items to check: {routed} of {marked} marked outlets routed; {n_fail} engineer rules failed, "

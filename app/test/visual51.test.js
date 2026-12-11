@@ -215,3 +215,11 @@ test('integ9 item 4: the status word is not repeated before the headline', () =>
   const b = S.legendOf({ status: 'COMPLETE', headline: 'COMPLETE: every service of all 12 units is connected', items: [] });
   assert.doesNotMatch(b.headline, /^مكتمل/);
 });
+
+test('integ9 item 7: a legend run counts units once, the completeness way (read = in the drawing = its units)', () => {
+  const R = require('../lib/results.js');
+  const cov = R.coverage({ terminals: 109, issues: [] }, new Array(109).fill({ id: 'x' }),
+    { outlets: { routed: 58, marked: 109, not_routed: [] }, legend: { status: 'INCOMPLETE', units: 122, complete: 58 } });
+  assert.strictEqual(cov.read, 122); assert.strictEqual(cov.inDrawing, 122); assert.strictEqual(cov.connected, 58);
+  assert.strictEqual(cov.excludedCount, 0);
+});

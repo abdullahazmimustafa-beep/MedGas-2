@@ -22,6 +22,13 @@ function coverage(eq, registry, result) {
   if (!eq && !registry) return null;
   const r = result || {};
   const o = r.outlets || {}, q = r.recalc || {};
+  const lg = r.legend || {};
+  if (num(lg.units) !== null) {
+    // engine 5.1 legend mode (integration 9): one count, the completeness one: every unit of the drawing (placed,
+    // proposed and accepted, or left to the edit stage), and those whose every service is connected
+    return { read: num(lg.units), inDrawing: num(lg.units), connected: num(lg.complete), connectedBasis: 'complete', excludedCount: 0, excluded: [],
+      listComplete: true, notConnected: [] };
+  }
   const read = num(eq && eq.terminals);
   const inDrawing = registry ? registry.length : num(o.marked);
   const routed = num(o.routed) !== null ? num(o.routed) : num(q.outlets_with_pipe);
