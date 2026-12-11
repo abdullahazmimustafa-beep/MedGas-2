@@ -179,6 +179,7 @@
    "\\bCO2\\b"
   ]
  },
+ "note_on_grid_axes": "engine 5.1: structural grid axes and centre lines (layers named GRID, AXIS/AXES, AKS/AKSLAR, ACHSE, CENTER/CENTRE LINE, محور/محاور) are annotation, never walls. Evidence: the first real drawing prepared with the legend (2026-12-11) drew its axes on layer \"center line\" across the whole plan; read as walls they cut every corridor into bay-sized regions (8 to 16 pieces per floor) and nothing could be routed between them. General vocabulary of grid/axis/centre-line layer names; a wall is never drawn on such a layer in the drawings seen.",
  "layer_role_patterns": {
   "wall": [
    "WALL",
@@ -212,7 +213,14 @@
    "TITLE",
    "BORDER",
    "GRID",
-   "TAG"
+   "TAG",
+   "AXIS",
+   "AXES",
+   "\\bAKS(LAR|LARI)?\\b",
+   "ACHSE",
+   "CENT(ER|RE)[-_ ]?LINE",
+   "محور",
+   "محاور"
   ],
   "gas_network": [
    "\\bO2\\b",

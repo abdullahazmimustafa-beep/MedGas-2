@@ -5,7 +5,8 @@
 A floor is a double-loaded corridor: rooms 6 m deep below and above a corridor 2.4 m wide, a shaft (a box with both
 diagonals) closing the corridor's right end. Each room: {"label", "w" (6.0), "beds" (0), "doors" (1), "behind" (False:
 True = no corridor door, a door in the partition to the room on its left instead), "open" (False: True = no corridor
-wall at all, an open bay)}; a floor with ``"shaft": False`` has a plain wall at the corridor's right end and no shaft. Doors are 1.0 m openings; with ``door_style="arc"`` a leaf and a quarter arc are drawn on
+wall at all, an open bay)}; ``"grid_lines": [{"x" | "y": metres, "layer"}]`` draws structural grid axes across
+the whole plan (2 m past the outer walls, engine 5.1); a floor with ``"shaft": False`` has a plain wall at the corridor's right end and no shaft. Doors are 1.0 m openings; with ``door_style="arc"`` a leaf and a quarter arc are drawn on
 layer A-DOOR (top-level line work, as many architects draw them), with "block" a DOOR block, with "gap" nothing.
 The truth lists walls and door openings as segments, rooms with their polygons, doors and bed heads, the corridor and
 the shaft, all in drawing units.
@@ -131,6 +132,11 @@ def _floor(msp, spec, ox, s, door_style):
                           "corridor_doors": 0 if r.get("behind") or r.get("open") else n_doors,
                           "behind": bool(r.get("behind")), "open": bool(r.get("open")), "beds": heads})
             x = x1
+    for gl in spec.get("grid_lines") or []:                     # structural grid axes drawn across the whole plan (5.1)
+        if gl.get("x") is not None:
+            msp.add_line(P(gl["x"], -2.0), P(gl["x"], H + 2.0), dxfattribs={"layer": gl.get("layer", "center line")})
+        else:
+            msp.add_line(P(-2.0, gl["y"]), P(W + 2.0, gl["y"]), dxfattribs={"layer": gl.get("layer", "center line")})
     if spec.get("corridor_label"):
         msp.add_text(spec["corridor_label"], height=0.25 * s, dxfattribs={"layer": "A-TEXT"}).set_placement(P(W / 2 - 1.0, y0c + CORR / 2))
     msp.add_text(spec.get("title", "FIRST FLOOR PLAN"), height=1.0 * s, dxfattribs={"layer": "A-TEXT"}).set_placement(P(W / 2 - 4, -3))
