@@ -104,9 +104,15 @@ def units_reached(pipes, boxes, f):
     return n
 
 
-def is_network(report, pipes, boxes, f):
-    """(bool, units reached): the two pieces of evidence of the module docstring."""
-    if not report or not report.get("long_enough"):
-        return False, 0
+def is_network(pipes, boxes, f):
+    """(network, metres, units reached, {gas: metres}) for the drawn pipes given (those on the floors that are not in
+    an area still being asked about): the two pieces of evidence of the module docstring."""
+    by_gas = {}
+    for p in pipes:
+        by_gas[p[5]] = by_gas.get(p[5], 0.0) + math.hypot(p[2] - p[0], p[3] - p[1]) * f
+    total = sum(by_gas.values())
+    by_gas = {g: round(v, 1) for g, v in sorted(by_gas.items())}
+    if total < MIN_ASK_M:
+        return False, round(total, 1), 0, by_gas
     n = units_reached(pipes, boxes, f)
-    return n >= MIN_UNITS, n
+    return n >= MIN_UNITS, round(total, 1), n, by_gas

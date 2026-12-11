@@ -102,7 +102,7 @@ def test_a_drawn_network_is_stated_at_the_check_and_stops_the_run_at_the_enginee
     assert "drawn_pipes" not in kinds and "corridors" in kinds                   # the ordinary questions follow
 
 
-def _sheet_and_detail(doc):
+def _sheet_and_detail(doc, pipes=False):
     """A sheet frame around the floor and a plant detail drawn just above the frame, near enough to join the floor."""
     msp = doc.modelspace()
     doc.layers.add("O2")
@@ -113,6 +113,10 @@ def _sheet_and_detail(doc):
     tank = doc.blocks.new("BIG TANK 9")
     tank.add_circle((0, 0), 0.6); tank.add_line((-0.6, 0), (0.6, 0))
     msp.add_blockref("BIG TANK 9", (10.0, 19.0), dxfattribs={"layer": "O2"})
+    if pipes:                                             # plant pipework in the detail: 14 m on a gas layer, between two tanks
+        msp.add_blockref("BIG TANK 9", (14.0, 19.0), dxfattribs={"layer": "O2"})
+        for a, b in (((10, 19), (14, 19)), ((10, 19), (10, 18)), ((10, 18), (15.5, 18)), ((15.5, 18), (15.5, 20)), ((14, 19), (14, 20.2)), ((14, 20.2), (15.3, 20.2))):
+            msp.add_line(a, b, dxfattribs={"layer": "O2"})
 
 
 def test_what_lies_outside_a_floors_sheet_frame_is_a_question_and_its_blocks_wait_for_the_answer(tmp_path):
@@ -139,3 +143,24 @@ def test_what_lies_outside_a_floors_sheet_frame_is_a_question_and_its_blocks_wai
             assert any(it["code"] == "L-OUTSIDE-FLOORS" and "BIG TANK 9" in it["message"] for it in stage["items"])
     assert "floor_part" not in kinds["outside"] and "unknown_block" not in kinds["outside"]       # not part of the floor: listed, not asked
     assert "floor_part" not in kinds["floor"] and kinds["floor"].count("unknown_block") == 1      # part of the floor: the tank is asked about
+
+
+def test_pipework_of_a_detail_outside_the_sheet_is_not_a_pipe_network_of_the_floor_while_its_area_is_asked_about(tmp_path):
+    # Seen on a real drawing: until the engineer says whether the detail above the sheet is part of the floor, its plant
+    # pipework (lines on gas layers between plant blocks) must not raise "this drawing already has pipes".
+    from medgas_architect.api import run_job
+    p = str(tmp_path / "h.dxf")
+    truth = make_e5(p, save=False)
+    _sheet_and_detail(truth["doc"], pipes=True); truth["doc"].saveas(p)
+    rep = LM.check(p, tmp_path / "chk", unit="m", project=PROJECT)
+    assert rep["drawn_pipes"]["in_floors_m"] > 12 and rep["pipes_question"] is False and "drawn_pipes" not in rep["questions"]["by_kind"]
+    assert rep["questions"]["by_kind"]["floor_part"] == 1 and rep["to_ask"] == [] and rep["waiting_for_floor_part"] == 2
+    key = rep["outside_sheets"][0]["key"]
+    kinds = {}
+    for i, a in enumerate(("outside", "floor")):
+        af = tmp_path / f"a{i}.json"
+        af.write_text(json.dumps({"format": "medgas-answers/1.0", "legend": {"floor_parts": {key: a}}}))
+        run_job(p, str(tmp_path / f"o{i}"), unit="m", mode="legend", project=PROJECT, answers_file=str(af))
+        kinds[a] = [c["kind"] for c in json.loads((tmp_path / f"o{i}" / "questions.json").read_text())["cards"]]
+    assert "drawn_pipes" not in kinds["outside"]
+    assert kinds["floor"][0] == "drawn_pipes"             # he says it is part of the floor: then its pipes are asked about

@@ -251,15 +251,18 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
     from ..understand import drawn_pipes as DP
     stop = None
     dp = state.get("drawn_pipes")
-    if dp and dp.get("in_floors_m"):
-        placed = [r["bbox"] for r in recognised if (r["block"] or r["question"] or r.get("gas_clues")) and floor_of(r["at"])]
-        network, reached = DP.is_network(dp, state.get("drawn_pipe_segments") or [], placed, f)
-        gases = ", ".join(f"{g} {v['length_m']:g} m" for g, v in dp["by_gas"].items())
+    mid_of = lambda p: ((p[0] + p[2]) / 2, (p[1] + p[3]) / 2)
+    # the pipes on the floors; those in an area still being asked about (part of the floor?) wait for that answer
+    pipes_here = [p for p in state.get("drawn_pipe_segments") or [] if floor_of(mid_of(p)) and not in_waiting(mid_of(p))]
+    if dp and pipes_here:
+        placed = [r["bbox"] for r in recognised if (r["block"] or r["question"] or r.get("gas_clues")) and floor_of(r["at"]) and not in_waiting(r["at"])]
+        network, metres, reached, by_gas = DP.is_network(pipes_here, placed, f)
+        gases = ", ".join(f"{g} {v:g} m" for g, v in by_gas.items())
         a = (answers.get("drawn_pipes") or {}).get("drawing")
         if not network:
             items.append({"code": "L-GAS-LAYER-LINES", "level": "look",
                           "message": f"Lines drawn on gas layers inside the floors ({gases}) are not taken as a pipe network "
-                                     f"({'under ' + format(dp['min_ask_m'], 'g') + ' m in all' if not dp['long_enough'] else 'they reach ' + str(reached) + ' placed unit(s)'}): "
+                                     f"({'under ' + format(dp['min_ask_m'], 'g') + ' m in all' if metres < dp['min_ask_m'] else 'they reach ' + str(reached) + ' placed unit(s)'}): "
                                      "they are left out of the wall reading and nothing is asked."})
         elif a == "route_anew":
             items.append({"code": "L-DRAWN-PIPES", "level": "confirm",
@@ -270,17 +273,23 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                                             "Open the drawing with the \"Calculation only\" button on the home page." if a == "calculation_only"
                                             else "The drawing already has pipes and you chose to stop: nothing is routed.")}
         else:
-            fl0 = max(dp["by_floor"].values(), key=lambda b: (b["length_m"], b["id"]))
+            per = {}
+            for p in pipes_here:
+                e = per.setdefault(floor_of(mid_of(p)), [0.0, [min(p[0], p[2]), min(p[1], p[3]), max(p[0], p[2]), max(p[1], p[3])]])
+                e[0] += math.hypot(p[2] - p[0], p[3] - p[1])
+                e[1] = [min(e[1][0], p[0], p[2]), min(e[1][1], p[1], p[3]), max(e[1][2], p[0], p[2]), max(e[1][3], p[1], p[3])]
+            fid0 = max(sorted(per), key=lambda k: per[k][0])
+            fl0 = {"id": fid0, "bbox": per[fid0][1]}
             why.append("the drawing already has pipes: decide what to do with them")
             cards.append(_card("drawn_pipes", fl0["id"],
-                               [{"key": "drawing", "length_m": dp["in_floors_m"], "by_gas": {g: v["length_m"] for g, v in dp["by_gas"].items()},
-                                 "units_reached": reached, "floors": sorted(dp["by_floor"])}],
+                               [{"key": "drawing", "length_m": metres, "by_gas": by_gas,
+                                 "units_reached": reached, "floors": sorted(names[k] for k in per)}],
                                {"floor": fl0["id"], "bbox": _bbox_of([fl0["bbox"]], 2.0 / f), "marks": [], "regions": [], "pipes": True},
                                [{"value": "calculation_only", "text": "calculate the drawn pipes only (the Calculation-only button)"},
                                 {"value": "route_anew", "text": "ignore the drawn pipes and route anew"},
                                 {"value": "stop", "text": "stop"}], None,
                                {"answer": "not answered", "note": "nothing is routed until this is answered"},
-                               {"length_m": dp["in_floors_m"], "units_reached": reached}, 5000))
+                               {"length_m": metres, "units_reached": reached}, 5000))
 
     # ---- legend blocks in the drawing
     lb = answers.get("legend_blocks") or {}

@@ -259,6 +259,9 @@ def check(arch, out, *, unit, project=None, cache_dir=None):
         e["drawn_as"][r["name"]] = e["drawn_as"].get(r["name"], 0) + 1
     order = {b["name"]: i for i, b in enumerate(lib.blocks)}
     to_ask, outside = {}, {}
+    fr = model.get("frames") or {}
+    pending = [o["bbox"] for o in fr.get("outside_sheets") or [] if not o.get("answer")]       # areas asked about first
+    waiting = 0
     for r in rec:
         clues = r.get("gas_clues") or []
         if r["block"] or not (r["question"] or clues) or (not r["question"] and r.get("role_by_name") == "annotation"):
@@ -266,6 +269,9 @@ def check(arch, out, *, unit, project=None, cache_dir=None):
         fl = fl_of(mid(r))
         if fl is None and not r["question"]:
             outside[r["name"]] = outside.get(r["name"], 0) + 1
+            continue
+        if not r["question"] and any(b[0] <= mid(r)[0] <= b[2] and b[1] <= mid(r)[1] <= b[3] for b in pending):
+            waiting += 1                                    # asked only if the engineer says its area is part of the floor
             continue
         e = to_ask.setdefault(r["name"], {"name": r["name"], "count": 0, "kind": "legend_block" if r["question"] else "unknown_block",
                                           "reason": (r["question"] or {}).get("reason"), "clues": clues, "candidates": list(r["candidates"]),
@@ -277,7 +283,6 @@ def check(arch, out, *, unit, project=None, cache_dir=None):
     by_kind = {}
     for c in R["cards"]:
         by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + 1
-    fr = model.get("frames") or {}
     units = sum(e["count"] for e in recog.values() if e["role"] == "terminal_unit")
     rep = {"mode": "legend", "ready": True,
            "floors": [{"id": fl.id, "name": fl.name} for fl in floors],
@@ -287,7 +292,7 @@ def check(arch, out, *, unit, project=None, cache_dir=None):
            "recognised": sorted(recog.values(), key=lambda e: order[e["block"]]),
            "recognition": rec_summary(rec),
            "to_ask": sorted(to_ask.values(), key=lambda e: (e["kind"], -e["count"], e["name"])),
-           "outside_floors": [{"name": k, "count": v} for k, v in sorted(outside.items())],
+           "outside_floors": [{"name": k, "count": v} for k, v in sorted(outside.items())], "waiting_for_floor_part": waiting,
            "drawn_pipes": state.get("drawn_pipes"), "pipes_question": any(c["kind"] == "drawn_pipes" for c in R["cards"]),
            "questions": {"cards": len(R["cards"]), "by_kind": dict(sorted(by_kind.items()))},
            "kept": kept_as_placed(R, rec, lib, state),
