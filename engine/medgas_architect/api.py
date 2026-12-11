@@ -107,6 +107,8 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
         (out / "job-error.txt").write_text(traceback.format_exc(), encoding="utf-8") if out.exists() else None
         return done(message=f"the run failed: {type(ex).__name__}: {ex}")
     res["mode"] = r.get("mode")
+    if r.get("stage_cache") is not None:                 # 5.1: which stages were reused, which recomputed
+        res["stage_cache"] = r["stage_cache"]
     req = out / "agent-requests"
     res["agent"]["pending_requests"] = len(list(req.glob("*.json"))) if req.exists() else 0
     if mode == "legend":

@@ -64,7 +64,129 @@ def reserve_terminals(grid, points_by_owner, half_width_m, margin_m=0.1):
     return res
 
 
-def generate(state, plan, prefs: Prefs | None = None, *, gas_spacing_m=0.10):
+def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
+    """One floor of ``generate`` (5.1: floors are routed independently, so a floor whose inputs did not change is
+    reused from the stage cache). Returns a namespace with floors[fid], risers (this floor) and source (cell_xy)."""
+    from types import SimpleNamespace
+    fn = SimpleNamespace(floors={}, risers={}, source={})
+    grid = RoutingGrid(sp, f, prefs)
+    edges, failures = [], []
+    riser = plan["risers"].get(fid)
+    tree = set()
+    ok_base = grid.passable()
+    co = (getattr(prefs, "corridor_only", None) or {}).get(fid)      # 5.0: corridors only (legend mode)
+    corr_ok = grid.pooled_all(co["corridor"]) if co else None
+    if co:
+        ok_base = ok_base & corr_ok
+    if riser is None:
+        failures.append({"floor": fid, "what": "riser", "reason": "no riser planned for this floor"})
+        fn.floors[fid] = {"edges": edges, "failures": failures}
+        return fn
+    rcell = grid.nearest_free_main(*riser["xy"], ok_base, max_m=6.0)      # v2.1: never in an enclosed pocket
+    if rcell is None:
+        failures.append({"floor": fid, "what": "riser", "reason": "riser point not on a passable cell"})
+        fn.floors[fid] = {"edges": edges, "failures": failures}
+        return fn
+    tree.add(rcell)
+    zone_owner = {}
+    avsu_cells = [rcell]          # v2.1: no AVSU on (or within the AVSU spacing of) the riser node either
+    grid.owner[rcell] = BACKBONE; grid.axis[rcell] |= 4
+    fn.risers[fid] = {"xy": grid.xy(*rcell), "planned_xy": riser["xy"], "basis": riser["basis"],
+                       "by_gas": {g: tuple(p) for g, p in (riser.get("by_gas") or {}).items()}}   # v3.2: drawn circles
+    zones = sorted(zones_by_floor.get(fid, []), key=lambda z: (math.dist(z["avsu_xy"], riser["xy"]), z["id"]))
+    # v3.1: the cells at each terminal unit belong to its zone (no other zone's bundle through a unit's point)
+    zidx = {z["id"]: i + 1 for i, z in enumerate(zones)}
+    reserved = reserve_terminals(grid, {zidx[z["id"]]: [tuple(dem[d_].xy) for d_ in z["demands"]] for z in zones}, prefs.bundle_half_width_m)
+    reserved[rcell] = -1
+    ok_all = ok_base
+    ok_base = ok_all & (reserved < 0)
+    # source connection on the source floor
+    if plan["source"]["floor"] == fid and plan["source"]["xy"]:
+        scell = grid.nearest_free(*plan["source"]["xy"], ok_base, max_m=6.0)
+        if scell is None:
+            failures.append({"floor": fid, "what": "source", "reason": "no passable cell near the source"})
+        elif scell != rcell:
+            cells, cost = grid.path(scell, {rcell}, ok_base, own={BACKBONE})
+            if cells:
+                _add(edges, grid, cells, "backbone", "source", None, None, gases)
+                tree |= set(cells); grid.mark(cells, BACKBONE)
+            else:
+                failures.append({"floor": fid, "what": "source-riser", "reason": cost})
+        fn.source["cell_xy"] = grid.xy(*scell) if scell else None
+    for z in zones:
+        zg = z["gases"]
+        ok_base = ok_all & ((reserved < 0) | (reserved == zidx[z["id"]]))
+        acell = grid.nearest_free(*z["avsu_xy"], ok_base)
+        if acell is None:
+            failures += [{"floor": fid, "zone": z["id"], "demand": d_, "what": "avsu", "reason": "AVSU point not passable"} for d_ in z["demands"]]
+            continue
+        # an AVSU must not sit on another zone's pipes nor on/next to another AVSU (each valve its own node)
+        sep = max(1, int(math.ceil(prefs.avsu_spacing_m / (grid.cell * f))))
+        near_avsu = np.zeros(grid.shape, bool)
+        for (ar, ac) in avsu_cells:
+            near_avsu[max(0, ar - sep):ar + sep + 1, max(0, ac - sep):ac + sep + 1] = True
+        if grid.owner[acell] >= 0 or near_avsu[acell]:
+            # v2.1: an AVSU stands on its own branch, never on an existing trunk cell (a valve on the trunk would
+            # also isolate every zone fed through that cell)
+            acell = grid.nearest_free(*z["avsu_xy"], ok_base & (grid.owner < 0) & ~near_avsu, max_m=6.0)
+            if acell is None:
+                failures += [{"floor": fid, "zone": z["id"], "demand": d_, "what": "avsu", "reason": "no free cell for the AVSU"} for d_ in z["demands"]]
+                continue
+        cells, cost = grid.path(acell, tree, ok_base, own={BACKBONE})
+        if cells is None:
+            failures += [{"floor": fid, "zone": z["id"], "demand": d_, "what": "backbone", "reason": cost} for d_ in z["demands"]]
+            continue
+        _add(edges, grid, cells[::-1], "backbone", z["id"], None, None, zg)
+        tree |= set(cells); grid.mark(cells, BACKBONE)
+        zown = zone_owner.setdefault(z["id"], len(zone_owner) + 1)
+        avsu_cells.append(acell)
+        # the AVSU is a leaf of the backbone: no later backbone may join at or through it (it would then be
+        # downstream of this zone's valve). Only this zone's branches reach it, as their target.
+        tree.discard(acell)
+        grid.owner[acell] = AVSU_OWNER + zown; grid.axis[acell] |= 4
+        ztree = {acell}
+        z["avsu_cell_xy"] = grid.xy(*acell)
+        for room in sorted(z["rooms"], key=lambda r: (min(math.dist(dem[d_].xy, z["avsu_xy"]) for d_ in r["demands"]), r["region"])):
+            rid = int(room["region"][1:]) if room["region"].startswith("R") else None
+            ok = grid.passable(allow_regions=(rid,) if rid else ()) & ((reserved < 0) | (reserved == zidx[z["id"]]))
+            if co:                                   # 5.0: into the room only through its corridor door, never through a wall
+                rm = co["rooms"].get(rid)
+                ok = ok & (corr_ok | (grid.pooled_all(rm) if rm is not None else False))
+            rtree = set()
+            for d_ in sorted(room["demands"], key=lambda d_: (math.dist(dem[d_].xy, z["avsu_xy"]), d_)):
+                x = dem[d_]
+                target_xy = getattr(x, "approach", None) or x.xy        # v3.0: approach point in front of the unit
+                tcell = grid.nearest_free(*target_xy, ok, max_m=1.5)
+                if tcell is None:
+                    failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "terminal", "reason": "connection point not reachable (in structure or outside)"})
+                    continue
+                target = rtree if rtree else ztree
+                drop = _drop(grid.xy(*tcell), tuple(x.xy), getattr(x, "approach", None))
+                if _crosses(grid, drop):
+                    # v3.1: the last piece to the unit may not cross a space the engineer closes either
+                    failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "terminal",
+                                     "reason": "the only free connection side lies across a space the engineer's rules close"})
+                    continue
+                if grid.owner[tcell] >= 0 and grid.owner[tcell] != zown:
+                    failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "terminal", "reason": "connection point lies on another zone's pipe run"})
+                    continue
+                cells, cost = grid.path(tcell, target, ok, own={zown})
+                if cells is None:
+                    failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "branch", "reason": cost})
+                    continue
+                level = "room" if rtree else "zone"
+                _add(edges, grid, cells[::-1], level, z["id"], room["region"], None, x.gases)
+                rtree |= set(cells); ztree |= set(cells) if level == "zone" else set()
+                grid.mark(cells, zown)
+                end = grid.xy(*tcell)
+                edges.append({"pts": _drop(end, tuple(x.xy), getattr(x, "approach", None)), "level": "terminal", "zone": z["id"],
+                              "region": room["region"], "demand": d_, "gases": list(x.gases)})
+            ztree |= rtree
+    fn.floors[fid] = {"edges": edges, "failures": failures}
+    return fn
+
+
+def generate(state, plan, prefs: Prefs | None = None, *, gas_spacing_m=0.10, floor_hook=None):
     prefs = prefs or Prefs()
     f = state["f"]; spaces = state["spaces"]
     dem = {x.id: x for x in state["demands"]}
@@ -80,122 +202,14 @@ def generate(state, plan, prefs: Prefs | None = None, *, gas_spacing_m=0.10):
     for z in plan["zones"]:
         zones_by_floor[z["floor"]].append(z)
     floors_needed = sorted(set(plan["risers"]) | set(zones_by_floor))
+    # 5.1: ``floor_hook(fid, compute)`` may return a stored result of that floor (stage cache) or call ``compute()``
+    route_floor = (lambda fid: floor_hook(fid, lambda: _route_floor(fid, spaces[fid], f, plan, prefs, zones_by_floor, dem, gases),
+                                          dict(prefs=prefs, gases=gases, zones=zones_by_floor.get(fid, [])))) if floor_hook else None
     for fid in floors_needed:
-        sp = spaces[fid]
-        grid = RoutingGrid(sp, f, prefs)
-        edges, failures = [], []
-        riser = plan["risers"].get(fid)
-        tree = set()
-        ok_base = grid.passable()
-        co = (getattr(prefs, "corridor_only", None) or {}).get(fid)      # 5.0: corridors only (legend mode)
-        corr_ok = grid.pooled_all(co["corridor"]) if co else None
-        if co:
-            ok_base = ok_base & corr_ok
-        if riser is None:
-            failures.append({"floor": fid, "what": "riser", "reason": "no riser planned for this floor"})
-            net.floors[fid] = {"edges": edges, "failures": failures}
-            continue
-        rcell = grid.nearest_free_main(*riser["xy"], ok_base, max_m=6.0)      # v2.1: never in an enclosed pocket
-        if rcell is None:
-            failures.append({"floor": fid, "what": "riser", "reason": "riser point not on a passable cell"})
-            net.floors[fid] = {"edges": edges, "failures": failures}
-            continue
-        tree.add(rcell)
-        zone_owner = {}
-        avsu_cells = [rcell]          # v2.1: no AVSU on (or within the AVSU spacing of) the riser node either
-        grid.owner[rcell] = BACKBONE; grid.axis[rcell] |= 4
-        net.risers[fid] = {"xy": grid.xy(*rcell), "planned_xy": riser["xy"], "basis": riser["basis"],
-                           "by_gas": {g: tuple(p) for g, p in (riser.get("by_gas") or {}).items()}}   # v3.2: drawn circles
-        zones = sorted(zones_by_floor.get(fid, []), key=lambda z: (math.dist(z["avsu_xy"], riser["xy"]), z["id"]))
-        # v3.1: the cells at each terminal unit belong to its zone (no other zone's bundle through a unit's point)
-        zidx = {z["id"]: i + 1 for i, z in enumerate(zones)}
-        reserved = reserve_terminals(grid, {zidx[z["id"]]: [tuple(dem[d_].xy) for d_ in z["demands"]] for z in zones}, prefs.bundle_half_width_m)
-        reserved[rcell] = -1
-        ok_all = ok_base
-        ok_base = ok_all & (reserved < 0)
-        # source connection on the source floor
-        if plan["source"]["floor"] == fid and plan["source"]["xy"]:
-            scell = grid.nearest_free(*plan["source"]["xy"], ok_base, max_m=6.0)
-            if scell is None:
-                failures.append({"floor": fid, "what": "source", "reason": "no passable cell near the source"})
-            elif scell != rcell:
-                cells, cost = grid.path(scell, {rcell}, ok_base, own={BACKBONE})
-                if cells:
-                    _add(edges, grid, cells, "backbone", "source", None, None, gases)
-                    tree |= set(cells); grid.mark(cells, BACKBONE)
-                else:
-                    failures.append({"floor": fid, "what": "source-riser", "reason": cost})
-            net.source["cell_xy"] = grid.xy(*scell) if scell else None
-        for z in zones:
-            zg = z["gases"]
-            ok_base = ok_all & ((reserved < 0) | (reserved == zidx[z["id"]]))
-            acell = grid.nearest_free(*z["avsu_xy"], ok_base)
-            if acell is None:
-                failures += [{"floor": fid, "zone": z["id"], "demand": d_, "what": "avsu", "reason": "AVSU point not passable"} for d_ in z["demands"]]
-                continue
-            # an AVSU must not sit on another zone's pipes nor on/next to another AVSU (each valve its own node)
-            sep = max(1, int(math.ceil(prefs.avsu_spacing_m / (grid.cell * f))))
-            near_avsu = np.zeros(grid.shape, bool)
-            for (ar, ac) in avsu_cells:
-                near_avsu[max(0, ar - sep):ar + sep + 1, max(0, ac - sep):ac + sep + 1] = True
-            if grid.owner[acell] >= 0 or near_avsu[acell]:
-                # v2.1: an AVSU stands on its own branch, never on an existing trunk cell (a valve on the trunk would
-                # also isolate every zone fed through that cell)
-                acell = grid.nearest_free(*z["avsu_xy"], ok_base & (grid.owner < 0) & ~near_avsu, max_m=6.0)
-                if acell is None:
-                    failures += [{"floor": fid, "zone": z["id"], "demand": d_, "what": "avsu", "reason": "no free cell for the AVSU"} for d_ in z["demands"]]
-                    continue
-            cells, cost = grid.path(acell, tree, ok_base, own={BACKBONE})
-            if cells is None:
-                failures += [{"floor": fid, "zone": z["id"], "demand": d_, "what": "backbone", "reason": cost} for d_ in z["demands"]]
-                continue
-            _add(edges, grid, cells[::-1], "backbone", z["id"], None, None, zg)
-            tree |= set(cells); grid.mark(cells, BACKBONE)
-            zown = zone_owner.setdefault(z["id"], len(zone_owner) + 1)
-            avsu_cells.append(acell)
-            # the AVSU is a leaf of the backbone: no later backbone may join at or through it (it would then be
-            # downstream of this zone's valve). Only this zone's branches reach it, as their target.
-            tree.discard(acell)
-            grid.owner[acell] = AVSU_OWNER + zown; grid.axis[acell] |= 4
-            ztree = {acell}
-            z["avsu_cell_xy"] = grid.xy(*acell)
-            for room in sorted(z["rooms"], key=lambda r: (min(math.dist(dem[d_].xy, z["avsu_xy"]) for d_ in r["demands"]), r["region"])):
-                rid = int(room["region"][1:]) if room["region"].startswith("R") else None
-                ok = grid.passable(allow_regions=(rid,) if rid else ()) & ((reserved < 0) | (reserved == zidx[z["id"]]))
-                if co:                                   # 5.0: into the room only through its corridor door, never through a wall
-                    rm = co["rooms"].get(rid)
-                    ok = ok & (corr_ok | (grid.pooled_all(rm) if rm is not None else False))
-                rtree = set()
-                for d_ in sorted(room["demands"], key=lambda d_: (math.dist(dem[d_].xy, z["avsu_xy"]), d_)):
-                    x = dem[d_]
-                    target_xy = getattr(x, "approach", None) or x.xy        # v3.0: approach point in front of the unit
-                    tcell = grid.nearest_free(*target_xy, ok, max_m=1.5)
-                    if tcell is None:
-                        failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "terminal", "reason": "connection point not reachable (in structure or outside)"})
-                        continue
-                    target = rtree if rtree else ztree
-                    drop = _drop(grid.xy(*tcell), tuple(x.xy), getattr(x, "approach", None))
-                    if _crosses(grid, drop):
-                        # v3.1: the last piece to the unit may not cross a space the engineer closes either
-                        failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "terminal",
-                                         "reason": "the only free connection side lies across a space the engineer's rules close"})
-                        continue
-                    if grid.owner[tcell] >= 0 and grid.owner[tcell] != zown:
-                        failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "terminal", "reason": "connection point lies on another zone's pipe run"})
-                        continue
-                    cells, cost = grid.path(tcell, target, ok, own={zown})
-                    if cells is None:
-                        failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "branch", "reason": cost})
-                        continue
-                    level = "room" if rtree else "zone"
-                    _add(edges, grid, cells[::-1], level, z["id"], room["region"], None, x.gases)
-                    rtree |= set(cells); ztree |= set(cells) if level == "zone" else set()
-                    grid.mark(cells, zown)
-                    end = grid.xy(*tcell)
-                    edges.append({"pts": _drop(end, tuple(x.xy), getattr(x, "approach", None)), "level": "terminal", "zone": z["id"],
-                                  "region": room["region"], "demand": d_, "gases": list(x.gases)})
-                ztree |= rtree
-        net.floors[fid] = {"edges": edges, "failures": failures}
+        fn = route_floor(fid) if route_floor else _route_floor(fid, spaces[fid], f, plan, prefs, zones_by_floor, dem, gases)
+        net.floors.update(fn.floors); net.risers.update(fn.risers)
+        if "cell_xy" in fn.source:
+            net.source["cell_xy"] = fn.source["cell_xy"]
     assign_gases(net, dem, plan)
     return net
 

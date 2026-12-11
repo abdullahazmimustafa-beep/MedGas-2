@@ -134,14 +134,38 @@ def visual_stage(arch, out, state, project, rec, provider=None, cache_dir=None, 
     return res, {fid: v for fid, v in res["floors"].items() if v.get("status") == "read"}
 
 
-def run_stage(arch, out, state, model, project, pictures=True, recognised=None, provider=None, cache_dir=None):
+def run_stage(arch, out, state, model, project, pictures=True, recognised=None, provider=None, cache_dir=None, stage_cache=None, reading_key=None):
     out = Path(out)
     lib = library.load()
     f = state["f"]
-    rec = recognised if recognised is not None else _recognise(arch, f)
+    from . import stagecache as SCm
+    sc = stage_cache or SCm.StageCache.off()
+    if recognised is not None:
+        rec = recognised
+    else:                                               # 5.1: the legend recognition reads the drawing only
+        k_ = sc.key("recognition", f=f)
+        rec = sc.get("recognition", k_)
+        if rec is None:
+            rec = _recognise(arch, f)
+            sc.put("recognition", k_, rec)
     answers = json.loads(json.dumps((project or {}).get("legend_answers") or {}))
     learned = {"applied": [], "disputed": [], "store": None}
-    vis_res, visual = visual_stage(arch, out, state, project, rec, provider=provider, cache_dir=cache_dir, lib=lib)
+    vcache = Path(cache_dir) / "visual-replies.json" if cache_dir else Path(out) / "visual-replies.json"
+    vkey = sc.key("visual", reading=reading_key, provider=None if provider is None else str(getattr(provider, "label", type(provider).__name__)),
+                  replies=SCm.file_sha(vcache) if vcache.exists() else None, setting=(project or {}).get("visual_reading"))
+    vhit = sc.get("visual", vkey) if reading_key else None
+    if vhit is not None:                                # 5.1: the reading, the provider and its replies are the same
+        vis_res, visual = vhit["res"], vhit["visual"]
+        SCm.write_files(out, vhit["files"])
+    else:
+        vis_res, visual = visual_stage(arch, out, state, project, rec, provider=provider, cache_dir=cache_dir, lib=lib)
+        if reading_key:
+            vdir = out / "visual"
+            files = SCm.read_files(out, ["visual-reading.json"] + ([str(p_.relative_to(out)) for p_ in sorted(vdir.rglob("*.json"))] if vdir.exists() else []))
+            # stored under the key of the reply cache as it is AFTER this stage (a live reply may have been added to it)
+            vkey2 = sc.key("visual", reading=reading_key, provider=None if provider is None else str(getattr(provider, "label", type(provider).__name__)),
+                           replies=SCm.file_sha(vcache) if vcache.exists() else None, setting=(project or {}).get("visual_reading"))
+            sc.put("visual", vkey2, {"res": vis_res, "visual": visual, "files": files})
     R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project), visual=visual)
     store_path = (project or {}).get("learning_store")
     for u in R["units"] + R["proposed_units"]:
@@ -181,7 +205,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
     from .legend.recognise import summary as rec_summary
     R["items"] = R["items"] + list(vis_res.get("items") or [])     # 5.1: a floor whose visual reading failed, listed
     cards = R["cards"]
-    doc = write_questions(out, state, cards, pictures=pictures)
+    doc = write_questions(out, state, cards, pictures=pictures, sc=sc, reading_key=reading_key)
     ready = R["ready"]
     stage = {"recognised": rec_summary(rec), "rooms_with_a_legend_kind": len(R["rooms"]),
              "units_accepted": len(R["units"]), "units_proposed": len(R["proposed_units"]),
@@ -205,14 +229,15 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
                                 "cost": vis_res.get("cost", {})},
              "corridor_polygons": {k: v for k, v in (state.get("_corridor_polygons") or {}).items()}}
     _json(out / "legend-stage.json", stage)
-    res = {"R": R, "ready": ready, "stage": stage, "answers": answers, "learned": learned, "recognised": rec, "visual": visual}
+    res = {"R": R, "ready": ready, "stage": stage, "answers": answers, "learned": learned, "recognised": rec, "visual": visual,
+           "_sc": (sc, reading_key)}
     if ready:
         res["equipment"] = FLg.equipment(state, R, lib)
         res["masks"] = FLg.corridor_masks(state, R)
     return res
 
 
-def write_questions(out, state, cards, pictures=True, only=None):
+def write_questions(out, state, cards, pictures=True, only=None, sc=None, reading_key=None):
     """``questions.json`` (stage "legend") with ``cards`` in asking order and the pictures of ``only`` (ids; None = all)."""
     out = Path(out)
     by_kind = {}
@@ -227,9 +252,24 @@ def write_questions(out, state, cards, pictures=True, only=None):
     _json(out / "questions.json", doc)
     if pictures:
         (out / "questions").mkdir(exist_ok=True)
+        from . import stagecache as SCm
+        sc = sc or SCm.StageCache.off()
+        rasters = {}
         for c in cards:
             if only is None or c["id"] in only:
-                picture(c, state, out / c["image"])
+                if sc.on and reading_key:               # 5.1: a picture whose card and floor raster are unchanged is reused
+                    fid = c["picture"]["floor"]
+                    if fid not in rasters:
+                        rasters[fid] = SCm.space_digest(state["spaces"][fid]) if fid in state["spaces"] else None
+                    k_ = sc.key("picture", reading=reading_key, card=c, raster=rasters[fid])
+                    hit = sc.get("picture", k_)
+                    if hit is not None:
+                        SCm.write_files(out, hit)
+                        continue
+                    picture(c, state, out / c["image"])
+                    sc.put("picture", k_, SCm.read_files(out, [c["image"], c["image"][:-4] + ".json"]))
+                else:
+                    picture(c, state, out / c["image"])
     state.pop("_seg_array", None)
     return doc
 
@@ -249,7 +289,8 @@ def recovery(out, state, stage, net, prefs=None, pictures=True):
     if not new:
         return []
     R["cards"] = R["cards"] + new
-    doc = write_questions(out, state, R["cards"], pictures=pictures, only={c["id"] for c in new})
+    sc_, rk_ = stage.get("_sc") or (None, None)
+    doc = write_questions(out, state, R["cards"], pictures=pictures, only={c["id"] for c in new}, sc=sc_, reading_key=rk_)
     stage["stage"]["questions"] = doc["summary"]
     stage["stage"]["after_routing"] = [{"id": c["id"], "kind": c["kind"], "floor": c["floor"], "cause": c["recovery"]["cause"],
                                         "units": c["recovery"]["units"]} for c in new]

@@ -307,7 +307,18 @@
   const CHECK_LEVEL = { fix: 'bad', confirm: 'warn', info: 'info' };
 
   // Everything one run has to say, in the fixed order of the result panel.
-  function summary(run, opts) { return withText(summary0(run, opts)); }
+  // engine 5.1: the project's stage cache: what this run reused and what it recomputed after the last answers
+  const CACHE_NAME = { reading: 'القراءة', recognition: 'تعرّف البلوكات', visual: 'القراءة البصرية', picture: 'صور الأسئلة', tail: 'الحساب والتصدير والتحقق' };
+  function cacheName(n) {
+    const m = /^routing:(.+)$/.exec(n);
+    return m ? tr('مسارات الطابق {0}', [m[1]]) : (CACHE_NAME[n] ? tr(CACHE_NAME[n]) : n);
+  }
+  function cacheText(c) {
+    if (!c || !c.on) return '';
+    const r = (c.reused || []).map(cacheName), d = (c.recomputed || []).map(cacheName);
+    return tr('أُعيد استعماله: {0}. أُعيد حسابه: {1}.', [r.length ? r.join(tr('، ')) : tr('لا شيء'), d.length ? d.join(tr('، ')) : tr('لا شيء')]);
+  }
+  function summary(run, opts) { const s = withText(summary0(run, opts)); s.cache = cacheText(run && run.result && run.result.stage_cache); return s; }
   function summary0(run, opts) {
     const hasKey = !!(opts && opts.hasKey);
     const r = (run && run.result) || {};
@@ -544,7 +555,7 @@
   const LEGEND_ROLE = { terminal_unit: tr('وحدة مخارج'), valve_box: tr('صندوق صمامات'), line_valve: tr('صمام خط'), plant: tr('محطة'), shaft_mark: tr('علامة صاعد'), panel: tr('لوحة') };
   const LEGEND_EVIDENCE = { name: tr('بالاسم نفسه'), 'normalised name': tr('بالاسم بعد توحيد كتابته'), 'alias name': tr('باسم قديم للبلوك نفسه'),
     'alias name (content close to the legend\'s)': tr('باسم قديم، والرسم قريب من القياسي'), fingerprint: tr('بالشكل والمحتوى'), engineer: tr('بجوابك') };
-  const api = { LEGEND_ROLE, LEGEND_EVIDENCE, legendOf, legendBlock, STATIONS, SKIPPED, NO_KEY, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, engineAsks, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
+  const api = { cacheText, LEGEND_ROLE, LEGEND_EVIDENCE, legendOf, legendBlock, STATIONS, SKIPPED, NO_KEY, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, engineAsks, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGStages = api;
 })(typeof window !== 'undefined' ? window : globalThis);

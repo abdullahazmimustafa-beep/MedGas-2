@@ -74,10 +74,30 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                                         "(see rules/README.md) or set its status to draft.\n")
         _json(out / "checkpoints.json", [{"stage": "rules", "stopped": True, "reason": str(ex)}])
         return {"stopped": {"stage": "rules", "reason": str(ex)}}
+    from . import stagecache as SCm
+    # 5.1: the project's stage cache (owner's requirement of 2026-12-11 22:13): what a round of answers did not change is
+    # reused; on only with a cache folder, never with maps (their pictures are not stored) or when the project says no
+    sc = SCm.StageCache(cache_dir if (cache_dir and not maps and project.get("stage_cache", True)) else None, arch, SCm.engine_identity())
+    rkey = sc.key("reading", unit=unit, project={k: project.get(k) for k in SCm.READING_KEYS},
+                  provider=None if provider is None else str(getattr(provider, "label", type(provider).__name__)),
+                  decisions=SCm.file_sha(decisions) if decisions and Path(decisions).exists() else None)
     if resume_from == "plan" and (out / "state.pkl").exists():
         model = json.loads((out / "understanding.json").read_text())      # v2.1: reuse the saved understanding
     else:
-        model = understand(arch, out, unit=unit, project=project, provider=provider, decisions_file=decisions, cache_dir=cache_dir, maps=maps)
+        hit = sc.get("reading", rkey)
+        if hit is not None:
+            SCm.write_files(out, hit["files"])
+            from .understand import rooms as _RM
+            _RM.LABEL_OVERRIDES.clear(); _RM.LABEL_OVERRIDES.update(hit["globals"]["overrides"])
+            _RM.LABEL_SOURCE.clear(); _RM.LABEL_SOURCE.update(hit["globals"]["source"])
+            _RM.TAG_NAME_IDS.clear(); _RM.TAG_NAME_IDS |= set(hit["globals"]["tags"])
+            model = hit["model"]
+        else:
+            model = understand(arch, out, unit=unit, project=project, provider=provider, decisions_file=decisions, cache_dir=cache_dir, maps=maps)
+            from .understand import rooms as _RM
+            sc.put("reading", rkey, {"files": SCm.read_files(out, ["understanding.json", "preflight.json", "demand-registry.json", "state.pkl"]),
+                                     "model": model, "globals": {"overrides": dict(_RM.LABEL_OVERRIDES), "source": dict(_RM.LABEL_SOURCE),
+                                                                 "tags": sorted(_RM.TAG_NAME_IDS)}})
     cp.append({"stage": "understand", "s": round(time.time() - t0, 1), "summary": model["registry_summary"]})
     if stop_after == "understand":
         _json(out / "checkpoints.json", cp); return {"understanding": model}
@@ -98,7 +118,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         # 5.0: recognise or propose the standard blocks, ask, and route only what the engineer (or an exactly matching
         # learned answer) settled; the accepted items become the equipment the marked-drawing path reads
         from . import legend_mode as LMod
-        stage = LMod.run_stage(arch, out, state, model, project, pictures=project.get("question_pictures", True), provider=provider, cache_dir=cache_dir)
+        stage = LMod.run_stage(arch, out, state, model, project, pictures=project.get("question_pictures", True), provider=provider, cache_dir=cache_dir,
+                               stage_cache=sc, reading_key=rkey)
         cp.append({"stage": "legend", "s": round(time.time() - t, 1), "ready": stage["ready"], "questions": stage["stage"]["questions"]})
         if not stage["ready"]:
             why = "; ".join(stage["stage"]["why_not_ready"]) or "no unit was accepted"
@@ -108,7 +129,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                 reason["reason"] = "INCOMPLETE: " + stage["stage"]["stop"]["reason"]
             cp.append(reason); _json(out / "checkpoints.json", cp)
             _json(out / "legend-result.json", {"status": "INCOMPLETE", "headline": reason["reason"], "stage": stage["stage"]})
-            return {"understanding": model, "legend": stage["stage"], "stopped": reason, "mode": "legend"}
+            _json(out / "stage-cache.json", sc.report())
+            return {"understanding": model, "legend": stage["stage"], "stopped": reason, "mode": "legend", "stage_cache": sc.report()}
         eq, equipment = stage["equipment"], True
         t = time.time()
     mode = "legend" if legend else ("equipment" if equipment else "auto-planned")
@@ -172,7 +194,33 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         if stop_after == "plan":
             _json(out / "plan.json", P); _json(out / "checkpoints.json", cp); return {"plan": P, "mode": mode}
     t = time.time()
-    N = generate(state, P, prefs, gas_spacing_m=project.get("gas_spacing_m", 0.10))
+    glob_ans = {k: (project.get("legend_answers") or {}).get(k) for k in SCm.GLOBAL_ANSWERS}
+
+    def floor_hook(fid, compute, ctx):
+        """5.1: one floor's routing, reused when every input it reads is identical (stagecache.py)."""
+        import copy as _copy
+        sp = state["spaces"][fid]
+        pf = _copy.copy(ctx["prefs"])
+        co = (getattr(pf, "corridor_only", None) or {}).get(fid)
+        pf.corridor_only = {fid: co} if co else None
+        inside = lambda x, y: (lambda r, c: 0 <= r < sp.shape[0] and 0 <= c < sp.shape[1] and sp.labels[r, c] > 0)(*sp.cell_of(x, y))
+        pf.unit_xy = [p for p in (pf.unit_xy or []) if inside(*p)]
+        ids = {tid for r in sp.regions.values() for tid, _ in r.labels}
+        pf.label_xy = {k: v for k, v in (pf.label_xy or {}).items() if k in ids}
+        dem = {x.id: x for x in state["demands"]}
+        zd = sorted({d_ for z in ctx["zones"] for d_ in z["demands"]})
+        key = sc.key("routing", floor=fid, reading=rkey, answers=glob_ans, zones=ctx["zones"], riser=P["risers"].get(fid),
+                     source=P["source"], demands=[dem[d_] for d_ in zd if d_ in dem], space=SCm.space_digest(sp), prefs=pf, gases=ctx["gases"])
+        hit = sc.get(f"routing:{fid}", key)
+        if hit is not None:
+            for z in ctx["zones"]:
+                if z["id"] in hit["avsu"]:
+                    z["avsu_cell_xy"] = hit["avsu"][z["id"]]
+            return hit["fn"]
+        fn = compute()
+        sc.put(f"routing:{fid}", key, {"fn": fn, "avsu": {z["id"]: z["avsu_cell_xy"] for z in ctx["zones"] if "avsu_cell_xy" in z}})
+        return fn
+    N = generate(state, P, prefs, gas_spacing_m=project.get("gas_spacing_m", 0.10), floor_hook=floor_hook if sc.on else None)
     if legend:                                 # 5.0: every block checked service by service; COMPLETE / INCOMPLETE first
         from .validate import completeness as CPL
         # 5.1: what the router could not reach is asked again in this run (riser, valve box, way into a room)
@@ -184,6 +232,25 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     _json(out / "plan.json", P)
     _json(out / "network.json", network_json(N))
     cp.append({"stage": "generate", "s": round(time.time() - t, 1), "failures": sum(len(v["failures"]) for v in N.floors.values())})
+    name = _slug(Path(arch).stem) or "drawing"
+    dxf_out = out / f"{name}-MGA.dxf"
+    xlsx_out = out / f"{name}-MGA.xlsx"
+    tail_files = [dxf_out.name, xlsx_out.name, "calculation.json", "validation.json", "independent-verification.json", "check-items.json",
+                  "rules-report.json", "legend-result.json", "plan.json"]
+    tkey = sc.key("tail", reading=rkey, plan=P, network=network_json(N), demands=state["demands"],
+                  spaces={k: SCm.space_digest(v) for k, v in state["spaces"].items()}, book=SCm.digest([book.path, [r.__dict__ for r in book.rules]]),
+                  project={k: v for k, v in project.items() if k not in ("legend_answers", "learning_store", "learning_key", "learning_date", "question_pictures")},
+                  stage=None if not legend else stage["stage"], equipment=bool(equipment), legend=bool(legend))
+    hit = sc.get("tail", tkey)
+    if hit is not None:                        # 5.1: nothing the calculation and the export read has changed
+        SCm.write_files(out, hit["files"])
+        P, C, V, IV, CHK, legend_res = hit["P"], hit["C"], hit["V"], hit["IV"], hit["CHK"], hit["legend_res"]
+        cp.append({"stage": "calculate+export+verify", "reused": True})
+        cp.append({"stage": "total", "s": round(time.time() - t0, 1)})
+        _json(out / "checkpoints.json", cp)
+        _json(out / "stage-cache.json", sc.report())
+        return {"understanding": model, "plan": P, "network": N, "calculation": C, "validation": V, "independent": IV, "check": CHK,
+                "dxf": dxf_out, "xlsx": xlsx_out, "mode": mode, "legend": legend_res, "stage_cache": sc.report()}
     t = time.time()
     from .rules import sizing as _SZ
     C = calculate(state, P, N, sizing=_SZ.rules_of(book) if equipment else None)
@@ -192,9 +259,6 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         P["rule_violations"] = [{"rule": r_["id"], "what": r_["type"], **loc} for r_ in check_rules(book, state, P, N, calc=C)
                                 if r_["status"] == "FAIL" for loc in r_["locations"]]
     cp.append({"stage": "calculate", "s": round(time.time() - t, 1), "issues": len(C["issues"])})
-    name = _slug(Path(arch).stem) or "drawing"
-    dxf_out = out / f"{name}-MGA.dxf"
-    xlsx_out = out / f"{name}-MGA.xlsx"
     t = time.time()
     # v2.1: the extracted drawing is not needed to write the DXF; release it while the (possibly very large)
     # original drawing is loaded for writing, then reload the saved state
@@ -256,10 +320,12 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                       "export": P["legend"].get("export"), "recommended_answers": P["legend"]["recommended"]}
         _json(out / "legend-result.json", legend_res)
         _json(out / "plan.json", P)
+    sc.put("tail", tkey, {"files": SCm.read_files(out, tail_files), "P": P, "C": C, "V": V, "IV": IV, "CHK": CHK, "legend_res": legend_res})
     cp.append({"stage": "total", "s": round(time.time() - t0, 1)})
     _json(out / "checkpoints.json", cp)
+    _json(out / "stage-cache.json", sc.report())
     return {"understanding": model, "plan": P, "network": N, "calculation": C, "validation": V, "independent": IV, "check": CHK,
-            "dxf": dxf_out, "xlsx": xlsx_out, "mode": mode, "legend": legend_res}
+            "dxf": dxf_out, "xlsx": xlsx_out, "mode": mode, "legend": legend_res, "stage_cache": sc.report()}
 
 
 def resume_after_export(arch, out, *, project=None, maps=True):

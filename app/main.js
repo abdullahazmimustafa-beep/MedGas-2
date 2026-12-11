@@ -561,6 +561,12 @@ function questionsOf(projectId, runId) {
 // ---------- IPC ----------
 function handlers() {
   // language switch: a reload started here is not a page navigation, so the will-navigate guard does not cancel it
+  // engine 5.1: "recalculate everything": the project's stage cache (<project>/cache/stages) is removed; the drawing's
+  // extraction and the agent's replies stay (they hold no answer)
+  ipcMain.handle('cache:clearStages', async (e, projectId) => {
+    if (!safeId(projectId)) return { ok: false, error: 'project' };
+    try { fs.rmSync(path.join(dataDir(), 'projects', projectId, 'cache', 'stages'), { recursive: true, force: true }); return { ok: true }; } catch (ex) { return { ok: false, error: String(ex.message || ex) }; }
+  });
   ipcMain.handle('window:reload', async () => { if (win && !win.isDestroyed()) win.webContents.reload(); return true; });
   // "show the problem on the drawing": a cropped picture of the drawing this run used, around one element (runner/preview.py)
   ipcMain.handle('preview:show', async (e, projectId, runId, item) => {

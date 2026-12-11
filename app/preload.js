@@ -6,6 +6,7 @@ const on = (ch) => (fn) => { ipcRenderer.on(ch, (e, payload) => fn(payload)); };
 contextBridge.exposeInMainWorld('medgas', {
   info: call('app:info'),
   reloadWindow: call('window:reload'),
+  clearStageCache: call('cache:clearStages'),     // engine 5.1: "recalculate everything" (the project's stage cache)
   settings: call('settings:get'),
   setSettings: call('settings:set'),
   setKey: call('key:set'),

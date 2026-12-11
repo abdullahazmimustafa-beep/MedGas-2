@@ -309,6 +309,11 @@
     const stop = stopBlock(s);
     if (stop) box.append(h('div', { class: 'pbody' }, stop));
     else if (s.done) box.append(h('p', { class: 'pbody runmsg' }, s.done.text));     // task M: "done with N items to check"
+    if (s.cache) box.append(h('div', { class: 'pbody small muted cachebar' }, h('span', {}, s.cache), ' ',
+      h('button', { class: 'linkish', disabled: busy, onclick: async () => {
+        const x = await C.api.clearStageCache(p.id);
+        if (x && x.ok) { C.toast(tr('مُسحت النتائج المحفوظة: التشغيل التالي يعيد حساب كل شيء.')); act(p, run, 'draw'); } else C.toast(tr('تعذّر مسح النتائج المحفوظة.'), true);
+      } }, tr('أعد حساب كل شيء'))));
     const computed = COMPUTED.includes(kind) && !stop && run.result && run.result.status !== 'problems';
     const cover = computed ? h('div', { class: 'cover-slot' }) : null;
     if (cover) box.append(cover);
