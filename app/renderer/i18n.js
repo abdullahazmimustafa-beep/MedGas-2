@@ -1085,6 +1085,7 @@
  "و{0} بندًا آخر في ورقة Completeness في ملف Excel.": "And {0} more items in the sheet Completeness of the Excel file.",
  "أحجام الأنابيب مكتوبة على طبقة MG-LABEL في ملف DXF: أطفئ الطبقة أو أشعلها في AutoCAD. ما لم يتّسع له مكان بلا تداخل موجود في ملف Excel.": "Pipe sizes are written on layer MG-LABEL of the DXF file: turn the layer off or on in AutoCAD. Labels with no room without overlap are in the Excel file.",
  "ينتظر أجوبتك": "Waiting for your answers",
+ "تجريبي — يعمل على رسمات القوالب الثابتة": "experimental — for drawings with the standard blocks",
 };
   const KEY = 'medgas.lang';
   let lang = 'ar';

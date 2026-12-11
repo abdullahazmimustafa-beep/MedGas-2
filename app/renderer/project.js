@@ -235,7 +235,7 @@
   // ---------- actions ----------
   function act(p, run, action) {
     const meta = run.meta || {}, r = run.result || {};
-    const bundle = C.defaultBundle();
+    const bundle = C.engineFor(p);
     switch (action) {
       case 'check': return C.launch({ projectId: p.id, kind: 'check', bundleName: 'medgas-architect', bundleVersion: (meta.bundle && meta.bundle.version) || (bundle && bundle.version), chain: true });
       case 'draw': return C.launch({ projectId: p.id, kind: 'draw', bundleName: 'medgas-architect', bundleVersion: bundle && bundle.version, useAgent: !!C.state.settings.hasKey, chain: true });
@@ -256,8 +256,8 @@
   function rerunRow(p, run, kind) {
     const h = C.h;
     const list = C.architect();
-    const def = C.defaultBundle();
-    const sel = h('select', { 'aria-label': tr('إصدار المحرّك') }, list.map((b) => h('option', { value: b.version, selected: def && b.version === def.version }, tr('المحرّك {0}', [b.version]))));
+    const def = C.engineFor(p);
+    const sel = h('select', { 'aria-label': tr('إصدار المحرّك') }, list.map((b) => h('option', { value: b.version, selected: def && b.version === def.version }, tr('المحرّك {0}', [b.version]) + (b.experimental ? ' · ' + tr('تجريبي — يعمل على رسمات القوالب الثابتة') : ''))));
     const agent = h('input', { type: 'checkbox', id: 'rr-agent', checked: !!C.state.settings.hasKey, disabled: !C.state.settings.hasKey });
     const row = h('div', { class: 'rerun', hidden: true },
       sel, kind === 'draw' ? h('label', { class: 'switch' }, agent, tr(' مع الـ agent')) : null,
@@ -418,7 +418,7 @@
       wrap.replaceChildren(...[
         h('header', { class: 'ph' }, h('div', {}, h('h1', {}, p.name),
           h('div', { class: 'meta' }, h('span', {}, tr('الرسمة '), h('span', { class: 'mono' }, base(p.original))), h('span', {}, tr('الوحدة '), h('span', { class: 'mono' }, p.unit)),
-            h('span', {}, p.beds ? tr('{0} سريرًا', [p.beds]) : tr('عدد الأسرّة لم يُدخل')), C.defaultBundle() ? h('span', {}, tr('التشغيل القادم بالمحرّك {0}', [C.defaultBundle().version])) : null))),
+            h('span', {}, p.beds ? tr('{0} سريرًا', [p.beds]) : tr('عدد الأسرّة لم يُدخل')), C.engineFor(p) ? h('span', {}, tr('التشغيل القادم بالمحرّك {0}', [C.engineFor(p).version])) : null))),
         pipe(st.states, st.current, { times: S.times(runs), selected: station, running: job ? S.stationOf(job.kind) : null, onPick: (key) => { if (st.states[key].run) { pick = st.states[key].run.id; draw(); } } }),
         job ? h('div', { class: 'runningbar' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }), S.RUN_NAME[job.kind] || '',
           run ? null : h('span', { class: 'muted' }, tr(' · ستظهر النتيجة عند اكتمال هذا التشغيل')),
@@ -431,7 +431,7 @@
   }
   function emptyPanel(p) {
     const h = C.h;
-    const b = C.defaultBundle();
+    const b = C.engineFor(p);
     return h('section', { class: 'panel' }, h('header', { class: 'phd' }, h('h2', {}, tr('لم يُشغَّل شيء بعد'))),
       h('div', { class: 'next' }, h('div', { class: 'q' }, h('b', {}, tr('ابدأ بفحص الرسمة: هو الخطوة الأولى دائمًا.')), h('span', {}, tr('ثم يكمل وحده: الأسئلة إن وُجدت، فالرسم والحساب، فملف التعديل. يتوقف حيث يلزم قرارك.'))),
         withWho(h('button', { class: 'primary', disabled: C.state.info.busy || !b, onclick: () => C.launch({ projectId: p.id, kind: 'check', bundleName: 'medgas-architect', bundleVersion: b && b.version, chain: true }) }, tr('ابدأ: افحص الرسمة')), 'chain', { agent: !!C.state.settings.hasKey })));

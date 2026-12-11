@@ -88,7 +88,7 @@
     const title = h('input', { type: 'text', class: 'np-title', value: d.name || '', placeholder: tr('اسم المشروع'), 'aria-label': tr('اسم المشروع') });
     const unitBtns = state.info.units.map((u) => h('button', { class: 'np-unit', 'data-u': u, 'aria-pressed': d.unit === u ? 'true' : 'false', onclick: () => { d.unit = u; unitBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.u === u ? 'true' : 'false')); refreshSteps(); } }, u));
     const beds = h('input', { type: 'number', min: '1', step: '1', value: d.beds || '', placeholder: tr('اختياري'), id: 'npBeds', class: 'np-beds' });
-    const bundle = h('select', { 'aria-label': tr('إصدار المحرّك') }, list.map((b) => h('option', { value: b.version, selected: def && b.version === def.version }, `${b.name} ${b.version}`)));
+    const bundle = h('select', { 'aria-label': tr('إصدار المحرّك') }, list.map((b) => h('option', { value: b.version, selected: def && b.version === def.version }, `${b.name} ${b.version}` + (b.experimental ? ' · ' + tr('تجريبي — يعمل على رسمات القوالب الثابتة') : ''))));
     const agent = h('input', { type: 'checkbox', id: 'useAgent', checked: !!state.settings.hasKey });
     const startBtn = h('button', { class: 'primary np-go' }, tr('ابدأ: الفحص والأسئلة ثم الرسم والحساب'));
     const fit = () => { const n = title.value.length; title.style.fontSize = (n > 44 ? 20 : n > 30 ? 26 : n > 20 ? 32 : 38) + 'px'; title.title = title.value; };
@@ -155,7 +155,7 @@
       if (!list.length) return toast(tr('لا توجد حزمة منصَّبة.'), true);
       if (agent.checked && !state.settings.hasKey) return toast(ERR['no-key'], true);
       startBtn.disabled = true;
-      const r = await api.createProject(Object.assign({ name: d.name, drawing: d.drawing, unit: d.unit, beds: d.beds }, legendOf() ? { mode: 'legend' } : {}));
+      const r = await api.createProject(Object.assign({ name: d.name, drawing: d.drawing, unit: d.unit, beds: d.beds, bundle: { name: 'medgas-architect', version: bundle.value } }, legendOf() ? { mode: 'legend' } : {}));   // the project keeps this engine
       if (!r.ok) { startBtn.disabled = false; return toast(errText(r), true); }
       const j = await api.startJob({ projectId: r.project.id, kind: 'check', bundleName: 'medgas-architect', bundleVersion: bundle.value, chain: true, chainAgent: agent.checked });
       state.draft = {};

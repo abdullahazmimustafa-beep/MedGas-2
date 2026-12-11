@@ -60,7 +60,7 @@
   function defaultBundle() {
     const list = architect();
     const d = state.settings && state.settings.defaultBundle;
-    return (d && list.find((b) => b.name === d.name && b.version === d.version)) || list[list.length - 1] || null;
+    return window.MGEngines.pickDefault(list, d);    // with none saved: the newest engine the feed does not mark experimental (engines.js)
   }
   async function refresh() {
     [state.info, state.settings, state.bundles] = await Promise.all([api.info(), api.settings(), api.bundles()]);
@@ -73,7 +73,9 @@
     void b;
   }
 
-  const ctxReady = () => { const c = { h, api, state, view, go, toast, errText, ERR, launch, fmtDate, fmtTime, defaultBundle, architect }; window.MGDetails.init(c); window.MGViewer.init(c); window.MGProblems.init(c); window.MGProject.init(c); window.MGQuestions.init(c); window.MGTakeoff.init(c); window.MGLearned.init(c); };
+  // the engine a project's next run uses: the one it was created with (engines.js), else the default
+  const engineFor = (p) => window.MGEngines.engineFor(p, architect(), state.settings && state.settings.defaultBundle);
+  const ctxReady = () => { const c = { h, api, state, view, go, toast, errText, ERR, launch, fmtDate, fmtTime, defaultBundle, architect, engineFor }; window.MGDetails.init(c); window.MGViewer.init(c); window.MGProblems.init(c); window.MGProject.init(c); window.MGQuestions.init(c); window.MGTakeoff.init(c); window.MGLearned.init(c); };
   // ---------- navigation ----------
   const routes = { start: viewStart, rules: viewRules, new: viewNew, projects: (x) => window.MGProject.viewProjects(x), project: (x) => window.MGProject.viewProject(x), run: (x) => window.MGProject.viewRun(x), questions: (x) => window.MGQuestions.view(x), settings: viewSettings,
     learned: () => window.MGLearned.view(),           // engine 5.0: what the app learned (learned.js)
@@ -228,7 +230,7 @@
       toast(r.stored === 'keychain' ? tr('حُفظ الرمز في خزنة النظام.') : tr('خزنة النظام غير متاحة: الرمز يبقى لهذه الجلسة فقط.')); go('settings');
     } }, tr('احفظ الرمز'));
     const engines = architect();
-    const engineSel = h('select', { 'aria-label': tr('المحرّك الافتراضي') }, engines.map((b) => h('option', { value: b.version, selected: def && def.version === b.version }, tr('المحرّك {0}', [b.version]))));
+    const engineSel = h('select', { 'aria-label': tr('المحرّك الافتراضي') }, engines.map((b) => h('option', { value: b.version, selected: def && def.version === b.version }, tr('المحرّك {0}', [b.version]) + (b.experimental ? ' · ' + tr('تجريبي — يعمل على رسمات القوالب الثابتة') : ''))));
     const wrap = h('div', { class: 'wrap' },
       h('header', { class: 'ph' }, h('div', {}, h('h1', {}, tr('الإعدادات')), h('div', { class: 'meta' }, h('span', {}, tr('التطبيق {0}', [state.info.version])), h('span', {}, state.info.platform === 'darwin' ? 'macOS' : state.info.platform === 'win32' ? 'Windows' : state.info.platform), h('span', {}, tr('الذاكرة {0} غيغابايت', [state.info.memoryGb]))))),
       group(tr('اللغة'), tr('لغة واجهة التطبيق. ملفات النتائج (Excel وDXF) تبقى بلغتها.'),

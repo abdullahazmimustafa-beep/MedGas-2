@@ -136,10 +136,15 @@ async function repoFile(file) {
 }
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const { newer } = require('./lib/version');                  // is version a newer than b (dotted, pre-releases below the release)
+const ENG = require('./renderer/engines.js');               // experimental flags of the feed, default engine, a project's engine
+// the feed's flags per engine (experimental) as of the last feed read: the engine lists and the default use them
+const engineFlagsFile = () => path.join(dataDir(), 'engine-flags.json');
+function saveEngineFlags(feed) { try { writeJson(engineFlagsFile(), ENG.flagsFromFeed(feed)); } catch (e) { /* the lists then show no flags */ } }
 async function readFeed() {
   let feed;
   try { feed = JSON.parse((await repoFile('updates.json')).toString('utf8')); } catch (e) { if (e instanceof UpdateError) throw e; throw new UpdateError('feed', 'updates.json is not valid JSON'); }
   if (!feed || feed.format !== 'medgas-updates/1' || !Array.isArray(feed.bundles)) throw new UpdateError('feed', 'unknown feed format');
+  saveEngineFlags(feed);                              // every feed read refreshes the engines' experimental flags
   return feed;
 }
 const platformKey = () => `${process.platform}-${process.arch}`;
@@ -225,7 +230,7 @@ function getProject(id) {
   }) : [];
   return p;
 }
-function createProject({ name, drawing, unit, beds, mode }) {
+function createProject({ name, drawing, unit, beds, mode, bundle }) {
   if (!UNITS.includes(unit)) return { ok: false, error: 'unit' };
   if (!drawing || !fs.existsSync(drawing) || path.extname(drawing).toLowerCase() !== '.dxf') return { ok: false, error: 'dxf' };
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
@@ -236,6 +241,7 @@ function createProject({ name, drawing, unit, beds, mode }) {
   fs.copyFileSync(drawing, copy);                     // the engineer's own file is never opened for writing
   const p = { id, name: String(name || path.basename(drawing, '.dxf')).slice(0, 120), created: new Date().toISOString(),
     drawing: copy, original: drawing, unit, beds: beds ? Number(beds) : null };
+  if (bundle && safeId(bundle.name) && safeId(bundle.version)) p.bundle = { name: String(bundle.name), version: String(bundle.version) };   // the engine it was created with: kept for its runs
   if (mode === 'legend') p.mode = 'legend';           // engine 5.0: the drawing is run in legend mode (its draws ask the legend questions)
   writeJson(path.join(d, 'project.json'), p);
   return { ok: true, project: p };
@@ -759,7 +765,7 @@ function handlers() {
   ipcMain.handle('token:clear', async () => clearToken());
   ipcMain.handle('updates:check', async () => checkUpdates());
   ipcMain.handle('updates:downloadApp', async () => downloadAppUpdate());
-  ipcMain.handle('bundles:list', async () => (await listBundles()).map((b) => Object.assign({}, b, { asks: asksQuestions(b), legend: hasLegend(b) })));   // asks: the engine has the questions (4.0 on)
+  ipcMain.handle('bundles:list', async () => ENG.withFlags((await listBundles()).map((b) => Object.assign({}, b, { asks: asksQuestions(b), legend: hasLegend(b) })), readJson(engineFlagsFile(), {})));   // asks: the engine has the questions (4.0 on)
   ipcMain.handle('bundles:install', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'ZIP', extensions: ['zip'] }] });
     if (r.canceled || !r.filePaths[0]) return { ok: false, cancelled: true };
