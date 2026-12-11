@@ -16,6 +16,9 @@
 // (engine answers-1.0 schema, plan/proposals.py): frames [{bbox_m, answer}], corridors [{floor, region, signature,
 // corridor}], risers {floor name: {xy_m, basis} | "none"}, unit_capacity {block: integer}, and {subject: value} for
 // legend_blocks, room_blocks, unit_places, valve_boxes. A legend card with a suggestion may be accepted as proposed.
+// A card that offers a click on its picture (card.pick, kind "point": the riser card) also takes
+//   point            {action: 'point', key, point: [x, y]}  the point clicked, in drawing coordinates (the picture's own
+//                    transform), written {kind: 'riser', floor: key, point, source: 'engineer-click'}; the engine checks it
 'use strict';
 
 const FORMAT = 'medgas-answers/1.0';
@@ -26,6 +29,8 @@ const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_plac
 const LEGEND_PARTS = LEGEND_LISTS.concat(LEGEND_MAPS);
 const isLegend = (card) => LEGEND_PARTS.includes(card && card.writes);
 const NOTE_MAX = 2000;
+const CLICK = 'engineer-click';
+const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && Number.isFinite(v));
 
 const emptyAnswers = () => ({ format: FORMAT, symbols: {}, labels: {}, regions: [], crossing: [], notes: [] });
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -57,6 +62,8 @@ function putLegend(a, card, s, value) {
   } else if (w === 'frames') {
     L.frames = (L.frames || []).filter((x) => !sameBox(x.bbox_m, s.bbox_m));
     L.frames.push({ bbox_m: s.bbox_m, answer: value });
+  } else if (w === 'risers' && isObj(value) && value.source === CLICK) {
+    L.risers = Object.assign({}, L.risers, { [s.key]: value });
   } else if (w === 'risers') {
     const o = optionOf(card, value);
     L.risers = Object.assign({}, L.risers, { [s.key]: value === 'none' || !o || !o.xy_m ? 'none' : { xy_m: o.xy_m, basis: String(o.text || 'answered by the engineer').replace(/: the corridor point beside it$/, '') } });
@@ -78,6 +85,7 @@ function legendValue(a, card, s) {
   if (w === 'corridors') { const x = (L.corridors || []).find(answeredRoom(s)); return x ? (x.corridor ? 'corridor' : 'not corridor') : undefined; }
   if (w === 'frames') { const x = (L.frames || []).find((y) => sameBox(y.bbox_m, s.bbox_m)); return x ? x.answer : undefined; }
   const v = (L[w] || {})[s.key];
+  if (w === 'risers' && isObj(v) && v.source === CLICK) return CLICK;
   if (w === 'risers' && isObj(v)) { const o = (card.answers || []).find((x) => near(x.xy_m, v.xy_m)); return o ? o.value : undefined; }
   return v;
 }
@@ -158,6 +166,12 @@ function mergeAnswers(existing, card, choice, opts) {
     if (saved && !c.confirm) throw new Error(`card ${card.id} has ${saved} saved answer(s): "not sure" for the whole card needs confirm`);
     for (const s of subjects.values()) drop(a, card, s);
     setNote(a, card, { not_sure: true });
+  } else if (c.action === 'point') {
+    if (!isObj(card.pick) || card.pick.kind !== 'point' || card.pick.writes !== card.writes) throw new Error(`card ${card.id} does not take a point`);
+    if (!subjects.has(c.key)) throw new Error(`subject ${c.key} is not on card ${card.id}`);
+    if (!isPoint(c.point)) throw new Error('the point must be [x, y] in drawing coordinates');
+    put(a, card, subjects.get(c.key), { kind: card.kind, floor: c.key, point: [c.point[0], c.point[1]], source: CLICK });
+    setNote(a, card, { not_sure: false });
   } else if (c.action === 'note') {
     setNote(a, card, { text: String(c.text || '').trim().slice(0, NOTE_MAX) });
   } else throw new Error(`unknown action ${c.action}`);
@@ -168,6 +182,7 @@ function mergeAnswers(existing, card, choice, opts) {
 function choiceOf(answers, card) {
   const a = normalise(answers);
   const values = {};
+  const points = {};
   for (const s of card.subjects || []) {
     let v;
     if (isLegend(card)) v = legendValue(a, card, s);
@@ -176,9 +191,12 @@ function choiceOf(answers, card) {
     else if (card.writes === 'regions') { const x = a.regions.find(answeredRoom(s)); v = x && x.kind; }
     else if (card.writes === 'crossing') { const x = a.crossing.find(answeredRoom(s)); v = x ? (x.pass ? 'pass' : 'no pass') : undefined; }
     if (v !== undefined) values[s.key] = v;
+    if (v === CLICK && isLegend(card)) points[s.key] = ((a.legend[card.writes] || {})[s.key] || {}).point;
   }
   const n = a.notes.find((x) => x.card === card.id) || {};
-  return { values, notSure: !!n.not_sure, note: n.text || '' };
+  const out = { values, notSure: !!n.not_sure, note: n.text || '' };
+  if (Object.keys(points).length) out.points = points;          // only a card answered by a click on its picture
+  return out;
 }
 
 // A light check of the file's shape: the messages name the JSON path. [] when the shape is right.
@@ -193,6 +211,9 @@ function validateShape(answers) {
       for (const [k, v] of Object.entries(answers.legend)) {
         if (!LEGEND_PARTS.includes(k)) errs.push(`legend.${k}: not part of the legend answers`);
         else if (LEGEND_LISTS.includes(k) ? !Array.isArray(v) : !isObj(v)) errs.push(`legend.${k}: must be a ${LEGEND_LISTS.includes(k) ? 'list' : 'object'}`);
+      }
+      for (const [k, v] of Object.entries(isObj(answers.legend.risers) ? answers.legend.risers : {})) {
+        if (isObj(v) && v.source === CLICK && (v.kind !== 'riser' || typeof v.floor !== 'string' || !isPoint(v.point))) errs.push(`legend.risers.${k}: a clicked point needs kind "riser", floor and point [x, y]`);
       }
       for (const [k, v] of Object.entries(answers.legend.unit_capacity || {})) if (!Number.isInteger(v) || v < 1 || v > 12) errs.push(`legend.unit_capacity.${k}: must be an integer from 1 to 12`);
     }

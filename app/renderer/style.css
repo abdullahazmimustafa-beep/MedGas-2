@@ -529,6 +529,12 @@ button.qs-li.on{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan) inset}
 .qs-pic.grab{cursor:grabbing}
 .qs-pic img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none}
 .qs-pic.qs-big{margin:0 12px 12px}
+.qs-pic.pick{cursor:crosshair}
+.qs-pic .qs-layer{position:absolute;left:0;top:0;transform-origin:0 0}
+.qs-pic .qs-layer img{transform:none}
+.qs-marker{position:absolute;width:16px;height:16px;border:3px solid #d0021b;border-radius:50%;background:rgba(208,2,27,.25);transform:translate(-50%,-50%) scale(calc(1 / var(--k, 1)));pointer-events:none}
+.qs-marker[hidden]{display:none}
+.qs-pick{display:flex;flex-direction:column;gap:6px;border:1px dashed var(--line);border-radius:8px;padding:8px}
 .qs-tools{direction:inherit}
 .qs-stage .pv-cap{margin:0}
 .qs-side{border-inline-start:1px solid var(--line);padding:14px 16px;display:flex;flex-direction:column;gap:12px;font-size:14px;overflow:auto;min-height:0}

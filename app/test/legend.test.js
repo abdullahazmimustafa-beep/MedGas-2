@@ -306,3 +306,80 @@ test('the badge of a legend draw: waiting for answers, else COMPLETE / INCOMPLET
   const r = legendRun('done'); r.result.legend = Object.assign({}, r.result.legend, { open_questions: 0, status: 'COMPLETE' });
   assert.deepStrictEqual(S.headline(r), { text: 'مكتمل', level: 'ok' });
 });
+
+// ---- the riser placed by a click on the floor picture (engine 5.0: card.pick, the picture's own transform)
+const Q = require('../renderer/questions.js');
+const T1 = { format: 'medgas-picture-transform/1.0', width_px: 1100, height_px: 400, origin: [-1.5, 17.0], scale: [0.025, 0.025], flip_y: true, unit: 'drawing', metres_per_unit: 1 };
+const pickRiser = legendCard('ac00000000000001', 'riser', { writes: 'risers', floor: 'F1', subjects: [{ key: 'FIRST FLOOR PLAN', candidates: 0 }],
+  answers: [{ value: 'none', text: 'none of these (click the riser on the picture)' }], suggestion: null,
+  pick: { kind: 'point', writes: 'risers', transform: 'questions/ac00000000000001.json' } });
+test('a click on the picture becomes drawing coordinates through the picture\'s own transform', () => {
+  assert.deepStrictEqual(Q.pixelToDrawing(T1, 0, 0), [-1.5, 17]);
+  assert.deepStrictEqual(Q.pixelToDrawing(T1, 200, 400), [3.5, 7]);
+  assert.deepStrictEqual(Q.drawingToPixel(T1, 3.5, 7), [200, 400]);
+  assert.deepStrictEqual(Q.pixelToDrawing(Object.assign({}, T1, { flip_y: false, origin: [0, 0] }), 40, 40), [1, 1]);
+  // the picture shown at half size, 10 px from the window's left and 20 px from its top
+  assert.deepStrictEqual(Q.clickPixel({ left: 10, top: 20, width: 550, height: 200 }, 1100, 400, 110, 70), [200, 100]);
+  assert.strictEqual(Q.clickPixel({ left: 10, top: 20, width: 550, height: 200 }, 1100, 400, 5, 70), null, 'outside the picture');
+  assert.strictEqual(Q.pixelToDrawing(null, 1, 1), null);
+});
+test('the click answer is written in the legend section and read back; only a card that offers the click takes it', () => {
+  let a = AN.mergeAnswers(null, pickRiser, { action: 'point', key: 'FIRST FLOOR PLAN', point: [3.5, 7] });
+  assert.deepStrictEqual(a.legend.risers['FIRST FLOOR PLAN'], { kind: 'riser', floor: 'FIRST FLOOR PLAN', point: [3.5, 7], source: 'engineer-click' });
+  assert.deepStrictEqual(AN.validateShape(a), []);
+  const ch = AN.choiceOf(a, pickRiser);
+  assert.deepStrictEqual(ch.values, { 'FIRST FLOOR PLAN': 'engineer-click' });
+  assert.deepStrictEqual(ch.points, { 'FIRST FLOOR PLAN': [3.5, 7] });
+  assert.deepStrictEqual(AN.forEngine(a).legend.risers['FIRST FLOOR PLAN'].point, [3.5, 7]);
+  assert.throws(() => AN.mergeAnswers(null, riser, { action: 'point', key: 'THIRD FLOOR PLAN', point: [1, 2] }), /does not take a point/);
+  assert.throws(() => AN.mergeAnswers(null, pickRiser, { action: 'point', key: 'FIRST FLOOR PLAN', point: [1] }), /point/);
+  assert.throws(() => AN.mergeAnswers(null, pickRiser, { action: 'point', key: 'OTHER', point: [1, 2] }), /not on card/);
+  a = AN.mergeAnswers(a, pickRiser, { action: 'clear', keys: ['FIRST FLOOR PLAN'] });
+  assert.deepStrictEqual(a.legend.risers, {});
+  const bad = { format: AN.FORMAT, legend: { risers: { X: { kind: 'riser', floor: 'X', point: ['a', 2], source: 'engineer-click' } } } };
+  assert.ok(AN.validateShape(bad).length);
+});
+test('the riser card: clicking the picture shows a marker, "use this point" saves it, "clear" takes it away; the options stay', async () => {
+  for (const lang of ['ar', 'en']) {
+    const p = page(lang);
+    for (const f of ['i18n.js', 'questions.js']) p.load(f);
+    const view = p.h('div', {});
+    const saved = [];
+    const api = {
+      project: async () => ({ id: 'P1', name: 'H' }),
+      questions: async () => ({ ok: true, stage: 'legend', questions: { stage: 'legend', page_size: 25, summary: { cards: 1 }, cards: [pickRiser] }, choices: {}, started: '2026-12-11' }),
+      questionImage: async () => ({ ok: true, src: 'data:image/png;base64,AA', transform: T1 }),
+      saveAnswer: async (pid, rid, cid, choice) => { saved.push([cid, choice]); return { ok: true, choice: choice.action === 'point' ? { values: { [choice.key]: 'engineer-click' }, points: { [choice.key]: choice.point }, notSure: false, note: '' } : { values: {}, points: {}, notSure: false, note: '' } }; },
+    };
+    p.win.MGQuestions.init({ h: p.h, api, toast() {}, go() {}, errText: String, fmtDate: String, state: { info: { busy: false } }, view });
+    await p.win.MGQuestions.view({ projectId: 'P1', runId: 'R1' });
+    await tick(); await tick();
+    const box = view.byClass('qs-pic')[0];
+    assert.ok(box && box.classList.contains('pick'), lang + ': the picture takes a click');
+    const img = box.byTag('img')[0];
+    img.naturalWidth = 1100; img.naturalHeight = 400;
+    img.getBoundingClientRect = () => ({ left: 10, top: 20, width: 550, height: 200 });
+    const fire = (type, x, y) => { for (const f of box.listeners[type] || []) f({ type, clientX: x, clientY: y, pointerId: 1, target: box, currentTarget: box, preventDefault() {} }); };
+    box.setPointerCapture = () => {};
+    fire('pointerdown', 110, 70); fire('pointerup', 110, 70);              // a click, not a drag
+    const marker = box.byClass('qs-marker')[0];
+    assert.ok(marker && !marker.hidden, lang + ': a marker');
+    assert.match(marker.style.cssText, /left:\s*200px/); assert.match(marker.style.cssText, /top:\s*100px/);
+    let side = view.byClass('qs-side')[0];
+    assert.match(side.textContent, /3\.50, 14\.50/);
+    const use = side.byTag('button').find((b) => /استعمل هذه النقطة|Use this point/.test(b.textContent));
+    assert.ok(use, lang);
+    use.dispatch('click'); await tick();
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(saved.pop())), [pickRiser.id, { action: 'point', key: 'FIRST FLOOR PLAN', point: [3.5, 14.5] }]);
+    // a drag pans and never places a point
+    fire('pointerdown', 110, 70); fire('pointermove', 160, 90); fire('pointerup', 160, 90);
+    side = view.byClass('qs-side')[0];
+    assert.match(side.textContent, /3\.50, 14\.50/);
+    assert.ok(side.byTag('button').some((b) => /^(لا شيء من هذه|None of these)/.test(b.textContent)) || /None of these|ولا واحدة منها/.test(side.textContent), 'the "none" option stays');
+    const clear = side.byTag('button').find((b) => /^(امسح النقطة|Clear)/.test(b.textContent));
+    clear.dispatch('click'); await tick();
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(saved.pop())), [pickRiser.id, { action: 'clear', keys: ['FIRST FLOOR PLAN'] }]);
+    assert.ok(box.byClass('qs-marker')[0].hidden, lang + ': the marker goes');
+    if (lang === 'en') assert.ok(!/[؀-ۿ]/.test(side.textContent), 'Arabic left: ' + side.textContent);
+  }
+});

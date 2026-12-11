@@ -609,7 +609,14 @@ function handlers() {
       const dirQ = path.join(runOut(projectId, runId), 'questions');
       const f = path.join(dirQ, cardId + '.png');
       if (!inside(dirQ, f) || !fs.existsSync(f) || fs.statSync(f).size > 30 * 1048576) return { ok: false };
-      return { ok: true, src: 'data:image/png;base64,' + fs.readFileSync(f).toString('base64') };
+      // engine 5.0: the picture's own world-to-pixel transform beside it (a click on the picture -> drawing coordinates)
+      const tf = path.join(dirQ, cardId + '.json');
+      let transform = null;
+      if (fs.existsSync(tf) && fs.statSync(tf).size < 65536) {
+        const t = readJson(tf, null);
+        if (t && t.format === 'medgas-picture-transform/1.0' && Array.isArray(t.origin) && Array.isArray(t.scale)) transform = t;
+      }
+      return { ok: true, src: 'data:image/png;base64,' + fs.readFileSync(f).toString('base64'), transform };
     } catch (err) { return { ok: false }; }
   });
   // one choice on one card, written at once into the project's answers file

@@ -92,6 +92,28 @@
   }
 
   // ---------- pure parts ----------
+  // The picture's own transform (engine: questions/<card id>.json, medgas-picture-transform/1.0): a pixel (px, py) from
+  // the picture's top-left corner is the drawing point x = origin[0] + px * scale[0], y = origin[1] -/+ py * scale[1].
+  const round6 = (v) => Math.round(v * 1e6) / 1e6;
+  function pixelToDrawing(T, px, py) {
+    if (!T || !Array.isArray(T.origin) || !Array.isArray(T.scale)) return null;
+    const sy = T.flip_y === false ? 1 : -1;
+    return [round6(T.origin[0] + px * T.scale[0]), round6(T.origin[1] + sy * py * T.scale[1])];
+  }
+  function drawingToPixel(T, x, y) {
+    if (!T || !Array.isArray(T.origin) || !Array.isArray(T.scale)) return null;
+    const sy = T.flip_y === false ? 1 : -1;
+    return [round6((x - T.origin[0]) / T.scale[0]), round6((y - T.origin[1]) / (sy * T.scale[1]))];
+  }
+  // a click in window coordinates -> the picture's own pixel, from where the picture is drawn now (rect: its bounding
+  // box on screen, whatever the zoom and pan); null outside the picture
+  function clickPixel(rect, naturalW, naturalH, clientX, clientY) {
+    if (!rect || !rect.width || !rect.height) return null;
+    const px = (clientX - rect.left) * naturalW / rect.width, py = (clientY - rect.top) * naturalH / rect.height;
+    if (px < 0 || py < 0 || px > naturalW || py > naturalH) return null;
+    return [round6(px), round6(py)];
+  }
+  const fmtPoint = (p) => (Array.isArray(p) ? Number(p[0]).toFixed(2) + ', ' + Number(p[1]).toFixed(2) : '');
   const choices = (card) => (card.answers || []).filter((a) => a.value !== ALL);
   // engine 5.0: a legend card with the engine's proposal may be accepted as proposed (e.g. "confirm the floor's corridors")
   const offersAll = (card) => ((card.answers || []).some((a) => a.value === ALL) || card.stage === 'legend') && !!(card.suggestion && card.suggestion.answers && Object.keys(card.suggestion.answers).length);
@@ -151,7 +173,7 @@
       else if (api.legendBlocks) api.legendBlocks(projectId, runId).then((x) => { blockList = x && x.ok ? x.blocks.filter((b) => b.role === 'terminal_unit') : []; fill(blockList); }, () => {});
       return h('label', { class: 'qs-other' }, h('span', { class: 'muted small' }, tr('أو بلوك آخر:')), sel);
     }
-    const state = { idx: 0, choices: q.choices || {}, images: new Map() };
+    const state = { idx: 0, choices: q.choices || {}, images: new Map(), transforms: new Map(), pending: null, marker: null };
     const first = cards.findIndex((c) => cardState(c, state.choices[c.id]) === 'open');
     state.idx = first >= 0 ? first : 0;
 
@@ -262,6 +284,7 @@
               why ? h('span', { class: 'qs-why muted small', dir: 'auto', title: why }, tr('سبب الوكيل: '), why.slice(0, 160)) : null);
           })));
       }
+      if (card.pick && card.pick.kind === 'point' && one) body.push(pickBlock(card, rows[0], choice));
       if (legend && blockOf(card, rows[0])) body.push(blockPicture(blockOf(card, rows[0])));
       if (card.kind === 'room_block' && one) body.push(otherBlock(card, rows[0]));
       const pending = rows.filter((r) => r.saved === null && r.suggested !== null).length;
@@ -286,6 +309,39 @@
           h('button', { disabled: state.idx >= cards.length - 1, onclick: () => show(state.idx + 1) }, tr('التالي'))));
     }
 
+    // A card that takes a point (the riser): a click on the picture chooses it (marker), «use this point» saves it as
+    // {action: 'point'}, «clear» takes it back. The numbered options and "none" stay.
+    function pickBlock(card, r, choice) {
+      const savedPt = (choice.points || {})[r.key] || null;
+      const pend = state.pending && state.pending.card === card.id ? state.pending.point : null;
+      const T = state.transforms.get(card.id);
+      const rej = r.subject && r.subject.rejected;
+      return h('div', { class: 'qs-pick' },
+        h('p', { class: 'small' }, T ? tr('انقر موضع الصاعد على الصورة، ثم «استعمل هذه النقطة». يُنقل إلى أقرب خلية ممر، ولا يُقبل في جدار أو خارج المبنى.') : tr('لا يمكن النقر على هذه الصورة: لا تحويل محفوظ معها.')),
+        rej ? h('p', { class: 'small warn', dir: 'auto' }, tr('لم يقبل التطبيق النقطة السابقة: {0}', [rej.reason])) : null,
+        pend ? h('p', { class: 'small mono', dir: 'ltr' }, tr('النقطة المختارة (إحداثيات الرسم): {0}', [fmtPoint(pend)])) : null,
+        !pend && savedPt ? h('p', { class: 'small mono', dir: 'ltr' }, tr('النقطة المحفوظة (إحداثيات الرسم): {0}', [fmtPoint(savedPt)])) : null,
+        h('div', { class: 'row' },
+          h('button', { class: 'primary', disabled: !pend, onclick: async () => { const ok = await save(card, { action: 'point', key: r.key, point: pend }); if (ok) { state.pending = null; placeMarker(card); paintSide(card); } } }, tr('استعمل هذه النقطة')),
+          h('button', { disabled: !pend && !savedPt, onclick: async () => {
+            state.pending = null;
+            if (savedPt) await save(card, { action: 'clear', keys: [r.key] });
+            placeMarker(card); paintSide(card);
+          } }, tr('امسح النقطة'))));
+    }
+    function placeMarker(card) {
+      const m = state.marker;
+      if (!m) return;
+      const T = state.transforms.get(card.id);
+      const ch = state.choices[card.id] || {};
+      const key = card.subjects && card.subjects[0] && card.subjects[0].key;
+      const pt = state.pending && state.pending.card === card.id ? state.pending.point : ((ch.points || {})[key] || null);
+      const px = pt && T ? drawingToPixel(T, pt[0], pt[1]) : null;
+      if (!px) { m.hidden = true; return; }
+      m.hidden = false;
+      m.style.cssText = `left: ${px[0]}px; top: ${px[1]}px`;
+    }
+
     // "not sure" for the whole card: straight away when nothing is saved on it; otherwise a second click confirms that its
     // saved answers are taken back (on a room card one room is cleared with its own ؟ button).
     function unsureButton(card, rows) {
@@ -302,10 +358,12 @@
 
     // The picture: fitted at first; the wheel zooms where the pointer is, dragging pans, the buttons zoom, fit or show
     // the picture at its own size. «ملء الشاشة» opens the same picture over the whole window.
-    function zoomer(box, src, alt) {
+    // onPick(clientX, clientY, img): a click that did not move (a drag pans), on a picture that takes a point
+    function zoomer(box, src, alt, onPick) {
       const img = h('img', { src, alt, draggable: 'false' });
+      const layer = onPick ? h('div', { class: 'qs-layer' }, img) : img;
       let k = 1, x = 0, y = 0, fitK = 1, drag = null;
-      const apply = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${k})`; };
+      const apply = () => { layer.style.transform = `translate(${x}px, ${y}px) scale(${k})`; if (onPick && layer.style.setProperty) layer.style.setProperty('--k', String(k)); };
       const fit = () => {
         const w = img.naturalWidth || 1, hh = img.naturalHeight || 1, bw = box.clientWidth || 1, bh = box.clientHeight || 1;
         fitK = Math.min(bw / w, bh / hh); k = fitK; x = (bw - w * k) / 2; y = (bh - hh * k) / 2; apply();
@@ -313,14 +371,17 @@
       const zoomAt = (f, cx, cy) => { const nk = Math.min(fitK * 16, Math.max(fitK * 0.5, k * f)); x = cx - (cx - x) * (nk / k); y = cy - (cy - y) * (nk / k); k = nk; apply(); };
       const centre = () => [box.clientWidth / 2, box.clientHeight / 2];
       box.addEventListener('wheel', (ev) => { ev.preventDefault(); const r = box.getBoundingClientRect(); zoomAt(ev.deltaY > 0 ? 1 / 1.2 : 1.2, ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
-      box.addEventListener('pointerdown', (ev) => { if (ev.target.closest('button')) return; drag = { x: ev.clientX, y: ev.clientY, x0: x, y0: y }; box.setPointerCapture(ev.pointerId); box.classList.add('grab'); });
-      box.addEventListener('pointermove', (ev) => { if (!drag) return; x = drag.x0 + ev.clientX - drag.x; y = drag.y0 + ev.clientY - drag.y; apply(); });
-      const end = () => { drag = null; box.classList.remove('grab'); };
+      box.addEventListener('pointerdown', (ev) => { if (ev.target.closest && ev.target.closest('button')) return; drag = { x: ev.clientX, y: ev.clientY, x0: x, y0: y, moved: 0 }; box.setPointerCapture(ev.pointerId); box.classList.add('grab'); });
+      box.addEventListener('pointermove', (ev) => { if (!drag) return; drag.moved = Math.max(drag.moved, Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y)); x = drag.x0 + ev.clientX - drag.x; y = drag.y0 + ev.clientY - drag.y; apply(); });
+      const end = (ev) => {
+        const d = drag; drag = null; box.classList.remove('grab');
+        if (onPick && d && ev && ev.type === 'pointerup' && d.moved < 4 && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 4) onPick(ev.clientX, ev.clientY, img);
+      };
       box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
       img.addEventListener('load', fit);
       if ('ResizeObserver' in root) new root.ResizeObserver(() => { if (Math.abs(k - fitK) < 1e-9) fit(); }).observe(box);
-      box.append(img);
-      return { in: () => zoomAt(1.4, ...centre()), out: () => zoomAt(1 / 1.4, ...centre()), fit,
+      box.append(layer);
+      return { layer, in: () => zoomAt(1.4, ...centre()), out: () => zoomAt(1 / 1.4, ...centre()), fit,
         actual: () => { const [cx, cy] = centre(); zoomAt(1 / k, cx, cy); } };
     }
     const tools = (z, extra) => h('div', { class: 'pv-tools qs-tools' }, h('button', { onclick: z.in, 'aria-label': tr('تكبير') }, '+'), h('button', { onclick: z.out, 'aria-label': tr('تصغير') }, '−'),
@@ -343,6 +404,7 @@
     async function show(k) {
       if (!cards.length) return;
       state.idx = Math.max(0, Math.min(k, cards.length - 1));
+      state.pending = null; state.marker = null;
       const card = cards[state.idx];
       paintList(); paintSide(card);
       const my = ++token;
@@ -353,13 +415,23 @@
         const r = await api.questionImage(projectId, runId, card.id);
         img = r && r.ok ? r.src : null;
         if (img) state.images.set(card.id, img);
+        if (r && r.ok && r.transform) state.transforms.set(card.id, r.transform);
+        if (my === token && card.pick) paintSide(card);
       }
       if (my !== token) return;
       const alt = tr('صورة السؤال: المنطقة مكبّرة، والطابق كله صغيرًا في الزاوية العليا اليسرى');
       let pic = h('div', { class: 'pv-none' }, h('b', {}, tr('لا صورة لهذا السؤال.')));
       if (img) {
-        pic = h('div', { class: 'qs-pic' });
-        const z = zoomer(pic, img, alt);
+        const T = card.pick && card.pick.kind === 'point' ? state.transforms.get(card.id) : null;
+        pic = h('div', { class: 'qs-pic' + (T ? ' pick' : '') });
+        state.marker = null;
+        const z = zoomer(pic, img, alt, T ? (cx, cy, im) => {
+          const px = clickPixel(im.getBoundingClientRect(), im.naturalWidth || T.width_px, im.naturalHeight || T.height_px, cx, cy);
+          if (!px) return;
+          state.pending = { card: card.id, point: pixelToDrawing(T, px[0], px[1]) };
+          placeMarker(card); paintSide(card);
+        } : null);
+        if (T) { state.marker = h('span', { class: 'qs-marker', 'aria-hidden': 'true' }); state.marker.hidden = true; z.layer.append(state.marker); placeMarker(card); }
         pic.append(tools(z, h('button', { onclick: () => fullScreen(img, alt, KIND_TITLE[card.kind] || '') }, tr('ملء الشاشة'))));
       }
       stage.replaceChildren(pic,
@@ -381,7 +453,7 @@
   }
 
   const sugName = (card) => (card && card.suggestion && card.suggestion.by === 'engine' ? tr('اقتراح التطبيق') : tr('اقتراح الوكيل'));
-  const api = { KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf };
+  const api = { KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf, pixelToDrawing, drawingToPixel, clickPixel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGQuestions = Object.assign(api, { init(ctx) { C = ctx; }, view });
 })(typeof window !== 'undefined' ? window : globalThis);
