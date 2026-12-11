@@ -1096,8 +1096,8 @@
  "بعض الوحدات المقبولة بلا صندوق صمامات مقبول": "some accepted units have no accepted valve box",
  "لا غرفة في هذه الرسمة تُقرأ نوعًا من غرف الدليل: لم تُقترح وحدات": "no room of this drawing reads as a room kind of the legend: no unit is proposed",
  "؛ ": "; ",
- "غير مكتمل: لم يُوصل شيء بعد. ما زال مفتوحًا: {0}. أجب عن أسئلة الدليل ثم اضغط «تابع».": "INCOMPLETE: nothing is routed yet. Still open: {0}. Answer the legend questions, then press Continue.",
- "غير مكتمل: لم يُوصل شيء بعد. أجب عن أسئلة الدليل ثم اضغط «تابع».": "INCOMPLETE: nothing is routed yet. Answer the legend questions, then press Continue.",
+ "لم يُوصل شيء بعد. ما زال مفتوحًا: {0}. أجب عن أسئلة الدليل ثم اضغط «تابع».": "Nothing is routed yet. Still open: {0}. Answer the legend questions, then press Continue.",
+ "لم يُوصل شيء بعد. أجب عن أسئلة الدليل ثم اضغط «تابع».": "Nothing is routed yet. Answer the legend questions, then press Continue.",
  "لم يُوصل شيء بعد: أسئلة الدليل بلا جواب. أجب عنها ثم اضغط «تابع».": "Nothing is routed yet: legend questions are unanswered. Answer them, then press Continue.",
 };
   const KEY = 'medgas.lang';

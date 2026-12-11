@@ -456,8 +456,8 @@
     if (!NOT_ROUTED.test(h)) return h;
     const m = /Open: (.*?)\. Answer /.exec(h);            // runs written before the engine listed them apart
     const open = Array.isArray(L.open) && L.open.length ? L.open : m ? m[1].split('; ') : [];
-    return open.length ? tr('غير مكتمل: لم يُوصل شيء بعد. ما زال مفتوحًا: {0}. أجب عن أسئلة الدليل ثم اضغط «تابع».', [open.map(whyText).join(tr('؛ '))])
-      : tr('غير مكتمل: لم يُوصل شيء بعد. أجب عن أسئلة الدليل ثم اضغط «تابع».');
+    return open.length ? tr('لم يُوصل شيء بعد. ما زال مفتوحًا: {0}. أجب عن أسئلة الدليل ثم اضغط «تابع».', [open.map(whyText).join(tr('؛ '))])
+      : tr('لم يُوصل شيء بعد. أجب عن أسئلة الدليل ثم اضغط «تابع».');
   }
   function legendOf(L) {
     const items = (L.items || []).map((i) => ({ what: i.unit ? [i.unit, i.block].filter(Boolean).join(' · ') : String(i.code || ''), floor: i.floor || '', room: i.room || '',
