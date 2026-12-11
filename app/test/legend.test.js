@@ -91,7 +91,7 @@ test('main.js: a legend project runs its draws in legend mode with the learning 
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /if \(mode === 'legend'\) p\.mode = 'legend';/);
   assert.match(main, /const legendRun = \(p, b\) => !!\(p && p\.mode === 'legend' && hasLegend\(b\)\);/);
-  assert.match(main, /if \(legend\) \{ spec\.mode = 'legend'; spec\.learning_store = learningFile\(\); \}/);
+  assert.match(main, /if \(legend\) \{ spec\.mode = 'legend'; spec\.learning_store = learningFile\(\); spec\.learning_key = projectId; \}/);
   assert.match(main, /const learningFile = \(\) => path\.join\(dir\('learning'\), 'learning-store\.json'\);/);
   const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
   for (const [k, ch] of [['learningList', 'learning:list'], ['learningSettle', 'learning:settle'], ['learningDelete', 'learning:delete'], ['legendBlocks', 'legend:blocks'], ['legendPicture', 'legend:picture']]) {
