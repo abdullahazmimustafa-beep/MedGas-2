@@ -59,7 +59,7 @@ def _summary(ws, calc, questions, meta):
     ws["A3"] = "Drawing: %s | unit %s m per drawing unit | run status: %s" % (meta["drawing"], meta["unit_m"], meta["status"])
     r = _header(ws, 5, ["Gas", "Status", "Source flow (L/min)", "Source flow partial", "Excluded flow (L/min)", "Units counted",
                         "Units on the network", "Index path (m)", "Index path drop", "Limit", "Unit", "Verdict", "Paths judged", "Paths not judged",
-                        "Not judged because"])
+                        "Not judged because", "Source flow basis"])
     for gas, g in calc["gases"].items():
         units = sum(x["n"] for x in calc.get("group_flows", []) if x["gas"] == gas)
         idx = g.get("index_path")
@@ -69,7 +69,8 @@ def _summary(ws, calc, questions, meta):
                v(idx["length_m"]) if idx else UNKNOWN, _drop_cell(idx),
                v(g["limit"]) if g["pressure"] else "no pressure table (flow only)", v(g["unit"]) if g["pressure"] else "-",
                (idx["verdict"] if idx else "not judged") if g["pressure"] else "flow only",
-               judged, len(g["terminals"]) - judged, "; ".join(g.get("not_judged_because") or []) or "none"]
+               judged, len(g["terminals"]) - judged, "; ".join(g.get("not_judged_because") or []) or "none",
+               g.get("source_flow_basis") or ("at the source" if g["source_flow_lpm"] is not None else "-")]
         for c, val in enumerate(row, 1):
             ws.cell(r, c, val)
         verdict = ws.cell(r, 12)

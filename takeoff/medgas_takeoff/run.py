@@ -115,7 +115,10 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
     calc["summary"]["questions_open"] = len(blocking)
     calc["summary"]["items_to_check_rows"] = len(excel_out.item_rows(model, calc, rest, meta))
     _dump(out / "questions.json", {"format": "medgas-takeoff-questions/1", "drawing": drawing.name, "sha256": sha,
-                                   "questions": top, "items_to_check_questions": rest})
+                                   "questions": top, "items_to_check_questions": rest,
+                                   # the answers this run was given (applied or not): an answer the run has seen settles
+                                   # nothing on the questions page, so that page counts what the result counts
+                                   "answers_seen": {qid: ans.get("value") for qid, ans in sorted(given_all.items())}})
     pub = reader.public(model)
     keep = ("scale", "scale_report", "sheets", "layers", "layer_questions", "gases", "groups", "unassigned_units", "symbol_accounting",
             "unknown_symbols", "conflicts", "blocked_gases", "issues", "group_review", "repairs", "repair_max_gap_m", "attachments", "near_ends", "loaded_via", "other_layers", "declared_units")

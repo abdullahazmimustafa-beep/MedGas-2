@@ -59,6 +59,8 @@
  "نص القطر يذكر غازًا غير غاز الأنبوب": "The size text names another gas than the pipe",
  "القطر المكتوب يخالف قطر الطبقة": "The written diameter disagrees with the layer's diameter",
  "نص قطر لا يُعرف أنبوبه": "A size text whose pipe is not clear",
+ "نصّا قطر مختلفان على مقطع واحد": "Two different size texts on one section",
+ "مجموع المبنى (المصدر ليس في الرسمة)": "building total (no source in the drawing)",
  "وحدة بجانب نهاية أنبوب: هل هي موصولة به؟": "A unit beside a pipe end: is it connected to it?",
  "من أين يبدأ هذا الغاز؟": "Where does this gas start?",
  "أي محطة هي مصدر هذا الغاز؟": "Which plant is the source of this gas?",

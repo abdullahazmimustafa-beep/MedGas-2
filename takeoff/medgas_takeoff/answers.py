@@ -37,7 +37,7 @@ def from_questions(questions, choose="recommended"):
 def apply(doc):
     """{question id: answer} -> the answers dict reader.read / pipes.networks / calc.calculate take."""
     a = {"layers": {}, "conflicts": {}, "line_gas": {}, "label_use": {}, "attach": {}, "sources": {}, "symbols": {},
-         "departments_by_box": {}, "diameters": {}, "ignore_pipes": [], "declared_units": {}}
+         "departments_by_box": {}, "diameters": {}, "ignore_pipes": [], "declared_units": {}, "text_choice": {}}
     for qid, ans in sorted(doc.get("answers", {}).items()):
         kind, _, key = qid.partition("|")
         v, targets = ans.get("value"), ans.get("targets") or []
@@ -57,6 +57,8 @@ def apply(doc):
         elif kind == "diameter_conflict":
             for h in targets:
                 a["label_use"][h] = "ignore" if v == "layer" else "text"
+        elif kind == "text_conflict":                # two different size texts on one section: "text:<handle>" | "computed"
+            a["text_choice"][key] = v
         elif kind == "ambiguous_label":
             if isinstance(v, dict):                    # an answer per size text
                 for h, use in sorted((v.get("per_place") or {}).items()):

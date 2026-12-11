@@ -21,7 +21,7 @@ from . import config as C
 
 CAP = 25
 KIND_ORDER = ("source", "source_choice", "colour_conflict", "gas_conflict", "layer_gas", "symbol", "department", "attach",
-              "diameter_conflict", "ambiguous_label", "dead_end", "size_differs")
+              "diameter_conflict", "text_conflict", "ambiguous_label", "dead_end", "size_differs")
 
 
 def file_key(qid):
@@ -199,6 +199,22 @@ def build(model, networks, calc):
                  "options": ["layer", "text"], "recommended": "layer", "targets": sorted({h for c in cs for h in c["texts"]}), "tier": 3,
                  "blocks": {"level": "verdict", "gases": [gas], "units": units, "flow_lpm": 0.0,
                             "text": "paths through these sections are not judged; the section keeps its computed size"}})
+        # two different size texts on one section (each assigned to it by the drawing or by the engineer's answer):
+        # one question per section, asked once; its answer never brings back a question about either text
+        for c in net.get("text_conflicts", []):
+            if c.get("answer") is not None:
+                continue
+            hs = [t["handle"] for t in c["texts"]]
+            add({"id": "text_conflict|%s" % c["id"], "kind": "text_conflict", "gas": gas,
+                 "places": [_place(model, c["sheet"], c["at"], {"texts": hs, "segments": c["segments"], "candidates": [
+                     {"tag": i + 1, "option": "text:%s" % t["handle"], "label": "text %d mm" % t["mm"], "xy": t["point"]} for i, t in enumerate(c["texts"])]},
+                     "%s: one section in blue carries %s: which is right, or use the computed size?"
+                     % (gas, ", ".join("%d = text %d mm%s" % (i + 1, t["mm"], " (your answer)" if t["provenance"] == "engineer" else "") for i, t in enumerate(c["texts"]))))],
+                 "text": "%s: one section carries %d different size texts (%s): which is right, or use the computed size?"
+                         % (gas, len(hs), ", ".join("%d mm" % t["mm"] for t in c["texts"])),
+                 "options": ["text:%s" % h for h in hs] + ["computed"], "recommended": None, "targets": hs, "tier": 3,
+                 "blocks": {"level": "verdict", "gases": [gas], "units": 0, "flow_lpm": 0.0,
+                            "text": "the section keeps an estimated diameter; paths through it are not judged"}})
         grp = defaultdict(list)
         for lb in net.get("labels", []):
             if lb["state"] == "ambiguous":

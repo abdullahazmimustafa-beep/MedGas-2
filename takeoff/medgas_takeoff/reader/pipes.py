@@ -372,8 +372,10 @@ def networks(model, answers=None):
     for k, v in chains_xy.items():
         by_gas_chains[k[0]][k] = v
     reads, doubtful, records, label_conflicts = defaultdict(set), set(), [], []
+    text_conflicts = []                              # sections carrying two different size texts (all gases)
     reads_h = defaultdict(list)                      # chain -> [(mm, text handle)] of the texts read on it
     given = answers.get("conflicts") or {}
+    text_choice = {str(k): v for k, v in (answers.get("text_choice") or {}).items()}   # engineer: "text:<handle>" | "computed"
     label_use = {str(k): v for k, v in (answers.get("label_use") or {}).items()}   # engineer: "ignore" | "nearest" | "text"
     model["size_text_handles"] = sorted({str(t["handle"]) for t in texts})
     for t in texts:
@@ -407,7 +409,8 @@ def networks(model, answers=None):
                                            % (mm, t["point"][0], t["point"][1], sheets[chains[tied[0]][0][0][0]]["name"], len(tied),
                                               max(near[0][0] + C.LABEL_TIE_ABS_M, C.LABEL_TIE_RATIO * near[0][0]), near[0][0]))
             else:
-                rec.update(state="read", chains=[near[0][1]], answered=use)
+                # an engineer's answer about this text is final: it stays assigned whatever else stands on that pipe
+                rec.update(state="read", chains=[near[0][1]], answered=use, provenance="engineer" if use in ("nearest", "text") else "drawing")
                 reads[near[0][1]].add(mm)
                 reads_h[near[0][1]].append((mm, str(t["handle"]), use))
 
@@ -451,12 +454,29 @@ def networks(model, answers=None):
             elif len(text) == 1:
                 st = (text[0], "read", "text")
             elif len(text) > 1:
-                st = (None, "ambiguous", None)
-                review.append("%s: one pipe on %r carries different size texts (%s mm); none is used, the engineer says which."
-                              % (gas, sheets[ch[0][0][0]]["name"], ", ".join(map(str, text))))
-                for rec in records:
-                    if rec["state"] == "read" and rec["chains"] == [key]:
-                        rec["state"] = "ambiguous"
+                # two texts on one section that differ: its own question (text A / text B / computed), asked once per
+                # section; the texts stay assigned (an engineer's answer about a text is never asked again)
+                mm_of = {h: mm for mm, h, u in reads_h[key]}
+                hs = sorted(mm_of)
+                cid = "%s|%s" % (gas, "+".join(hs))
+                pts = {str(r["handle"]): r for r in records if r["state"] == "read" and r["chains"] == [key]}
+                xy0 = per_sheet[ch[0][0][0]][0].nodes[ch[0][0][1]]
+                choice = text_choice.get(cid)
+                text_conflicts.append({"id": cid, "gas": gas, "sheet": ch[0][0][0], "answer": choice,
+                                       "texts": [{"handle": h, "mm": mm_of[h], "point": pts[h]["point"] if h in pts else [xy0[0], xy0[1]],
+                                                  "provenance": pts[h].get("provenance", "drawing") if h in pts else "drawing"} for h in hs],
+                                       "at": pts[hs[0]]["point"] if hs[0] in pts else [xy0[0], xy0[1]],
+                                       "segments": [list(per_sheet[a[0]][0].nodes[a[1]]) + list(per_sheet[b[0]][0].nodes[b[1]]) for a, b in ch]})
+                for rec in pts.values():
+                    rec["text_conflict"] = cid
+                if choice == "computed":
+                    st = (None, "none", "engineer")
+                elif isinstance(choice, str) and choice.startswith("text:") and choice[5:] in mm_of:
+                    st = (mm_of[choice[5:]], "read", "engineer")
+                else:
+                    st = (None, "ambiguous", None)
+                    review.append("%s: one pipe on %r carries different size texts (%s mm); none is used, the engineer says which."
+                                  % (gas, sheets[ch[0][0][0]]["name"], ", ".join(map(str, text))))
             elif key in doubtful:
                 st = (None, "ambiguous", None)
             else:
@@ -596,6 +616,7 @@ def networks(model, answers=None):
                             chain_segments=[[list(per_sheet[a[0]][0].nodes[a[1]]) + list(per_sheet[b[0]][0].nodes[b[1]]) for a, b in chains[ck]]
                                             for ck in r["chains"] if ck[0] == gas]) for r in mine_records],
             "conflicts": mine, "blocked": blocked, "diameter_conflicts": dia_conflicts,
+            "text_conflicts": [c for c in text_conflicts if c["gas"] == gas],
             "terminals": terminals, "unconnected": unconnected, "isolated": isolated,
             "sheet_levels": {str(sid): B["level"][sid] for sid in sorted(per_sheet)},
             "review": review}

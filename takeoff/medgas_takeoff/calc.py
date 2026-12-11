@@ -47,6 +47,9 @@ from medgas_architect.rules.book import load_rules
 from . import config as C
 
 
+SOURCE_FLOW_BUILDING = "building total (no source in the drawing)"
+
+
 def _key(node_id):
     """Sort key of a node id 'sheet:index' (numeric, so the order does not depend on string comparison)."""
     a, b = node_id.split(":")
@@ -485,6 +488,13 @@ def calculate(model, networks, answers=None, sizing=None):
                       "department_state": "engineer" if g["id"] in dep_answers else g.get("department_state", "inferred"),
                       "unit_type": g.get("unit_type"), "units": dict(g["units"])} for g in model["groups"]]
     _group_flows(out, model, dep_of)
+    # the source is not in this drawing (engineer's answer): the whole building's flow of the gas is what the source
+    # must supply, reported as the source flow figure with its basis; its pressure stays not judged
+    for gas, g_out in out["gases"].items():
+        if g_out["status"] == "source_not_in_drawing":
+            b = out["building_flows"].get(gas) or {}
+            g_out["source_flow_lpm"] = b.get("flow_lpm")
+            g_out["source_flow_basis"] = SOURCE_FLOW_BUILDING
     _status(out)
     return out
 

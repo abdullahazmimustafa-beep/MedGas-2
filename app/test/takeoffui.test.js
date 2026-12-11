@@ -296,6 +296,25 @@ test('the result screen shows the status line and the per-gas figures of the fix
   assert.deepStrictEqual(opened, [['T1', 'xlsx'], ['T1', 'folder']]);
 });
 
+test('a gas whose source is not in the drawing shows the building total as its source flow, named so (round 9)', async () => {
+  const tk = FX('takeoff-complete.json');
+  Object.assign(tk.calc.gases.O2, { status: 'source_not_in_drawing', source_flow_lpm: 872, source_flow_basis: 'building total (no source in the drawing)',
+    not_judged_because: ['the source is not in this drawing (engineer\'s answer): flows are given, no pressure drop is calculated'] });
+  delete tk.calc.gases.O2.index_path;
+  const o2 = R.resultView(tk, { questions: [] }).gases.find((g) => g.gas === 'O2');
+  assert.deepStrictEqual([o2.sourceFlow, o2.sourceFlowBasis, o2.verdict], [872, 'building total (no source in the drawing)', 'not judged']);
+  for (const lang of ['ar', 'en']) {
+    const P = page(lang); P.load('i18n.js'); P.load('takeoff.js');
+    const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: { questions: [] }, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(tk, { questions: [] }) }) };
+    const view = P.h('main', {});
+    P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+    await P.win.MGTakeoff.viewResult({ runId: 'T1' });
+    const t = allText(view);
+    assert.ok(t.includes('872'), lang);
+    assert.ok(t.includes(lang === 'en' ? 'building total (no source in the drawing)' : 'مجموع المبنى (المصدر ليس في الرسمة)'), lang);
+  }
+});
+
 // ---------- round 6 item 6: display in Arabic ----------
 async function resultPage(lang) {
   const P = page(lang); P.load('i18n.js'); P.load('takeoff.js');
@@ -542,6 +561,7 @@ function everyKind() {
     q('colour_conflict', ['layer', 'VAC'], 'VAC'), q('gas_conflict', ['layer', 'N2O'], 'layer'),
     q('diameter_conflict', ['layer', 'text'], 'layer', [{ tag: 1, option: 'layer', label: 'layer 35 mm' }, { tag: 2, option: 'text', label: 'text 28 mm' }]),
     q('ambiguous_label', ['nearest', 'ignore'], 'ignore', [{ tag: 1, option: 'nearest', label: 'nearest pipe 22 mm' }]),
+    q('text_conflict', ['text:1A', 'text:2B', 'computed'], null, [{ tag: 1, option: 'text:1A', label: 'text 22 mm' }, { tag: 2, option: 'text:2B', label: 'text 15 mm' }]),
     q('attach', ['attach', 'not_attached'], 'attach'), q('source', ['n1'], null, [{ tag: 1, option: 'n1', label: 'open end' }]),
     q('source_choice', ['n7', 'n9'], 'n7', [{ tag: 1, option: 'n7', label: 'plant A' }, { tag: 2, option: 'n9', label: 'plant B' }]),
     q('symbol', ['terminal', 'plant', 'box', 'line_valve', 'bed', 'not_gas'], null), q('department', ['ward', 'theatre'], null),
@@ -592,4 +612,47 @@ test('the five steps stay five', () => {
   assert.strictEqual(steps.length, 5);
   assert.deepStrictEqual(steps.map((s) => s.key), ['check', 'questions', 'draw', 'repair', 'edit3']);
   assert.ok(!steps.some((s) => 'takeoff' in s.kinds));
+});
+
+// ---------- round 9: the questions page and the result count the same blocking questions ----------
+test('after an answers round trip the questions page counts what the result and the workbook count', () => {
+  const base = DEAD.questions.find((x) => x.kind === 'dead_end');
+  const mk = (id) => Object.assign(JSON.parse(JSON.stringify(base)), { id });
+  // the run applied "ignore" to A and still asks it (an answer that did not settle it); B is new, unanswered
+  const qd = { questions: [mk('dead_end|O2|A'), mk('dead_end|O2|B')], items_to_check_questions: [mk('dead_end|O2|C')],
+    answers_seen: { 'dead_end|O2|A': 'ignore', 'dead_end|O2|C': 'ignore' } };
+  const doc = R.applyAnswers(R.emptyAnswers(), qd.questions.concat(qd.items_to_check_questions),
+    [{ qid: 'dead_end|O2|A', value: 'ignore' }, { qid: 'dead_end|O2|C', value: 'ignore' }]).doc;
+  const tk = { status: 'questions', calc: { status: 'INCOMPLETE', gases: {}, summary: { questions_open: 3, items_to_check_rows: 1 } } };
+  const all = qd.questions.concat(qd.items_to_check_questions);
+  assert.strictEqual(T.openBlocking(all, doc, qd.answers_seen), R.resultView(tk, qd).blocking);
+  assert.strictEqual(T.openBlocking(all, doc, qd.answers_seen), 3);
+  // an answer given since the run settles its question on the page (and the next run's count follows)
+  const later = R.applyAnswers(doc, all, [{ qid: 'dead_end|O2|B', value: 'remove' }]).doc;
+  assert.strictEqual(T.openBlocking(all, later, qd.answers_seen), 2);
+  // the page counts every question the run asks, not only the ones on screen
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'takeoff.js'), 'utf8');
+  assert.match(src, /openBlocking\(asked, doc, seen\)/);
+});
+
+// ---------- round 9: one option label per place in the pager, the note of a place without a picture ----------
+test('a per-place question labels each option once, from the place shown; a place beyond the pictures says so', async () => {
+  const pl = (i) => ({ sheet: 0, floor: 'F', xy: [i, 0], target: 'H' + i, title: 't' + i,
+    marks: { texts: ['H' + i], candidates: [{ tag: 1, option: 'nearest', label: 'nearest pipe' }, { tag: 2, option: null, label: 'as near' }] } });
+  const q = { id: 'ambiguous_label|MA4|12', kind: 'ambiguous_label', gas: 'MA4', per_place: true, options: ['nearest', 'ignore'], recommended: 'ignore',
+    targets: Array.from({ length: 22 }, (_, i) => 'H' + i), places: Array.from({ length: 22 }, (_, i) => pl(i)), text: 'x', tier: 3,
+    blocks: { level: 'verdict', gases: ['MA4'], units: 0, flow_lpm: 0, text: 'y' } };
+  assert.deepStrictEqual(T.optionButtons(q, 13).map((o) => [o.value, o.label]), [['nearest', '1 · nearest pipe'], ['ignore', 'ignore']]);
+  assert.deepStrictEqual(T.optionButtons(q).map((o) => [o.value, o.label]), [['nearest', '1 · nearest pipe'], ['ignore', 'ignore']]);
+  q.places[21].picture_note = 'no picture: only the first 30 places of a question have one; this place is listed';
+  const P = page('en'); P.load('i18n.js'); P.load('takeoff.js');
+  const doc = { questions: [q], items_to_check_questions: [] };
+  const api = { takeoffGet: async () => ({ ok: true, meta: { id: 'T1', drawing: '/d/p.dxf', unit: 'mm' }, questions: doc, answers: R.emptyAnswers(), memory: R.emptyMemory(), view: R.resultView(null, doc) }),
+    takeoffImage: async () => ({ ok: true, src: 'data:image/png;base64,AA==' }) };
+  const view = P.h('main', {});
+  P.win.MGTakeoff.init({ h: P.h, api, view, go() {}, toast() {}, errText: (r) => r.error, state: { info: { busy: false } }, fmtDate: String, fmtTime: String });
+  await P.win.MGTakeoff.viewQuestions({ runId: 'T1' }); await tick(); await tick();
+  assert.ok(!/1, 1/.test(allText(view)), 'a run of tags "1, 1, ..." in a button');
+  for (let k = 0; k < 21; k++) { findButton(view, 'Next place').dispatch('click'); await tick(); await tick(); }
+  assert.ok(allText(view).includes('only the first 30 places of a question have one'), allText(view).slice(0, 300));
 });

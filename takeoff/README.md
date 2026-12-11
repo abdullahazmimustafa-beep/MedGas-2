@@ -27,13 +27,19 @@ Design: `docs/superpowers/specs/2026-12-09-calc-only-takeoff-design.md`.
 - **Diameter:** the layer's first; a size text beside the pipe (leader tip or plain text) when the layer gives none;
   both present and different: a question, neither used. A text is ambiguous when a second pipe lies within twice its
   own distance (or within drafting precision).
+- **An engineer's answer about a size text is final** (round 9): the text stays assigned (provenance engineer). Two
+  different size texts on one section are their own question (`text_conflict`, options `text:<handle>` per text or
+  `computed`), asked once per section; never the same question again.
 - **Gas identity conflicts** block the gas until answered: lines on a gas layer drawn in another gas layer's colour;
   a size text naming a gas, standing on a pipe of another gas with none of its own near.
 - Two runs are joined at a shared end or a tee; runs that only cross are not joined. Gap healing only within
   drafting tolerance (`HEAL_MAX_M` = 0.08 m, measured); nothing is bridged across metres, no link or length is
   borrowed from another gas, no unit's flow is moved to a riser.
 - The source is proven only where a pipe end touches a plant symbol; otherwise candidates are listed
-  (`answers["sources"]`). Group and floor flows are still given.
+  (`answers["sources"]`). Group and floor flows are still given. Answered "not in this drawing": the building total
+  is the gas's source flow figure (`source_flow_basis` "building total (no source in the drawing)"), pressure not
+  judged.
+- Pictures: every place of a question up to `PICTURE_PLACES_MAX` (30); a place beyond carries a `picture_note`.
 - Every terminal symbol is accounted for (unit, unit not connected, not a unit with its reason). A block at a pipe end
   that no vocabulary names is a question (`answers["symbols"]`).
 - Vocabularies are general words; block names of particular drawings live in `learned_symbols.json` (empty in the
