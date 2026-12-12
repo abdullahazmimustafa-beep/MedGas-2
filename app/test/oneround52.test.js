@@ -54,7 +54,7 @@ test('Continue on a one-round page marks the round over; the marker is valid and
   assert.strictEqual(AN.forEngine(a).legend._round_done, true);
   assert.ok(AN.validateShape({ format: AN.FORMAT, legend: { _round_done: 'yes' } }).length);
   const main = src('main.js');
-  assert.match(main, /one_round[\s\S]{0,200}AN\.roundDone\(readAnswers\(projectId\)\)/);
+  assert.match(main, /one_round[\s\S]{0,200}AN\.roundDone\(readAnswers\(projectId\), /);
 });
 
 test('after the one round the draw goes straight to the edit file; it never stops for recovery questions', () => {
@@ -120,4 +120,19 @@ test('the first draw of a 5.2 project names its one page in the engineer\'s lang
   const L = { status: 'INCOMPLETE', open_questions: 14, headline: "INCOMPLETE: nothing is routed yet. Open: one round of 14 question(s) (of 20 candidates; the rest take the engine's default, ASSUMED); FIRST: corridors not confirmed. Answer the legend questions and run again.",
     open: ["one round of 14 question(s) (of 20 candidates; the rest take the engine's default, ASSUMED)", 'FIRST: corridors not confirmed'] };
   assert.match(S.legendOf(L).headline, /جولة أسئلة واحدة: 14 سؤالًا من 20/);
+});
+
+test('integ10 item 2: the round record of the page reaches the result: asked, answered, suggestion used, not asked', () => {
+  const a = AN.roundDone(AN.emptyAnswers(), ['c1', 'c2']);
+  assert.deepStrictEqual(a.legend._round_cards, ['c1', 'c2']);
+  assert.deepStrictEqual(AN.validateShape(a), []);
+  assert.deepStrictEqual(AN.forEngine(a).legend._round_cards, ['c1', 'c2']);
+  assert.match(src('main.js'), /AN\.roundDone\(readAnswers\(projectId\), \(qdoc\.cards \|\| \[\]\)\.map\(\(c\) => c\.id\)\)/);
+  const L = { status: 'COMPLETE-WITH-ASSUMPTIONS', headline: '', items: [], one_round: { asked: 25, answered: 12, skipped: 13, not_asked: 4, assumed: 17, round_done: true } };
+  for (const lang of ['ar', 'en']) {
+    const p = page(lang);
+    for (const f of ['i18n.js', 'rules-ar.js', 'rules-en.js', 'steps.js', 'stages.js']) p.load(f);
+    const t = p.win.MGStages.legendBlock(p.h, p.win.MGStages.legendOf(L)).textContent;
+    assert.match(t, lang === 'ar' ? /في الصفحة 25، أجبتَ عن 12، وأُخذ اقتراح التطبيق في 13؛ و4 لم تُسأل/ : /25 on the page, you answered 12, the app's suggestion was used for 13; 4 were not asked/);
+  }
 });

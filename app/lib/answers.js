@@ -33,7 +33,7 @@ const LEGEND_MAPS = ['legend_blocks', 'room_blocks', 'unit_capacity', 'unit_plac
 const LEGEND_KINDS = ['drawn_pipes', 'sheet_frame', 'floor_part', 'legend_block', 'unknown_block', 'corridors', 'room_block', 'unit_capacity', 'unit_place', 'riser', 'valve_box',
   'valve_box_place', 'room_door', 'branch_blocked', 'corridor_split'];
 const LEGEND_PARTS = LEGEND_LISTS.concat(LEGEND_MAPS);
-const LEGEND_SENT = LEGEND_PARTS.concat(['descriptions', '_round_done']);   // what the engine's schema knows; descriptions are made by forEngine
+const LEGEND_SENT = LEGEND_PARTS.concat(['descriptions', '_round_done', '_round_cards']);   // what the engine's schema knows; descriptions are made by forEngine
 // engine 5.2: the one round of questions is over (Continue on the one page): nothing is asked again, what is not answered
 // takes the engine's default (ASSUMED) and everything is drawn
 const isLegend = (card) => LEGEND_PARTS.includes(card && card.writes) && (card && card.writes) !== 'corridor_polygons';
@@ -245,6 +245,7 @@ function validateShape(answers) {
       for (const [k, v] of Object.entries(answers.legend)) {
         if (!LEGEND_SENT.includes(k)) errs.push(`legend.${k}: not part of the legend answers`);
         else if (k === '_round_done') { if (typeof v !== 'boolean') errs.push('legend._round_done: must be true or false'); }
+        else if (k === '_round_cards') { if (!Array.isArray(v) || !v.every((x) => typeof x === 'string')) errs.push('legend._round_cards: a list of card ids'); }
         else if (LEGEND_LISTS.includes(k) ? !Array.isArray(v) : !isObj(v)) errs.push(`legend.${k}: must be a ${LEGEND_LISTS.includes(k) ? 'list' : 'object'}`);
       }
       for (const [k, v] of Object.entries(isObj(answers.legend.risers) ? answers.legend.risers : {})) {
@@ -304,16 +305,17 @@ function forEngine(answers) {
   else if (a.legend) delete a.legend.descriptions;
   delete a.notes;
   if (a.legend) {                                // empty legend parts are not sent
-    for (const k of Object.keys(a.legend)) if (k !== '_round_done' && ((Array.isArray(a.legend[k]) && !a.legend[k].length) || (isObj(a.legend[k]) && !Object.keys(a.legend[k]).length))) delete a.legend[k];
+    for (const k of Object.keys(a.legend)) if (k !== '_round_done' && k !== '_round_cards' && ((Array.isArray(a.legend[k]) && !a.legend[k].length) || (isObj(a.legend[k]) && !Object.keys(a.legend[k]).length))) delete a.legend[k];
     if (!Object.keys(a.legend).length) delete a.legend;
   }
   return a;
 }
 
 // engine 5.2: the answers with the one round marked over (Continue on a one-round page)
-function roundDone(answers) {
+// cardIds: the cards of the page (the engine keeps the round record: asked, answered, skipped, not asked)
+function roundDone(answers, cardIds) {
   const a = normalise(answers);
-  a.legend = Object.assign({}, a.legend, { _round_done: true });
+  a.legend = Object.assign({}, a.legend, { _round_done: true }, Array.isArray(cardIds) ? { _round_cards: cardIds.map(String) } : {});
   return a;
 }
 

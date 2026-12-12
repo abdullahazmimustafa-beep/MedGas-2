@@ -4,6 +4,7 @@
 'use strict';
 (function (root) {
   const EN = {
+ "جولة أسئلة واحدة: في الصفحة {0}، أجبتَ عن {1}، وأُخذ اقتراح التطبيق في {2}؛ و{3} لم تُسأل (مفترضة). القائمة في ورقة Assumptions في ملف Excel.": "One round of questions: {0} on the page, you answered {1}, the app's suggestion was used for {2}; {3} were not asked (assumed). The list is in the Assumptions sheet of the Excel file.",
  "جولة أسئلة واحدة: {0} سؤالًا من {1}؛ الباقي يأخذ اقتراح التطبيق (مفترض)": "One round of questions: {0} of {1}; the rest take the app's suggestion (assumed)",
  "مكتمل مع افتراضات": "Complete with assumptions",
  "كل غازات الوحدات الـ{0} موصولة؛ بعض الأجوبة والمسارات مفترضة (راجعها في مرحلة التعديل)": "Every gas of the {0} units is connected; some answers and routes are assumed (check them at the edit stage)",

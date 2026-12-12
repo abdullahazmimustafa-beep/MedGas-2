@@ -263,6 +263,13 @@
     "_recommended": {
      "type": "boolean"
     },
+    "_round_cards": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "engine 5.2: the ids of the cards of the one question page, written by the app with _round_done (the round record: asked, answered, skipped)"
+    },
     "_round_done": {
      "type": "boolean",
      "description": "engine 5.2: the one round of questions is over: nothing is asked again, every open question takes its default (ASSUMED) and everything is drawn"

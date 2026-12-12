@@ -224,6 +224,15 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
         asked, rest = BG.select(seen, R, cap) if not done else ([], list(seen.values()))
         one_round = {"budget": cap, "round_done": done, "candidates": len(seen), "asked": len(asked),
                      "assumed": len(rest) if asked else len(assumed)}
+        if done:
+            # integration 10: the record of the page the engineer saw (answers ``_round_cards``, written by the app on
+            # Continue): asked N, answered A, skipped S (still open: the suggestion was used), not asked R
+            page = [str(x) for x in eng.get("_round_cards") or []]
+            skipped = sorted(set(page) & set(seen))
+            one_round.update(asked=len(page), answered=len(page) - len(skipped), skipped=len(skipped),
+                             not_asked=len([c for c in seen if c not in set(page)]), candidates=len(page) + len([c for c in seen if c not in set(page)]))
+            for cid, a in assumed.items():
+                a["on_page"] = cid in set(page)
         if asked:                                       # the one page of questions: nothing is routed before it is answered
             one_round["will_assume"] = [assumed[c["id"]] for c in rest if c["id"] in assumed]
             R["cards"] = asked
@@ -626,15 +635,16 @@ def workbook(xlsx, plan):
                     sec.cell(r, col, "strict")
             sec.column_dimensions[sec.cell(1, col).column_letter].width = 52
         rc = wb.create_sheet("Assumptions", 3)
-        rc.append(["Question (not asked)", "Kind", "Floor", "Subjects", "Value used", "Basis"])
+        rc.append(["Question", "On the page", "Kind", "Floor", "Subjects", "Value used", "Basis"])
         for a in (L.get("one_round") or {}).get("assumptions") or []:
-            rc.append([a["question"], a["kind"], a.get("floor") or "", ", ".join(a["subjects"][:6]) + (f" (+{a['subjects_count'] - 6})" if a["subjects_count"] > 6 else ""),
+            rc.append([a["question"], "asked, not answered: suggestion used" if a.get("on_page") else "not asked",
+                       a["kind"], a.get("floor") or "", ", ".join(a["subjects"][:6]) + (f" (+{a['subjects_count'] - 6})" if a["subjects_count"] > 6 else ""),
                        json.dumps(a["value"], ensure_ascii=False)[:300], a["basis"]])
         rc.append([])
-        rc.append(["Wall crossings of assumed routes", "", "Floor", "x (m)", "y (m)", "Level"])
+        rc.append(["Wall crossings of assumed routes", "", "", "Floor", "x (m)", "y (m)", "Level"])
         for c in L.get("crossings") or []:
-            rc.append(["wall crossing", "", c["floor"], c["xy_m"][0], c["xy_m"][1], c["level"]])
-        for col_, w in zip("ABCDEF", (48, 14, 14, 40, 50, 70)):
+            rc.append(["wall crossing", "", "", c["floor"], c["xy_m"][0], c["xy_m"][1], c["level"]])
+        for col_, w in zip("ABCDEFG", (48, 30, 14, 14, 40, 50, 70)):
             rc.column_dimensions[col_].width = w
     wb.save(xlsx)
 

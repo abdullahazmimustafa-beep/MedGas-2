@@ -538,7 +538,8 @@
     // engine 5.2: the units by route level (strict rules, through rooms, through a wall, direct line, no pipe) and the one round
     const rl = L.route_levels && typeof L.route_levels === 'object' ? L.route_levels : null;
     const routes = rl ? Object.assign({}, ...['strict', 'room', 'wall', 'direct', 'none', 'no gas'].map((k) => ({ [k]: num(rl[k]) || 0 })), { crossings: num(L.wall_crossings) || 0 }) : null;
-    const or = L.one_round && typeof L.one_round === 'object' ? { asked: num(L.one_round.asked) || 0, assumed: num(L.one_round.assumed) || 0 } : null;
+    const o1 = L.one_round && typeof L.one_round === 'object' ? L.one_round : null;
+    const or = o1 ? { asked: num(o1.asked) || 0, answered: num(o1.answered), skipped: num(o1.skipped), notAsked: num(o1.not_asked), assumed: num(o1.assumed) || 0 } : null;
     return { status: ['COMPLETE', 'COMPLETE-WITH-ASSUMPTIONS'].includes(L.status) ? L.status : 'INCOMPLETE', headline: legendHeadline(L), items, visual, openQuestions: num(L.open_questions) || 0,
       learned: Array.isArray(L.learned) ? L.learned.length : 0, recommended: !!L.recommended_answers, routes, oneRound: or };
   }
@@ -553,7 +554,9 @@
       R ? h('p', { class: 'small lg-routes' }, tr('الوحدات حسب المسار: ضمن القواعد: {0} · عبر الغرف: {1} · عبر جدار: {2} · خط مباشر: {3} · بلا أنبوب: {4}', [R.strict, R.room, R.wall, R.direct, R.none])
         + (R['no gas'] ? ' · ' + tr('بلا غاز: {0}', [R['no gas']]) : '') + ' · ' + tr('اختراقات جدران: {0}', [R.crossings])) : null,
       R ? h('p', { class: 'muted small' }, tr('المسارات خارج القواعد مفترضة ومرسومة على طبقات MG-ASSUMED-ROOM و MG-ASSUMED-WALL و MG-ASSUMED-DIRECT: حرّكها بالخط البنفسجي في مرحلة التعديل.')) : null,
-      L.oneRound ? h('p', { class: 'muted small' }, tr('جولة أسئلة واحدة: سُئلتَ {0}؛ {1} أخرى أُخذ فيها اقتراح التطبيق (مفترض)، والقائمة في ورقة Assumptions في ملف Excel.', [L.oneRound.asked, L.oneRound.assumed])) : null,
+      L.oneRound ? h('p', { class: 'muted small' }, L.oneRound.answered !== null
+        ? tr('جولة أسئلة واحدة: في الصفحة {0}، أجبتَ عن {1}، وأُخذ اقتراح التطبيق في {2}؛ و{3} لم تُسأل (مفترضة). القائمة في ورقة Assumptions في ملف Excel.', [L.oneRound.asked, L.oneRound.answered, L.oneRound.skipped, L.oneRound.notAsked])
+        : tr('جولة أسئلة واحدة: سُئلتَ {0}؛ {1} أخرى أُخذ فيها اقتراح التطبيق (مفترض)، والقائمة في ورقة Assumptions في ملف Excel.', [L.oneRound.asked, L.oneRound.assumed])) : null,
       L.recommended ? h('p', { class: 'warnv small' }, tr('هذا التشغيل بأجوبة «كما اقتُرح» للاختبار، لا بأجوبتك.')) : null,
       L.visual ? h('p', { class: 'muted small' }, L.visual) : null,
       L.openQuestions ? h('p', { class: 'small' }, tr('أسئلة الدليل بلا جواب: {0}. ما يعتمد عليها لم يُوصل.', [L.openQuestions])) : null,

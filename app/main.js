@@ -662,7 +662,7 @@ function handlers() {
       if (!step.kind) return { ok: false, error: 'kind' };
       if (meta.kind === 'draw' && meta.legend) {         // engine 5.2: Continue on the one page ends the one round of questions
         const qdoc = readJson(path.join(runOut(projectId, runId), 'questions.json'), null);
-        if (qdoc && qdoc.one_round) writeAnswers(projectId, AN.roundDone(readAnswers(projectId)));
+        if (qdoc && qdoc.one_round) writeAnswers(projectId, AN.roundDone(readAnswers(projectId), (qdoc.cards || []).map((c) => c.id)));
       }
       return await startJob({ projectId, kind: step.kind, bundleName: meta.bundle && meta.bundle.name, bundleVersion: meta.bundle && meta.bundle.version,
         useAgent: !!meta.chain_agent && hasKey(), chain: true, chainAgent: meta.chain_agent, decisionsFrom: step.decisionsFrom, afterCrossing: step.afterCrossing, legendFrom: step.legendFrom });
