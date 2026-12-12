@@ -106,7 +106,7 @@ test('the one-round page: "x of N answered", "skip the rest: use the suggestions
     await tick(); await tick();
     const t = view.textContent;
     assert.match(t, lang === 'ar' ? /أُجيب 1 من 2/ : /1 of 2 answered/);
-    assert.match(t, lang === 'ar' ? /7 سؤالًا آخر لن يُسأل/ : /7 other questions are not asked/);
+    assert.match(t, lang === 'ar' ? /7 أسئلة أخرى لن تُسأل/ : /7 other questions are not asked/);
     assert.ok(!/الجولة التالية|next round/.test(t), lang + ': no next round on a one-round page');
     const skip = view.byTag('button').find((b) => /تخطَّ الباقي|Skip the rest/.test(b.textContent));
     assert.ok(skip, lang + ': the skip button');
@@ -147,5 +147,53 @@ test('integ10 item 3: assumption and violation items show in Arabic on an Arabic
     const t = p.win.MGStages.legendBlock(p.h, p.win.MGStages.legendOf(L)).textContent;
     if (lang === 'ar') { assert.match(t, /مرسوم خارج كل غرفة/); assert.match(t, /أنبوب يمرّ خارج المبنى/); assert.ok(!/stands in no room/.test(t)); }
     else { assert.match(t, /stands in no room/); assert.ok(!/مرسوم خارج/.test(t)); }
+  }
+});
+
+const items10 = [
+  { unit: 'U-F7-R304-D2', code: 'C-UNIT', level: 'fix', floor: 'GROUND', where_m: [128.7, 1031.8], xy: [128690, 1031810], missing: ['O2'], reason: 'x' },
+  { code: 'V-OUTSIDE', level: 'fix', floor: 'F1', where_m: [41.6, 70.0], xy: [41600, 70000], message: 'F1: a pipe runs outside the building', message_ar: 'F1: أنبوب يمرّ خارج المبنى' },
+  { code: 'V-PROHIBITED', level: 'fix', floor: 'F2', where_m: [186.1, 56.3], xy: [186100, 56300], message: 'F2: prohibited', message_ar: 'F2: ممنوع' },
+  { code: 'L-RULE-BROKEN', level: 'fix', floor: 'F2', where_m: [1, 2], xy: [1000, 2000], message: 'direct', message_ar: 'مباشر' },
+  { code: 'L-WALL-CROSSING', level: 'look', floor: 'F2', where_m: [3, 4], xy: [3000, 4000], message: 'wall', message_ar: 'جدار' },
+  { code: 'L-ASSUMED', level: 'look', message: 'assumed' }];
+
+test('integ10 item 4: violations, unpiped units and wall crossings are counted on the result and listed under "needs your attention"', () => {
+  const L = { status: 'INCOMPLETE', headline: 'INCOMPLETE: every unit has a pipe; 3 rule violation(s) to fix at the edit stage', units: 130, complete: 130, items: items10,
+    route_levels: { strict: 19, room: 48, wall: 62, direct: 1, none: 0, 'no gas': 0 }, wall_crossings: 54,
+    violations: { valid_routes: '120 of 130', by_kind: { 'prohibited space': 1, 'outside the building': 1 }, wall_crossings: 54 } };
+  const run = { id: 'R3', meta: { kind: 'draw', legend: true }, result: { status: 'done', mode: 'legend', legend: L, outlets: { routed: 120, marked: 130, not_routed: [] }, rules: {}, for_engineer: [] } };
+  const s = S.summary(run, {});
+  const byCode = Object.fromEntries(s.attention.map((a) => [a.code, a]));
+  assert.strictEqual(byCode.legend_unpiped.count, 1);
+  assert.strictEqual(byCode.legend_violations.count, 3);
+  assert.strictEqual(byCode.legend_walls.count, 1);
+  assert.ok(byCode.legend_violations.list.every((x) => Array.isArray(x.xy) && x.floor));
+  for (const lang of ['ar', 'en']) {
+    const p = page(lang);
+    for (const f of ['i18n.js', 'rules-ar.js', 'rules-en.js', 'steps.js', 'stages.js']) p.load(f);
+    const t = p.win.MGStages.legendBlock(p.h, p.win.MGStages.legendOf(L)).textContent;
+    assert.match(t, lang === 'ar' ? /مسارات صالحة: 120 من 130/ : /Valid routes: 120 of 130/);
+    assert.match(t, lang === 'ar' ? /فراغ ممنوع: 1/ : /prohibited space: 1/);
+    assert.match(t, lang === 'ar' ? /كل وحدة لها أنبوب؛ 3 مخالفة/ : /Every unit has a pipe; 3 rule violation/);
+    const txt = p.win.MGStages.summary(run, {}).attention.map((a) => p.win.MGStages.textOf(a)).join(' | ');
+    assert.match(txt, lang === 'ar' ? /3 مخالفات لقواعد إلزامية/ : /3 rule violations/);
+  }
+});
+
+test('integ10 item 5: the edit stage lists the units without a pipe, the violations and the wall crossings of the draw', () => {
+  const run = { id: 'R4', meta: { kind: 'edit' }, result: { status: 'edit-ready', edit: { outlets: 160, route_lines: 966, todo: 1 }, files: { edit: '/x.dxf' },
+    legend_attention: { items: items10.filter((i) => i.code !== 'L-ASSUMED'), count: 5 } } };
+  const codes = S.summary(run, {}).attention.map((a) => [a.code, a.count]);
+  assert.deepStrictEqual(codes, [['legend_unpiped', 1], ['legend_violations', 3], ['legend_walls', 1]]);
+  const job = src('runner/job.py');
+  assert.match(job, /res\["legend_attention"\] = la/);
+});
+
+test('integ10 item 5: plural forms of the one-round counts', () => {
+  for (const [n, re] of [[1, /سؤال واحد آخر لن يُسأل/], [2, /سؤالان آخران لن يُسألا/], [7, /7 أسئلة أخرى لن تُسأل/], [17, /17 سؤالًا آخر لن يُسأل/]]) {
+    const p = page('ar');
+    for (const f of ['i18n.js', 'questions.js']) p.load(f);
+    assert.match(p.win.MGQuestions.notAskedText(n), re);
   }
 });

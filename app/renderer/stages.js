@@ -6,6 +6,7 @@
 (function (root) {
   // Interface text: the page's translator when there is one (i18n.js), else the Arabic source text as it is.
   const tr = (s, a) => (root.tr ? root.tr(s, a) : (a ? String(s).replace(/\{(\d+)\}/g, (m, i) => (a[i] === undefined || a[i] === null ? '' : String(a[i]))) : String(s)));
+  const trn = (n, forms) => (root.trn ? root.trn(n, forms) : tr(forms[3], [n]));
   // The steps of a project: the one list the project page, the projects list and the new-project screen draw, in the
   // order and with the keys of steps.js (the same list numbers the stamp in the output files). It must equal the stages
   // the automatic run reaches (lib/chain.js), for an unmarked and for a marked drawing (workflow.test.js).
@@ -286,6 +287,13 @@
     orphan_answers: (a) => tr('{0} إجابة لم تعد تطابق الرسمة فلم تُطبَّق', [a.count]),
     repair_left: (a) => tr('{0} مخرج تُرك لك لتصله بيدك', [a.count]),
     recalc_notices: (a) => tr('{0} ملاحظة من قراءة خطوطك', [a.count]),
+    // engine 5.2 (integration 10)
+    legend_unpiped: (a) => trn(a.count, ['وحدة واحدة بلا أنبوب', 'وحدتان بلا أنبوب', '{0} وحدات بلا أنبوب', '{0} وحدة بلا أنبوب']),
+    legend_violations: (a) => trn(a.count, ['مخالفة واحدة لقاعدة إلزامية (فراغ ممنوع، خارج المبنى، إنشاء، أو مسار مباشر): صحّحها في مرحلة التعديل',
+      'مخالفتان لقواعد إلزامية (فراغ ممنوع، خارج المبنى، إنشاء، أو مسار مباشر): صحّحهما في مرحلة التعديل',
+      '{0} مخالفات لقواعد إلزامية (فراغ ممنوع، خارج المبنى، إنشاء، أو مسار مباشر): صحّحها في مرحلة التعديل',
+      '{0} مخالفة لقواعد إلزامية (فراغ ممنوع، خارج المبنى، إنشاء، أو مسار مباشر): صحّحها في مرحلة التعديل']),
+    legend_walls: (a) => trn(a.count, ['اختراق جدار واحد في مسار مفترض', 'اختراقا جدار في مسارات مفترضة', '{0} اختراقات جدران في مسارات مفترضة', '{0} اختراق جدار في مسارات مفترضة']),
   };
   function textOf(a) {
     if (ATT[a.code]) return ATT[a.code](a);
@@ -418,6 +426,7 @@
         { value: show(e.todo), of: null, label: tr('مخرج بلا أنبوب (دائرة حمراء)'), level: num(e.todo) ? 'warn' : 'ok' },
       ];
       s.files = r.files && r.files.edit ? [{ kind: 'edit', path: r.files.edit }] : [];
+      s.attention = legendAttention(((r.legend_attention || {}).items) || []);
       s.next = { text: tr('افتح ملف التعديل في AutoCAD، ارسم وفق الشروط الأربعة، احفظ، ثم ارجع هنا.'), primary: { label: tr('أعد الحساب على ملف التعديل بعد حفظه'), action: 'recalc' }, secondary: { label: tr('أعد الحساب من ملف آخر…'), action: 'recalc-other' } };
       return s;
     }
@@ -463,6 +472,7 @@
     if (s.rules.review) att.push({ level: 'warn', code: 'rules_review', count: s.rules.review, list: (rules.attention || []).filter((x) => x.status !== 'FAIL') });
     if (k === 'repair' && r.repair && num(r.repair.to_engineer)) att.push({ level: 'warn', code: 'repair_left', count: num(r.repair.to_engineer) });
     if (q && (q.notices || []).length) att.push({ level: 'warn', code: 'recalc_notices', count: q.notices.length, list: q.notices });
+    if (k === 'draw' && r.legend) att.push(...legendAttention(r.legend.items));
     s.attention = att.sort(byLevel);
     const f = r.files || {};
     s.files = [f.dxf ? { kind: 'dxf', path: f.dxf } : null, f.xlsx ? { kind: 'xlsx', path: f.xlsx } : null,
@@ -481,6 +491,22 @@
         hint: hasKey || k !== 'draw' || !m || !repairable(r) ? '' : tr('إكمال الوصل الآلي يحتاج مفتاح API في الإعدادات.'), primary: { label: tr('عدّل بيدك'), action: 'edit' } };
     }
     return s;
+  }
+  // engine 5.2 (integration 10): the units without a pipe, the broken rules and the wall crossings of assumed routes, each a
+  // card of "needs your attention" with its places (shown on the drawing); the same on the draw's result and the edit stage
+  function legendAttention(items) {
+    const ar = !(root.MGLang && root.MGLang.get && root.MGLang.get() === 'en');
+    const row = (i) => ({ code: i.code, floor: i.floor || '', id: i.unit || '', xy: Array.isArray(i.xy) ? i.xy : null, gases: i.missing || [],
+      text: i.unit ? [i.unit, i.room].filter(Boolean).join(' · ') : (ar && i.message_ar ? i.message_ar : (i.message || '')) });
+    const pick = (f) => (items || []).filter(f).map(row);
+    const out = [];
+    const unp = pick((i) => i.code === 'C-UNIT' && i.level === 'fix');
+    const vio = pick((i) => /^(V-|L-RULE-BROKEN)/.test(String(i.code || '')));
+    const wal = pick((i) => i.code === 'L-WALL-CROSSING');
+    if (unp.length) out.push({ level: 'bad', code: 'legend_unpiped', count: unp.length, list: unp });
+    if (vio.length) out.push({ level: 'bad', code: 'legend_violations', count: vio.length, list: vio });
+    if (wal.length) out.push({ level: 'warn', code: 'legend_walls', count: wal.length, list: wal });
+    return out;
   }
   function withText(s) { s.attention.forEach((x) => { x.text = textOf(x); }); return s; }
 
@@ -512,6 +538,8 @@
       if ((k = /^(\d+) of (\d+) units miss a service$/.exec(x))) return tr('{0} من {1} وحدة ينقصها غاز', [k[1], k[2]]);
       if ((k = /^(\d+) of (\d+) units left to the edit stage by the engineer$/.exec(x))) return tr('{0} من {1} وحدة تركتَها لمرحلة التعديل', [k[1], k[2]]);
       if ((k = /^(\d+) other item\(s\) to fix$/.exec(x))) return tr('{0} بندًا آخر للتصحيح', [k[1]]);
+      if (/^every unit has a pipe$/.test(x)) return tr('كل وحدة لها أنبوب');
+      if ((k = /^(\d+) rule violation\(s\) to fix at the edit stage$/.exec(x))) return tr('{0} مخالفة لقواعد إلزامية للتصحيح في مرحلة التعديل', [k[1]]);
       if ((k = /^(\d+) question\(s\) not answered$/.exec(x))) return tr('{0} سؤالًا بلا جواب', [k[1]]);
       if (/^no unit was placed$/.test(x)) return tr('لم توضع أي وحدة');
       return null;
@@ -543,10 +571,12 @@
     const routes = rl ? Object.assign({}, ...['strict', 'room', 'wall', 'direct', 'none', 'no gas'].map((k) => ({ [k]: num(rl[k]) || 0 })), { crossings: num(L.wall_crossings) || 0 }) : null;
     const o1 = L.one_round && typeof L.one_round === 'object' ? L.one_round : null;
     const or = o1 ? { asked: num(o1.asked) || 0, answered: num(o1.answered), skipped: num(o1.skipped), notAsked: num(o1.not_asked), assumed: num(o1.assumed) || 0 } : null;
+    const vi = L.violations && typeof L.violations === 'object' ? { validRoutes: L.violations.valid_routes || null, byKind: L.violations.by_kind || {} } : null;
     return { status: ['COMPLETE', 'COMPLETE-WITH-ASSUMPTIONS'].includes(L.status) ? L.status : 'INCOMPLETE', headline: legendHeadline(L), items, visual, openQuestions: num(L.open_questions) || 0,
-      learned: Array.isArray(L.learned) ? L.learned.length : 0, recommended: !!L.recommended_answers, routes, oneRound: or };
+      learned: Array.isArray(L.learned) ? L.learned.length : 0, recommended: !!L.recommended_answers, routes, oneRound: or, violations: vi };
   }
   const LEGEND_SHOWN = 60;
+  const VIOL = { 'prohibited space': tr('فراغ ممنوع'), 'outside the building': tr('خارج المبنى'), structure: tr('إنشاء') };
   function legendBlock(h, L) {
     const ok = L.status === 'COMPLETE';
     const assumed = L.status === 'COMPLETE-WITH-ASSUMPTIONS';
@@ -556,6 +586,9 @@
       h('div', { class: 'lg-status ' + (ok ? 'ok' : assumed ? 'warn' : 'bad') }, h('b', {}, ok ? tr('مكتمل') : assumed ? tr('مكتمل مع افتراضات') : tr('غير مكتمل')), ' ', h('span', { class: 'muted', dir: /[؀-ۿ]/.test(L.headline) ? null : 'ltr' }, L.headline)),
       R ? h('p', { class: 'small lg-routes' }, tr('الوحدات حسب المسار: ضمن القواعد: {0} · عبر الغرف: {1} · عبر جدار: {2} · خط مباشر: {3} · بلا أنبوب: {4}', [R.strict, R.room, R.wall, R.direct, R.none])
         + (R['no gas'] ? ' · ' + tr('بلا غاز: {0}', [R['no gas']]) : '') + ' · ' + tr('اختراقات جدران: {0}', [R.crossings])) : null,
+      L.violations ? h('p', { class: 'small lg-valid' + (Object.keys(L.violations.byKind).length ? ' bad' : '') },
+        (L.violations.validRoutes ? tr('مسارات صالحة: {0}', [String(L.violations.validRoutes).replace(' of ', tr(' من '))]) : tr('المسارات لم تُتحقَّق'))
+        + ' · ' + (Object.keys(L.violations.byKind).length ? tr('مخالفات القواعد: ') + Object.entries(L.violations.byKind).map(([k, v]) => (VIOL[k] || k) + ': ' + v).join(' · ') : tr('لا مخالفة لقاعدة'))) : null,
       R ? h('p', { class: 'muted small' }, tr('المسارات خارج القواعد مفترضة ومرسومة على طبقات MG-ASSUMED-ROOM و MG-ASSUMED-WALL و MG-ASSUMED-DIRECT: حرّكها بالخط البنفسجي في مرحلة التعديل.')) : null,
       L.oneRound ? h('p', { class: 'muted small' }, L.oneRound.answered !== null
         ? tr('جولة أسئلة واحدة: في الصفحة {0}، أجبتَ عن {1}، وأُخذ اقتراح التطبيق في {2}؛ و{3} لم تُسأل (مفترضة). القائمة في ورقة Assumptions في ملف Excel.', [L.oneRound.asked, L.oneRound.answered, L.oneRound.skipped, L.oneRound.notAsked])
@@ -576,7 +609,7 @@
   const LEGEND_ROLE = { terminal_unit: tr('وحدة مخارج'), valve_box: tr('صندوق صمامات'), line_valve: tr('صمام خط'), plant: tr('محطة'), shaft_mark: tr('علامة صاعد'), panel: tr('لوحة') };
   const LEGEND_EVIDENCE = { name: tr('بالاسم نفسه'), 'normalised name': tr('بالاسم بعد توحيد كتابته'), 'alias name': tr('باسم قديم للبلوك نفسه'),
     'alias name (content close to the legend\'s)': tr('باسم قديم، والرسم قريب من القياسي'), fingerprint: tr('بالشكل والمحتوى'), engineer: tr('بجوابك') };
-  const api = { cacheText, LEGEND_ROLE, LEGEND_EVIDENCE, legendOf, legendBlock, STATIONS, SKIPPED, NO_KEY, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, engineAsks, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
+  const api = { legendAttention, cacheText, LEGEND_ROLE, LEGEND_EVIDENCE, legendOf, legendBlock, STATIONS, SKIPPED, NO_KEY, RUN_NAME, UNKNOWN, CHECK, CODE, CHOICE, DECIDED, textOf, kindOf, stationOf, engineAsks, stationStates, currentStation, headline, summary, latestRun, projectStatus, times, duration, seconds, who, usesApi };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGStages = api;
 })(typeof window !== 'undefined' ? window : globalThis);

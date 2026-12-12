@@ -447,6 +447,16 @@ def _riser_basis_ar(b, T):
     return f"أفضل تخمين: {m.group(1)}، في " + ("أقرب نقطة من ممر مؤكد" if m.group(2).startswith("confirmed") else "أقرب نقطة حرّة")
 
 
+def with_xy(items, f):
+    """5.2 (integration 10): ``xy`` in drawing units beside ``where_m`` on every located item, so the application can show
+    each one on the drawing (runner/preview.py reads drawing units)."""
+    for i in items:
+        w = i.get("where_m")
+        if isinstance(w, (list, tuple)) and len(w) == 2 and None not in w and "xy" not in i:
+            i["xy"] = [float(w[0]) / f, float(w[1]) / f]
+    return items
+
+
 def add_arabic(items):
     """5.2 (integration test 10): ``message_ar`` on every item of a one-round run whose code has an Arabic text
     (config/texts-ar.json); the application shows it when its language is Arabic, the workbook beside the English."""
@@ -557,7 +567,16 @@ def check(arch, out, *, unit, project=None, cache_dir=None):
         if len(e["where"]) < 60:
             e["where"].append({"floor": fl.id if fl else None, "xy": [round(mid(r)[0], 3), round(mid(r)[1], 3)], "id": r["handle"], "name": r["name"]})
     by_kind = {}
-    for c in R["cards"]:
+    page_cards, candidates = R["cards"], len(R["cards"])
+    if (project or {}).get("one_round", True):
+        # 5.2 (integration 10): the check announces the page the draw will ask: the same planner (every card answered by
+        # its default, ranked, at most the budget); before, it counted the first round of cards only
+        from .plan import budget as BG
+        rule = _pendant_rule(project)
+        R2, _, _, seen = BG.settle(lambda a: PR.propose(state, rec, a, lib, frames=model.get("frames"), pendant_rule=rule), {})
+        page_cards, _ = BG.select(seen, R2, int((project or {}).get("question_budget", BG.BUDGET)))
+        candidates = len(seen)
+    for c in page_cards:
         by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + 1
     units = sum(e["count"] for e in recog.values() if e["role"] == "terminal_unit")
     rep = {"mode": "legend", "ready": True,
@@ -570,12 +589,12 @@ def check(arch, out, *, unit, project=None, cache_dir=None):
            "to_ask": sorted(to_ask.values(), key=lambda e: (e["kind"], -e["count"], e["name"])),
            "outside_floors": [{"name": k, "count": v} for k, v in sorted(outside.items())], "waiting_for_floor_part": waiting,
            "drawn_pipes": state.get("drawn_pipes"), "pipes_question": any(c["kind"] == "drawn_pipes" for c in R["cards"]),
-           "questions": {"cards": len(R["cards"]), "by_kind": dict(sorted(by_kind.items()))},
+           "questions": {"cards": len(page_cards), "page": len(page_cards), "candidates": candidates, "by_kind": dict(sorted(by_kind.items()))},
            "kept": kept_as_placed(R, rec, lib, state),
            "items": R["items"],
            "counts": {"units": units, "valve_boxes": sum(e["count"] for e in recog.values() if e["role"] == "valve_box"),
                       "standard_blocks": sum(e["count"] for e in recog.values()), "block_names_to_ask": len(to_ask),
-                      "questions": len(R["cards"]), "floors": len(floors)},
+                      "questions": len(page_cards), "floors": len(floors)},
            "seconds": round(time.time() - t0, 1)}
     _json(out / "legend-check.json", rep)
     return rep

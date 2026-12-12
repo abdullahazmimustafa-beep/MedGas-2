@@ -336,6 +336,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         acc, room_names = LMod.access_of(stage, state)
         P["legend"]["completeness"] = CPL.check(stage["R"]["units"], N, state["f"], access=acc, room_names=room_names,
                                                 open_items=stage["R"]["items"], open_cards=len(stage["R"]["cards"]), assumed=assumed)
+        LMod.with_xy(P["legend"]["completeness"]["items"] + stage["R"]["items"], state["f"])
     if legend:
         if project.get("one_round"):                   # 5.2: the route level of every calculated section, for the workbook
             P["_calc_routes"] = {g: {r["id"]: r["route"] for r in gv["rows"] if r.get("route")} for g, gv in C["gases"].items()}

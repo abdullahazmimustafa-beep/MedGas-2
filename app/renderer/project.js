@@ -105,7 +105,7 @@
   }
 
   // Groups the engineer acts on: correct the drawing, decide, or just review.
-  const GROUP = { not_routed: 'fix', excluded: 'fix', rules_failed: 'fix', repair_left: 'fix', pressure: 'decide', for_engineer: 'decide', answered_again: 'decide', orphan_answers: 'decide', rules_review: 'decide', recalc_notices: 'info' };
+  const GROUP = { legend_unpiped: 'fix', legend_violations: 'fix', legend_walls: 'decide', not_routed: 'fix', excluded: 'fix', rules_failed: 'fix', repair_left: 'fix', pressure: 'decide', for_engineer: 'decide', answered_again: 'decide', orphan_answers: 'decide', rules_review: 'decide', recalc_notices: 'info' };
   const GROUP_NAME = { fix: tr('يتطلب تصحيح الرسم'), decide: tr('يحتاج قرارًا هندسيًا'), info: tr('معلومة للمراجعة') };
   const GROUP_ICON = { fix: '✗', decide: '?', info: 'i' };
   const groupOf = (a) => GROUP[a.code] || (a.level === 'bad' ? 'fix' : a.level === 'warn' ? 'decide' : 'info');
