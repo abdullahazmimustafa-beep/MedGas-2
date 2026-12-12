@@ -13,6 +13,7 @@ Nothing is accepted without one of the two.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 from .legend import library
@@ -378,6 +379,53 @@ def one_round_items(stage, net, f):
     return bool(R.get("assumptions")) or bool(by) or risers_assumed or any(str(u.get("basis", "")).startswith("ASSUMED (best guess)") for u in R["units"])
 
 
+V_KIND = {"passes through a prohibited space": "prohibited space", "crosses structure (column/concrete)": "structure",
+          "outside the building envelope": "outside the building", "outside every floor": "outside the building",
+          "outside the floor raster": "outside the building"}
+IV_KIND = {"G1_exterior": "outside the building", "G2_exterior_space": "outside the building", "G5_prohibited_room": "prohibited space",
+           "G6_structure": "structure"}
+V_CODE = {"prohibited space": "V-PROHIBITED", "structure": "V-STRUCTURE", "outside the building": "V-OUTSIDE"}
+
+
+def violation_items(V, IV, floors, f, cell_m=2.0):
+    """5.2 (integration test 10): every rule violation the validator (``V["violations"]``, metres) and the independent check
+    (``IV["items"]`` FAIL entries, drawing units) find, as items with their place: one per kind, floor and 2 m cell of
+    the piece's middle (the gases of one bundle are one item). ``floors``: [{"id", "name", "bbox"}] in drawing units.
+    Returns {"items", "by_kind" (items per kind), "valid_routes" ("X of Y" from the validator's connection rate)}."""
+    def floor_of(x, y):
+        return next((fl for fl in floors if fl["bbox"][0] <= x <= fl["bbox"][2] and fl["bbox"][1] <= y <= fl["bbox"][3]), None)
+    seen, items = set(), []
+
+    def add(kind, fid, fname, mx_m, my_m, length_m, source):
+        key = (kind, fid, int(mx_m // cell_m), int(my_m // cell_m))
+        if key in seen:
+            return
+        seen.add(key)
+        items.append({"code": V_CODE[kind], "level": "fix", "kind": kind, "floor": fname, "where_m": [round(mx_m, 2), round(my_m, 2)],
+                      "length_m": length_m, "source": source,
+                      "message": f"{fname}: a pipe {('passes through a prohibited space' if kind == 'prohibited space' else 'crosses structure' if kind == 'structure' else 'runs outside the building')} "
+                                 f"at ({mx_m:.1f}, {my_m:.1f}) m ({source}). Move it at the edit stage."})
+    for v in (V or {}).get("violations") or []:
+        kind = V_KIND.get(v.get("violation"))
+        if not kind:
+            continue
+        mx, my = (v["from_m"][0] + v["to_m"][0]) / 2, (v["from_m"][1] + v["to_m"][1]) / 2
+        fl = floor_of(mx / f, my / f) or {}
+        add(kind, fl.get("id"), fl.get("name", "?"), mx, my, round(math.dist(v["from_m"], v["to_m"]), 2), "validator")
+    names = {fl["id"]: fl["name"] for fl in floors}
+    for chk, kind in IV_KIND.items():
+        for it in ((IV or {}).get("items") or {}).get(chk) or []:
+            if it.get("status") != "FAIL" or not it.get("seg"):
+                continue
+            (ax, ay), (bx, by) = it["seg"]
+            add(kind, it.get("floor"), names.get(it.get("floor"), it.get("floor") or "?"), (ax + bx) / 2 * f, (ay + by) / 2 * f, it.get("len_m"), "independent check")
+    by_kind = {}
+    for i in items:
+        by_kind[i["kind"]] = by_kind.get(i["kind"], 0) + 1
+    ok, _, n = str(((V or {}).get("summary") or {}).get("connection_rate", "")).partition("/")
+    return {"items": items, "by_kind": by_kind, "valid_routes": f"{ok} of {n}" if n else None}
+
+
 def kept_as_placed(R, rec, lib, state):
     """What the drawing already holds of the legend and what becomes of it: counts by role of the recognised blocks on
     the floors, the drawn units used as placed and the drawn valve boxes accepted so far."""
@@ -554,8 +602,14 @@ def workbook(xlsx, plan):
     it.column_dimensions["F"].width = 120
     if comp.get("route_levels") is not None:            # 5.2: the route levels and the sections on assumed routes
         lv = comp["route_levels"]
-        ws.insert_rows(3)
+        ws.insert_rows(3, 2)
         ws.cell(3, 1, "Routes by level"); ws.cell(3, 2, ", ".join(f"{k} {v}" for k, v in lv.items()) + f"; wall crossings {len(L.get('crossings') or [])}")
+        vi = L.get("violations") or {}
+        ws.cell(4, 1, "Valid routes")
+        ws.cell(4, 2, f"{vi.get('valid_routes') or 'not checked'}" + ("; rule violations: " + ", ".join(f"{k} {v}" for k, v in sorted((vi.get("by_kind") or {}).items()))
+                                                                     if vi.get("by_kind") else "; no rule violation found"))
+        if vi.get("by_kind"):
+            ws.cell(4, 2).fill = PatternFill("solid", fgColor="FFC7CE")
         if "Sections" in wb.sheetnames:
             sec = wb["Sections"]
             col = sec.max_column + 1

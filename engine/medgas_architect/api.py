@@ -160,6 +160,7 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
         res["legend"]["items"] = comp["items"] + [i for i in comp.get("other_items", [])]
         res["legend"]["units"], res["legend"]["complete"] = comp["units"], comp["complete"]     # one count (integration 9)
         res["legend"]["route_levels"] = comp.get("route_levels")
+        res["legend"]["violations"] = r["legend"].get("violations")      # 5.2: valid routes X of Y, violations by kind
         res["legend"]["wall_crossings"] = len(P["legend"].get("crossings") or []) if P.get("legend") else None
         res["legend"]["edit_stage_ready"] = bool(project.get("one_round"))          # 5.2: the app goes on to the edit stage
         return done(status="done", message=f"{r['legend']['headline']}. {routed} of {marked} units routed; {len(res['for_engineer'])} items for the engineer; "

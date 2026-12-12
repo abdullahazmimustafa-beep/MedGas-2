@@ -325,12 +325,23 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                 plan_map(state["drawing"], state["f"], fl, state["spaces"][fl.id], P, N, state["demands"],
                          out / "maps" / f"plan-{_slug(fl.name)}.png")
     legend_res = None
+    if legend and project.get("one_round"):
+        # 5.2 (integration 10): every rule violation the validator and the independent check found is an item with its
+        # place; the completeness is decided again with them (a design that breaks a rule is not complete)
+        vi = LMod.violation_items(V, IV, [{"id": fl.id, "name": fl.name, "bbox": fl.bbox} for fl in state["floors"]], state["f"])
+        vi["wall_crossings"] = len(P["legend"].get("crossings") or [])
+        P["legend"]["violations"] = {k: v for k, v in vi.items() if k != "items"}
+        stage["R"]["items"] = stage["R"]["items"] + vi["items"]
+        acc, room_names = LMod.access_of(stage, state)
+        P["legend"]["completeness"] = CPL.check(stage["R"]["units"], N, state["f"], access=acc, room_names=room_names,
+                                                open_items=stage["R"]["items"], open_cards=len(stage["R"]["cards"]), assumed=assumed)
     if legend:
         if project.get("one_round"):                   # 5.2: the route level of every calculated section, for the workbook
             P["_calc_routes"] = {g: {r["id"]: r["route"] for r in gv["rows"] if r.get("route")} for g, gv in C["gases"].items()}
         LMod.workbook(xlsx_out, P)
         comp = P["legend"]["completeness"]
         legend_res = {"status": comp["status"], "headline": comp["headline"], "completeness": comp, "stage": stage["stage"],
+                      "violations": P["legend"].get("violations"),
                       "export": P["legend"].get("export"), "recommended_answers": P["legend"]["recommended"]}
         _json(out / "legend-result.json", legend_res)
         _json(out / "plan.json", P)
