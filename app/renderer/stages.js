@@ -177,6 +177,7 @@
     if (!r) return { text: run && run.meta && run.meta.cancelled ? tr('أُوقف') : tr('بلا نتيجة'), level: 'bad' };
     if (r.legend && (r.status === 'done' || r.status === 'stopped') && kindOf(run) === 'draw') {      // engine 5.0 legend mode
       if (num(r.legend.open_questions) > 0) return { text: tr('ينتظر أجوبتك'), level: 'warn' };
+      if (r.status === 'done' && r.legend.status === 'COMPLETE-WITH-ASSUMPTIONS') return { text: tr('مكتمل مع افتراضات'), level: 'warn' };   // engine 5.2
       if (r.status === 'done') return r.legend.status === 'COMPLETE' ? { text: tr('مكتمل'), level: 'ok' } : { text: tr('غير مكتمل'), level: 'bad' };
     }
     if (r.status === 'stopped') return { text: tr('توقّف'), level: 'bad' };
@@ -500,6 +501,8 @@
   function headlineAr(h) {
     let m = /^COMPLETE: every service of all (\d+) units is connected$/.exec(h);
     if (m) return tr('كل غازات الوحدات الـ{0} موصولة', [m[1]]);       // the status word is shown beside it (integration 9)
+    m = /^COMPLETE-WITH-ASSUMPTIONS: every service of all (\d+) units is connected; some answers and routes are assumed/.exec(h);
+    if (m) return tr('كل غازات الوحدات الـ{0} موصولة؛ بعض الأجوبة والمسارات مفترضة (راجعها في مرحلة التعديل)', [m[1]]);   // engine 5.2
     m = /^INCOMPLETE: (.*)$/.exec(h);
     if (!m) return null;
     const parts = m[1].split('; ').map((x) => {
@@ -530,15 +533,25 @@
     const vr = L.visual_reading || null;
     const visual = vr && vr.status === 'not run' ? (/no API key|no engineering provider/i.test(String(vr.reason || '')) ? tr('القراءة البصرية لم تُشغَّل: لا مفتاح API.') : tr('القراءة البصرية لم تُشغَّل.'))
       : vr && vr.status === 'run' ? tr('شُغّلت القراءة البصرية: اقتراحاتها معلَّمة في الأسئلة ولا يُستعمل منها شيء بلا جوابك.') : '';
-    return { status: L.status === 'COMPLETE' ? 'COMPLETE' : 'INCOMPLETE', headline: legendHeadline(L), items, visual, openQuestions: num(L.open_questions) || 0,
-      learned: Array.isArray(L.learned) ? L.learned.length : 0, recommended: !!L.recommended_answers };
+    // engine 5.2: the units by route level (strict rules, through rooms, through a wall, direct line, no pipe) and the one round
+    const rl = L.route_levels && typeof L.route_levels === 'object' ? L.route_levels : null;
+    const routes = rl ? Object.assign({}, ...['strict', 'room', 'wall', 'direct', 'none', 'no gas'].map((k) => ({ [k]: num(rl[k]) || 0 })), { crossings: num(L.wall_crossings) || 0 }) : null;
+    const or = L.one_round && typeof L.one_round === 'object' ? { asked: num(L.one_round.asked) || 0, assumed: num(L.one_round.assumed) || 0 } : null;
+    return { status: ['COMPLETE', 'COMPLETE-WITH-ASSUMPTIONS'].includes(L.status) ? L.status : 'INCOMPLETE', headline: legendHeadline(L), items, visual, openQuestions: num(L.open_questions) || 0,
+      learned: Array.isArray(L.learned) ? L.learned.length : 0, recommended: !!L.recommended_answers, routes, oneRound: or };
   }
   const LEGEND_SHOWN = 60;
   function legendBlock(h, L) {
     const ok = L.status === 'COMPLETE';
+    const assumed = L.status === 'COMPLETE-WITH-ASSUMPTIONS';
     const shown = L.items.slice(0, LEGEND_SHOWN);
+    const R = L.routes;
     return h('div', { class: 'pbody legendbox' },
-      h('div', { class: 'lg-status ' + (ok ? 'ok' : 'bad') }, h('b', {}, ok ? tr('مكتمل') : tr('غير مكتمل')), ' ', h('span', { class: 'muted', dir: /[؀-ۿ]/.test(L.headline) ? null : 'ltr' }, L.headline)),
+      h('div', { class: 'lg-status ' + (ok ? 'ok' : assumed ? 'warn' : 'bad') }, h('b', {}, ok ? tr('مكتمل') : assumed ? tr('مكتمل مع افتراضات') : tr('غير مكتمل')), ' ', h('span', { class: 'muted', dir: /[؀-ۿ]/.test(L.headline) ? null : 'ltr' }, L.headline)),
+      R ? h('p', { class: 'small lg-routes' }, tr('الوحدات حسب المسار: ضمن القواعد: {0} · عبر الغرف: {1} · عبر جدار: {2} · خط مباشر: {3} · بلا أنبوب: {4}', [R.strict, R.room, R.wall, R.direct, R.none])
+        + (R['no gas'] ? ' · ' + tr('بلا غاز: {0}', [R['no gas']]) : '') + ' · ' + tr('اختراقات جدران: {0}', [R.crossings])) : null,
+      R ? h('p', { class: 'muted small' }, tr('المسارات خارج القواعد مفترضة ومرسومة على طبقات MG-ASSUMED-ROOM و MG-ASSUMED-WALL و MG-ASSUMED-DIRECT: حرّكها بالخط البنفسجي في مرحلة التعديل.')) : null,
+      L.oneRound ? h('p', { class: 'muted small' }, tr('جولة أسئلة واحدة: سُئلتَ {0}؛ {1} أخرى أُخذ فيها اقتراح التطبيق (مفترض)، والقائمة في ورقة Assumptions في ملف Excel.', [L.oneRound.asked, L.oneRound.assumed])) : null,
       L.recommended ? h('p', { class: 'warnv small' }, tr('هذا التشغيل بأجوبة «كما اقتُرح» للاختبار، لا بأجوبتك.')) : null,
       L.visual ? h('p', { class: 'muted small' }, L.visual) : null,
       L.openQuestions ? h('p', { class: 'small' }, tr('أسئلة الدليل بلا جواب: {0}. ما يعتمد عليها لم يُوصل.', [L.openQuestions])) : null,

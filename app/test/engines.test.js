@@ -44,8 +44,9 @@ test('clean data folder, both engines installed: the default engine is 4.1', () 
   assert.strictEqual(E.pickDefault(list, { name: 'medgas-architect', version: '5.0' }).version, '5.0');
   // with only experimental engines installed there is still an engine to run
   assert.strictEqual(E.pickDefault(list.filter((b) => b.version === '5.0'), null).version, '5.0');
-  // without any feed flags read yet, nothing is experimental: the newest installed
-  assert.strictEqual(E.pickDefault(E.withFlags(installed, {}), null).version, '5.0');
+  // without any feed flags read yet: 5.2 (2026-12-12) the app itself knows 5.0 and 5.1 are experimental, so the default
+  // no longer depends on the feed (before, a feed without the flag made the newest installed engine the default)
+  assert.strictEqual(E.pickDefault(E.withFlags(installed, {}), null).version, '4.1');
 });
 
 test('a project keeps the engine it was created with', () => {

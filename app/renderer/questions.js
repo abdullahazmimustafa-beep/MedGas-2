@@ -276,18 +276,22 @@
     const foot = h('div', { class: 'next qs-foot' });
     const sm = q.questions.summary || {};
 
+    const one = legend && q.questions.one_round ? q.questions.one_round : null;     // engine 5.2: the one page of questions
     const paintTop = () => {
       const n = counts(cards, state.choices);
       top.replaceChildren(...[
+        one ? h('span', { class: 'chip ok' }, tr('أُجيب {0} من {1}', [n.answered, n.cards])) : null,
+        one && Number(one.assumed) > 0 ? h('span', { class: 'chip' }, tr('{0} سؤالًا آخر لن يُسأل: يأخذ اقتراح التطبيق (مفترض).', [one.assumed])) : null,
         h('span', { class: 'chip' }, trn(n.cards, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا'])),
         h('span', { class: 'chip ok' }, tr('أُجيب: {0}', [n.answered])),
         h('span', { class: 'chip' + (n.open ? ' warn' : '') }, tr('بلا جواب: {0}', [n.open])),
         n.notSure ? h('span', { class: 'chip' }, tr('لست متأكدًا: {0}', [n.notSure])) : null,
         sm.without_suggestion !== undefined && !legend ? h('span', { class: 'chip' }, tr('بلا اقتراح من الوكيل: {0}', [sm.without_suggestion])) : null,
-        vis.rest ? h('span', { class: 'chip warn' }, tr('أسئلة أخرى بعد هذه: {0} (تظهر في الجولة التالية)', [vis.rest])) : null,
+        vis.rest && !one ? h('span', { class: 'chip warn' }, tr('أسئلة أخرى بعد هذه: {0} (تظهر في الجولة التالية)', [vis.rest])) : null,
         vis.withoutOptions ? h('span', { class: 'chip' }, tr('بلا خيارات (في قائمة البنود): {0}', [vis.withoutOptions])) : null].filter(Boolean));
       foot.replaceChildren(h('div', { class: 'q' }, h('b', {}, n.open || n.notSure ? tr('ما لم تُجب عنه ({0}) يبقى على افتراضه.', [n.open + n.notSure]) : tr('أُجيب عن كل الأسئلة.')),
-        h('span', {}, q.continued ? tr('بدأ الرسم من هذه الأسئلة من قبل. «تابع» يرسم مرة أخرى بأجوبتك الحالية.') : legend ? tr('«تابع» يرسم بأجوبتك؛ قد تأتي بعدها أسئلة تعتمد عليها (الصاعد بعد الممرات، والصناديق بعد الوحدات).') : crossing ? tr('«تابع» يعيد الرسم بأجوبتك، ثم يكمل وحده حتى ملف التعديل.') : tr('«تابع» يرسم ويحسب بأجوبتك.'))),
+        h('span', {}, q.continued ? tr('بدأ الرسم من هذه الأسئلة من قبل. «تابع» يرسم مرة أخرى بأجوبتك الحالية.') : one ? tr('جولة واحدة: «تابع» يرسم كل شيء بأجوبتك، وما لم تُجب عنه يأخذ اقتراح التطبيق (مفترض)، ثم تنتقل إلى مرحلة التعديل. لا أسئلة بعدها.') : legend ? tr('«تابع» يرسم بأجوبتك؛ قد تأتي بعدها أسئلة تعتمد عليها (الصاعد بعد الممرات، والصناديق بعد الوحدات).') : crossing ? tr('«تابع» يعيد الرسم بأجوبتك، ثم يكمل وحده حتى ملف التعديل.') : tr('«تابع» يرسم ويحسب بأجوبتك.'))),
+        one && (n.open || n.notSure) ? h('button', { disabled: C.state.info.busy, onclick: cont }, tr('تخطَّ الباقي: استعمل الاقتراحات')) : null,
         h('button', { class: 'primary', disabled: C.state.info.busy, onclick: cont }, tr('تابع')));
     };
     const paintList = () => {

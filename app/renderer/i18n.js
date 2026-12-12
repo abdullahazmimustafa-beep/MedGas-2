@@ -4,6 +4,17 @@
 'use strict';
 (function (root) {
   const EN = {
+ "مكتمل مع افتراضات": "Complete with assumptions",
+ "كل غازات الوحدات الـ{0} موصولة؛ بعض الأجوبة والمسارات مفترضة (راجعها في مرحلة التعديل)": "Every gas of the {0} units is connected; some answers and routes are assumed (check them at the edit stage)",
+ "الوحدات حسب المسار: ضمن القواعد: {0} · عبر الغرف: {1} · عبر جدار: {2} · خط مباشر: {3} · بلا أنبوب: {4}": "Units by route: by the rules: {0} · through rooms: {1} · through a wall: {2} · direct line: {3} · no pipe: {4}",
+ "بلا غاز: {0}": "no gas: {0}",
+ "اختراقات جدران: {0}": "wall crossings: {0}",
+ "المسارات خارج القواعد مفترضة ومرسومة على طبقات MG-ASSUMED-ROOM و MG-ASSUMED-WALL و MG-ASSUMED-DIRECT: حرّكها بالخط البنفسجي في مرحلة التعديل.": "Routes outside the rules are assumed and drawn on the layers MG-ASSUMED-ROOM, MG-ASSUMED-WALL and MG-ASSUMED-DIRECT: move them with the magenta line at the edit stage.",
+ "جولة أسئلة واحدة: سُئلتَ {0}؛ {1} أخرى أُخذ فيها اقتراح التطبيق (مفترض)، والقائمة في ورقة Assumptions في ملف Excel.": "One round of questions: you were asked {0}; for {1} others the app's suggestion was taken (assumed); the list is in the Assumptions sheet of the Excel file.",
+ "أُجيب {0} من {1}": "{0} of {1} answered",
+ "{0} سؤالًا آخر لن يُسأل: يأخذ اقتراح التطبيق (مفترض).": "{0} other questions are not asked: they take the app's suggestion (assumed).",
+ "تخطَّ الباقي: استعمل الاقتراحات": "Skip the rest: use the suggestions",
+ "جولة واحدة: «تابع» يرسم كل شيء بأجوبتك، وما لم تُجب عنه يأخذ اقتراح التطبيق (مفترض)، ثم تنتقل إلى مرحلة التعديل. لا أسئلة بعدها.": "One round: Continue draws everything with your answers; what you did not answer takes the app's suggestion (assumed); then you go on to the edit stage. No questions after this.",
  "طبقات أخرى (غير مستعملة): {0}": "Other layers (not used): {0}",
  "لها لون غاز فقط: لا تقف عند وحدة ولا تكمل أنبوب غاز، فلا تدخل الحساب ولا تمنع النتيجة. إن كانت إحداها أنابيب فاختر غازها واعتمدها.": "They have only the colour of a gas: they stand at no unit and continue no gas pipe, so they are not calculated and do not hold the result back. If one of them is pipes, choose its gas and confirm it.",
  "جوابك السابق: ليست طبقة غاز": "Your earlier answer: not a gas layer",
