@@ -335,6 +335,30 @@ def room_access(sp, openings, corridors):
     return acc
 
 
+_FLOOR_MEMO = {}
+
+
+def _read_floor(d, sp, f):
+    """(openings, corridor proposals) of one floor. Neither depends on the engineer's answers, and one run asks for them
+    many times (every proposal round of ``plan/proposals.propose``), so 5.3 keeps them per floor reading for the life of
+    the process. The key is the reading itself (a digest of the pickled floor), so a floor changed in place is read
+    again; each caller gets its own copy."""
+    import copy
+    import hashlib
+    import pickle
+    try:
+        key = (id(d), id(sp), repr(f), hashlib.sha1(pickle.dumps(sp, protocol=pickle.HIGHEST_PROTOCOL)).hexdigest())
+    except Exception:                                  # a reading that cannot be digested is simply read again
+        key = None
+    hit = _FLOOR_MEMO.get(key) if key else None
+    if hit is None:
+        ops = find_openings(d, sp, f)
+        hit = (d, sp, ops, propose_corridors(sp, ops, f))      # d and sp are held so their ids stay theirs
+        if key:
+            _FLOOR_MEMO[key] = hit
+    return copy.deepcopy(hit[2]), copy.deepcopy(hit[3])
+
+
 def analyse(state, confirmed=None):
     """Per plan floor: {"openings", "corridors" (proposals), "confirmed": [region ids] or None, "access"}.
     ``confirmed``: {floor id: [region ids]} from the engineer's answers; a floor without an entry is not confirmed."""
@@ -344,8 +368,7 @@ def analyse(state, confirmed=None):
         sp = state["spaces"].get(fl.id)
         if sp is None:
             continue
-        ops = find_openings(d, sp, f)
-        props = propose_corridors(sp, ops, f)
+        ops, props = _read_floor(d, sp, f)
         conf = None
         if confirmed is not None and fl.id in confirmed:
             conf = sorted((r for r in confirmed[fl.id] if r in sp.regions), key=lambda x: int(x[1:]))

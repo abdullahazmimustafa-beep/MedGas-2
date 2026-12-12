@@ -594,7 +594,18 @@ def oriented_extents(rr, cc):
     rr = np.asarray(rr, float); cc = np.asarray(cc, float)
     if rr.size == 0:
         return 0.0, 0.0
-    pts = np.unique(np.concatenate([np.stack([cc + dx, rr + dy], 1) for dx in (0, 1) for dy in (0, 1)]), axis=0)
+    # the distinct cell corners in lexicographic order (x, then y): the same array as np.unique(..., axis=0) gives, found
+    # on one integer key per corner (5.3: the row-wise unique took most of the reading time on a large floor)
+    xs = np.concatenate([cc + dx for dx in (0, 1) for dy in (0, 1)])
+    ys = np.concatenate([rr + dy for dx in (0, 1) for dy in (0, 1)])
+    if np.array_equal(xs, np.rint(xs)) and np.array_equal(ys, np.rint(ys)):
+        x0, y0 = int(xs.min()), int(ys.min())
+        xi, yi = xs.astype(np.int64) - x0, ys.astype(np.int64) - y0
+        m = int(yi.max()) + 1
+        key = np.unique(xi * m + yi)
+        pts = np.stack([(key // m + x0).astype(float), (key % m + y0).astype(float)], 1)
+    else:
+        pts = np.unique(np.stack([xs, ys], 1), axis=0)
     hull = pts[ConvexHull(pts).vertices]               # cell corners always span an area: never degenerate
     best = None
     for i in range(len(hull)):
