@@ -136,3 +136,16 @@ test('integ10 item 2: the round record of the page reaches the result: asked, an
     assert.match(t, lang === 'ar' ? /في الصفحة 25، أجبتَ عن 12، وأُخذ اقتراح التطبيق في 13؛ و4 لم تُسأل/ : /25 on the page, you answered 12, the app's suggestion was used for 13; 4 were not asked/);
   }
 });
+
+test('integ10 item 3: assumption and violation items show in Arabic on an Arabic page, in English on an English one', () => {
+  const L = { status: 'INCOMPLETE', headline: '', items: [
+    { code: 'L-ASSUMED-UNIT-ROOM', level: 'look', floor: 'GROUND', message: 'GROUND: a drawn Patient BHU stands in no room', message_ar: 'GROUND: Patient BHU مرسوم خارج كل غرفة' },
+    { code: 'V-OUTSIDE', level: 'fix', floor: 'F1', where_m: [41.6, 70.0], message: 'F1: a pipe runs outside the building', message_ar: 'F1: أنبوب يمرّ خارج المبنى' }] };
+  for (const lang of ['ar', 'en']) {
+    const p = page(lang);
+    for (const f of ['i18n.js', 'rules-ar.js', 'rules-en.js', 'steps.js', 'stages.js']) p.load(f);
+    const t = p.win.MGStages.legendBlock(p.h, p.win.MGStages.legendOf(L)).textContent;
+    if (lang === 'ar') { assert.match(t, /مرسوم خارج كل غرفة/); assert.match(t, /أنبوب يمرّ خارج المبنى/); assert.ok(!/stands in no room/.test(t)); }
+    else { assert.match(t, /stands in no room/); assert.ok(!/مرسوم خارج/.test(t)); }
+  }
+});

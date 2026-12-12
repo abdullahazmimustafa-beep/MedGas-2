@@ -1,0 +1,50 @@
+{
+ "format": "medgas-texts-ar/1",
+ "note": "engine 5.2 (integration test 10): the Arabic text of the items of a one-round run (message_ar), shown by the application when its language is Arabic and written beside the English in the workbook. {name} fields come from the item; *_ar fields are looked up in the tables below (an unknown value stays as written).",
+ "templates": {
+  "L-ASSUMED": "مفترض دون جواب: {question_ar} ({subjects}): {value} — {basis_ar}.",
+  "L-ASSUMED-UNIT-ROOM": "{floor}: {block} مرسوم خارج كل غرفة قرأها التطبيق (على خط جدار؟)؛ عُدّ وحدةً في أقرب غرفة، {room} (مفترض).",
+  "L-ASSUMED-PLACE": "{floor}، {room}: لا باب على ممر مؤكد؛ وُضع {block} {how_ar} (أفضل تخمين، مفترض). انقله في مرحلة التعديل إن كان في مكان آخر.",
+  "L-ASSUMED-BOX": "{floor}، {rooms}: وُضع صندوق الصمامات {how_ar} (مفترض).",
+  "L-ASSUMED-RISER": "{floor}: لم يُختر موضع للصاعد؛ وُضع بأفضل تخمين للتطبيق ({basis_ar}). انقله في مرحلة التعديل.",
+  "L-ASSUMED-RISER-CELL": "{floor}: نقطة الصاعد ليست في ممر مؤكد؛ أُخذت أقرب خلية {level_ar} (مفترض).",
+  "L-WALL-CROSSING": "{floor}: أنبوب مفترض ({level_ar}) يخترق جدارًا عند ({x}، {y}) م. حرّكه في مرحلة التعديل أو أكّد الاختراق.",
+  "L-ASSUMED-ROUTE": "{n} وحدة وُصلت خارج القواعد الصارمة ({level_ar}، مفترض؛ على الطبقة {layer}): {units}.",
+  "L-NO-GAS": "{n} وحدة لا تذكر أي غاز: لا يُرسم لها أنبوب: {units}.",
+  "L-RULE-BROKEN": "{floor}: الأنبوب المفترض المباشر لـ {who} {rule_ar} عند ({x}، {y}) م (لم يوجد مسار مسموح). صحّحه في مرحلة التعديل.",
+  "V-PROHIBITED": "{floor}: أنبوب يمرّ في فراغ ممنوع عند ({x}، {y}) م ({source_ar}). حرّكه في مرحلة التعديل.",
+  "V-STRUCTURE": "{floor}: أنبوب يخترق إنشاءً (عمودًا أو خرسانة) عند ({x}، {y}) م ({source_ar}). حرّكه في مرحلة التعديل.",
+  "V-OUTSIDE": "{floor}: أنبوب يمرّ خارج المبنى عند ({x}، {y}) م ({source_ar}). حرّكه في مرحلة التعديل."
+ },
+ "tables": {
+  "level_ar": {"strict": "ضمن القواعد", "room": "عبر الغرف", "wall": "عبر جدار", "direct": "خط مباشر"},
+  "rule_ar": {
+   "crosses a space the engineer's rules close": "يمرّ في فراغ تغلقه قواعد المهندس",
+   "crosses structure (column or concrete)": "يخترق إنشاءً (عمودًا أو خرسانة)",
+   "passes outside the building": "يمرّ خارج المبنى",
+   "passes through a prohibited space or shaft": "يمرّ في فراغ ممنوع أو في شاخت",
+   "the riser point is on no passable cell": "نقطة الصاعد على موضع لا يُمرّ فيه",
+   "the valve box stands on no passable cell": "صندوق الصمامات على موضع لا يُمرّ فيه"},
+  "how_ar": {
+   "on the wall facing a door of the room onto another room": "على الجدار المقابل لباب الغرفة إلى غرفة أخرى",
+   "at the middle of the room (no door of it was found)": "في وسط الغرفة (لم يوجد لها باب)",
+   "ASSUMED (best guess): the nearest confirmed corridor point to the group": "في أقرب نقطة من ممر مؤكد إلى مجموعته",
+   "ASSUMED (best guess): the nearest free point to the group (no confirmed corridor on the floor)": "في أقرب نقطة حرّة إلى مجموعته (لا ممر مؤكد في الطابق)"},
+  "basis_ar": {
+   "suggested by the engine": "اقتراح التطبيق",
+   "suggested by the engine and visual reading": "اقتراح التطبيق والقراءة البصرية",
+   "suggested by the visual reading": "اقتراح القراءة البصرية",
+   "ASSUMED: the drawn pipes are ignored and the network is routed anew": "مفترض: تُهمل الأنابيب المرسومة وتُرسم الشبكة من جديد",
+   "ASSUMED: the first candidate standard block": "مفترض: أول بلوك قياسي مرشّح",
+   "ASSUMED: on a gas layer, read as the nearest standard block by its content": "مفترض: على طبقة غاز، فقُرئ أقرب بلوك قياسي بمحتواه",
+   "ASSUMED: not on a gas layer, read as not a medical-gas item": "مفترض: ليس على طبقة غاز، فقُرئ ليس عنصر غاز طبي",
+   "ASSUMED: the first standard block the legend names for this room kind": "مفترض: أول بلوك قياسي يذكره الدليل لهذا النوع من الغرف",
+   "ASSUMED: the first option the engine offers": "مفترض: أول خيار يعرضه التطبيق",
+   "kept as drawn (part of the reading), listed": "يبقى كما رُسم ويُذكر في القائمة"},
+  "question_ar": {
+   "drawn_pipes": "أنابيب مرسومة", "sheet_frame": "إطار لوحة", "floor_part": "جزء من الطابق؟", "legend_block": "بلوك يشبه القياسي",
+   "unknown_block": "بلوك غير قياسي", "corridors": "ممرات الطابق", "room_block": "بلوك الغرف", "unit_capacity": "سعة الوحدة",
+   "unit_place": "مواضع الوحدات", "riser": "الصاعد", "valve_box": "صناديق الصمامات"},
+  "source_ar": {"validator": "التحقق", "independent check": "الفحص المستقل"}
+ }
+}

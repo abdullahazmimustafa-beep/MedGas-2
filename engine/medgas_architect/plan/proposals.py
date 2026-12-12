@@ -618,6 +618,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             g = _nearest_room(sp, centre(r), SETTINGS["unit_room_snap_m"] / f)     # 5.2: the room beside it, ASSUMED
             if g is not None:
                 items.append({"code": "L-ASSUMED-UNIT-ROOM", "level": "look", "floor": names[fid], "where_m": _m(centre(r), f),
+                              "block": r["block"], "room": g.labels[0][1] if g.labels else g.id,
                               "message": f"{names[fid]}: a drawn {r['block']} stands in no room the reading found (on a wall line?); it is taken "
                                          f"as a unit of the nearest room, {g.labels[0][1] if g.labels else g.id} (ASSUMED)."})
         if g is None or g.kind in ("outside", "exterior"):
@@ -730,6 +731,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                 xy, d, how = _guess_place(sp, A[fid], rid, f)
                 if xy is not None:
                     items.append({"code": "L-ASSUMED-PLACE", "level": "look", "floor": room["floor_name"], "where_m": _m(xy, f),
+                                  "room": room["label"], "block": block["name"], "how": how,
                                   "message": f"{room['floor_name']}, {room['label']}: no door onto a confirmed corridor; its {block['name']} is placed "
                                              f"{how} (ASSUMED best guess). Move it at the edit stage if it stands elsewhere."})
                     pts.append((xy, d, f"ASSUMED (best guess): {how}", True, None))
@@ -831,7 +833,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             gxy, gbasis = guess_riser(state, fl.id, found, lib, conf, f)
             if gxy is not None:
                 risers[fl.id] = {"xy": gxy, "basis": gbasis + " (the engineer chose none of the candidates)", "accepted": True, "provenance": "assumed"}
-                items.append({"code": "L-ASSUMED-RISER", "level": "look", "floor": fl.name, "where_m": _m(gxy, f),
+                items.append({"code": "L-ASSUMED-RISER", "level": "look", "floor": fl.name, "where_m": _m(gxy, f), "basis": gbasis,
                               "message": f"{fl.name}: no riser candidate was chosen; the riser is placed by the engine's best guess ({gbasis}). Move it at the edit stage."})
                 continue
         if a == "none":
@@ -1044,6 +1046,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             if box_assumed:
                 rec["assumed_place"] = box_assumed
                 items.append({"code": "L-ASSUMED-BOX", "level": "look", "floor": fl.name, "where_m": _m(best[1], f),
+                              "rooms": ", ".join(rec["rooms"]), "how": box_assumed,
                               "message": f"{fl.name}, {', '.join(rec['rooms'])}: valve box placed {box_assumed[len('ASSUMED (best guess): '):]} (ASSUMED)."})
             if past and pick is not None:
                 items.append({"code": "L-GAS-PAST-BOX", "level": "confirm", "floor": fl.name, "where_m": _m(best[1], f) if best else None,

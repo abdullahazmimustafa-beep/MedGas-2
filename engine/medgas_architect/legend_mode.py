@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 
 from .legend import library
@@ -245,7 +246,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
             one_round["left_open"] = sorted({c["kind"] for c in R["cards"]})     # kept as read (an uncertain sheet frame)
             R["cards"] = []                             # nothing waits: what stayed open is kept as read and listed
             for a in R["assumptions"]:
-                R["items"].append({"code": "L-ASSUMED", "level": "look", "floor": a["floor"],
+                R["items"].append({"code": "L-ASSUMED", "level": "look", "floor": a["floor"], "assumption": a,
                                    "message": f"ASSUMED, not asked: {a['question']} ({', '.join(a['subjects'][:3])}"
                                               f"{' and ' + str(a['subjects_count'] - 3) + ' more' if a['subjects_count'] > 3 else ''}): "
                                               f"{json.dumps(a['value'], ensure_ascii=False) if a['value'] is not None else 'no answer'} - {a['basis']}."})
@@ -360,14 +361,14 @@ def one_round_items(stage, net, f):
     for fid, fn in sorted(net.floors.items()):
         rt = fn.get("routes") or {}
         if rt.get("riser") not in (None, "strict"):
-            R["items"].append({"code": "L-ASSUMED-RISER-CELL", "level": "look", "floor": names.get(fid, fid),
+            R["items"].append({"code": "L-ASSUMED-RISER-CELL", "level": "look", "floor": names.get(fid, fid), "route": rt["riser"],
                                "message": f"{names.get(fid, fid)}: the riser point is not in a confirmed corridor; it is taken at the nearest {rt['riser']}-level cell (ASSUMED)."})
         for v in rt.get("violations") or []:          # a mandatory rule broken by an ASSUMED-DIRECT piece: to fix
             R["items"].append({"code": "L-RULE-BROKEN", "level": "fix", "floor": names.get(fid, fid), "where_m": v["xy_m"], "rule": v["rule"], "who": v["who"],
                                "message": f"{names.get(fid, fid)}: the ASSUMED-DIRECT pipe of {v['who']} {v['rule']} at ({v['xy_m'][0]}, {v['xy_m'][1]}) m "
                                           "(no legal route was found). Fix it at the edit stage."})
         for c in rt.get("crossings") or []:
-            R["items"].append({"code": "L-WALL-CROSSING", "level": "look", "floor": names.get(fid, fid), "where_m": c["xy_m"],
+            R["items"].append({"code": "L-WALL-CROSSING", "level": "look", "floor": names.get(fid, fid), "where_m": c["xy_m"], "route": c["level"],
                                "message": f"{names.get(fid, fid)}: an ASSUMED pipe ({c['level']} route) crosses a wall at ({c['xy_m'][0]}, {c['xy_m'][1]}) m. "
                                           "Move it at the edit stage, or confirm the penetration."})
     by = {}
@@ -376,12 +377,13 @@ def one_round_items(stage, net, f):
         if l_ and l_ != "strict":
             by.setdefault(l_, []).append(u["id"])
     for l_, ids in sorted(by.items()):
-        R["items"].append({"code": "L-ASSUMED-ROUTE", "level": "look",
+        R["items"].append({"code": "L-ASSUMED-ROUTE", "level": "look", "route": l_, "n": len(ids), "units": ", ".join(ids[:12]) + (f" (+{len(ids) - 12})" if len(ids) > 12 else ""),
+                           "layer": dict(room='MG-ASSUMED-ROOM', wall='MG-ASSUMED-WALL', direct='MG-ASSUMED-DIRECT')[l_],
                            "message": f"{len(ids)} unit(s) routed outside the strict rules ({l_} route, ASSUMED; drawn on {dict(room='MG-ASSUMED-ROOM', wall='MG-ASSUMED-WALL', direct='MG-ASSUMED-DIRECT')[l_]}): "
                                       + ", ".join(ids[:12]) + (f" and {len(ids) - 12} more" if len(ids) > 12 else "") + "."})
     nogas = [u["id"] for u in R["units"] if not u.get("gases")]
     if nogas:
-        R["items"].append({"code": "L-NO-GAS", "level": "look", "message": f"{len(nogas)} unit(s) state no gas: no pipe is drawn to them: " + ", ".join(nogas[:12]) + "."})
+        R["items"].append({"code": "L-NO-GAS", "level": "look", "n": len(nogas), "units": ", ".join(nogas[:12]), "message": f"{len(nogas)} unit(s) state no gas: no pipe is drawn to them: " + ", ".join(nogas[:12]) + "."})
     risers_assumed = any(v.get("provenance") == "assumed" for v in R["risers"].values())
     # a unit place "ASSUMED" by 5.0's rule is confirmed by its own card (unit_place); when that card was not asked, its
     # default is among R["assumptions"]
@@ -433,6 +435,44 @@ def violation_items(V, IV, floors, f, cell_m=2.0):
         by_kind[i["kind"]] = by_kind.get(i["kind"], 0) + 1
     ok, _, n = str(((V or {}).get("summary") or {}).get("connection_rate", "")).partition("/")
     return {"items": items, "by_kind": by_kind, "valid_routes": f"{ok} of {n}" if n else None}
+
+
+_TEXTS_AR = None
+
+
+def _riser_basis_ar(b, T):
+    m = re.match(r"ASSUMED \(best guess\): (.*), taken at the nearest (confirmed corridor point|free point)", str(b or ""))
+    if not m:
+        return T["basis_ar"].get(b, b)
+    return f"أفضل تخمين: {m.group(1)}، في " + ("أقرب نقطة من ممر مؤكد" if m.group(2).startswith("confirmed") else "أقرب نقطة حرّة")
+
+
+def add_arabic(items):
+    """5.2 (integration test 10): ``message_ar`` on every item of a one-round run whose code has an Arabic text
+    (config/texts-ar.json); the application shows it when its language is Arabic, the workbook beside the English."""
+    global _TEXTS_AR
+    if _TEXTS_AR is None:
+        _TEXTS_AR = json.loads((Path(__file__).parent / "config" / "texts-ar.json").read_text(encoding="utf-8"))
+    tpl, T = _TEXTS_AR["templates"], _TEXTS_AR["tables"]
+    for i in items:
+        t = tpl.get(str(i.get("code")))
+        if not t or i.get("message_ar"):
+            continue
+        a = i.get("assumption") or {}
+        w = i.get("where_m") or [None, None]
+        v = a.get("value")
+        f = dict(i, floor=i.get("floor") or "", x=w[0], y=w[1], level_ar=T["level_ar"].get(i.get("route"), i.get("route") or ""),
+                 rule_ar=T["rule_ar"].get(i.get("rule"), i.get("rule")), how_ar=T["how_ar"].get(i.get("how"), i.get("how")),
+                 source_ar=T["source_ar"].get(i.get("source"), i.get("source")),
+                 basis_ar=_riser_basis_ar(i.get("basis") or a.get("basis"), T),
+                 question_ar=T["question_ar"].get(a.get("kind"), a.get("question")),
+                 subjects=", ".join((a.get("subjects") or [])[:3]) + (f" (+{a['subjects_count'] - 3})" if (a.get("subjects_count") or 0) > 3 else ""),
+                 value=json.dumps(v, ensure_ascii=False) if v is not None else "بلا جواب")
+        try:
+            i["message_ar"] = t.format(**{k: ("" if val is None else val) for k, val in f.items()})
+        except (KeyError, IndexError, ValueError):
+            pass
+    return items
 
 
 def kept_as_placed(R, rec, lib, state):
@@ -595,10 +635,10 @@ def workbook(xlsx, plan):
     for col, w in zip("ABCDEFGHIJK", (16, 34, 22, 22, 9, 9, 13, 22, 22, 70, 46)):
         c.column_dimensions[col].width = w
     it = wb.create_sheet("Legend items", 2)
-    it.append(["Code", "Level", "Floor", "x (m)", "y (m)", "What to check"])
+    it.append(["Code", "Level", "Floor", "x (m)", "y (m)", "What to check", "ما يجب مراجعته"])
     for i in comp.get("other_items", []):
         w = i.get("where_m") or [None, None]
-        it.append([i.get("code"), i.get("level"), i.get("floor", ""), w[0], w[1], i.get("message")])
+        it.append([i.get("code"), i.get("level"), i.get("floor", ""), w[0], w[1], i.get("message"), i.get("message_ar") or ""])
     ex = L.get("export") or {}
     if ex.get("labels"):
         it.append(["LABELS", "look", "", None, None,
@@ -609,6 +649,7 @@ def workbook(xlsx, plan):
     for a in (L.get("learned") or {}).get("disputed", []):
         it.append(["DISPUTED", "fix", "", None, None, f"The learning store holds different answers for {a['kind']} {a['subject']}: not applied, asked again."])
     it.column_dimensions["F"].width = 120
+    it.column_dimensions["G"].width = 120
     if comp.get("route_levels") is not None:            # 5.2: the route levels and the sections on assumed routes
         lv = comp["route_levels"]
         ws.insert_rows(3, 2)
@@ -635,11 +676,11 @@ def workbook(xlsx, plan):
                     sec.cell(r, col, "strict")
             sec.column_dimensions[sec.cell(1, col).column_letter].width = 52
         rc = wb.create_sheet("Assumptions", 3)
-        rc.append(["Question", "On the page", "Kind", "Floor", "Subjects", "Value used", "Basis"])
+        rc.append(["Question", "On the page", "Kind", "Floor", "Subjects", "Value used", "Basis", "بالعربية"])
         for a in (L.get("one_round") or {}).get("assumptions") or []:
             rc.append([a["question"], "asked, not answered: suggestion used" if a.get("on_page") else "not asked",
                        a["kind"], a.get("floor") or "", ", ".join(a["subjects"][:6]) + (f" (+{a['subjects_count'] - 6})" if a["subjects_count"] > 6 else ""),
-                       json.dumps(a["value"], ensure_ascii=False)[:300], a["basis"]])
+                       json.dumps(a["value"], ensure_ascii=False)[:300], a["basis"], add_arabic([{"code": "L-ASSUMED", "assumption": a, "floor": a.get("floor")}])[0].get("message_ar", "")])
         rc.append([])
         rc.append(["Wall crossings of assumed routes", "", "", "Floor", "x (m)", "y (m)", "Level"])
         for c in L.get("crossings") or []:

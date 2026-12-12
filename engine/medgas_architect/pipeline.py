@@ -231,6 +231,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         if project.get("one_round"):
             # 5.2: no recovery round: what the strict rules could not route was routed in passes, each piece ASSUMED
             assumed = LMod.one_round_items(stage, N, state["f"])
+            LMod.add_arabic(stage["R"]["items"])          # integration 10: every item also in Arabic (config/texts-ar.json)
         else:
             # 5.1: what the router could not reach is asked again in this run (riser, valve box, way into a room)
             LMod.recovery(out, state, stage, N, prefs, pictures=project.get("question_pictures", True))
@@ -331,7 +332,7 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         vi = LMod.violation_items(V, IV, [{"id": fl.id, "name": fl.name, "bbox": fl.bbox} for fl in state["floors"]], state["f"])
         vi["wall_crossings"] = len(P["legend"].get("crossings") or [])
         P["legend"]["violations"] = {k: v for k, v in vi.items() if k != "items"}
-        stage["R"]["items"] = stage["R"]["items"] + vi["items"]
+        stage["R"]["items"] = stage["R"]["items"] + LMod.add_arabic(vi["items"])
         acc, room_names = LMod.access_of(stage, state)
         P["legend"]["completeness"] = CPL.check(stage["R"]["units"], N, state["f"], access=acc, room_names=room_names,
                                                 open_items=stage["R"]["items"], open_cards=len(stage["R"]["cards"]), assumed=assumed)

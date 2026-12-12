@@ -111,3 +111,19 @@ def test_the_check_announces_the_page_count():
     r, q = go(p, d, "c1", question_budget=3)
     assert rep["questions"]["page"] == len(q["cards"]) == 3
     assert rep["questions"]["candidates"] == q["one_round"]["candidates"]
+
+
+def test_assumption_and_violation_items_carry_their_arabic_text_and_the_workbook_shows_it():
+    from openpyxl import load_workbook
+    p, d = drawing([floor({("bottom", 0): {"doors": 0}, ("bottom", 1): {"behind": True}}, shaft=False)])
+    r, _ = go(p, d, "ar", answers={"_round_done": True})
+    items = r["legend"]["completeness"]["other_items"]
+    for code in ("L-ASSUMED", "L-WALL-CROSSING", "L-ASSUMED-ROUTE"):
+        mine = [i for i in items if i["code"] == code]
+        assert mine and all(i.get("message_ar") and any("؀" <= ch <= "ۿ" for ch in i["message_ar"]) for i in mine), code
+    wb = load_workbook(str(r["xlsx"]))
+    li = wb["Legend items"]
+    assert li.cell(1, 7).value == "ما يجب مراجعته"
+    assert any(li.cell(k, 7).value for k in range(2, li.max_row + 1))
+    asm = wb["Assumptions"]
+    assert asm.cell(1, 8).value == "بالعربية" and asm.cell(2, 8).value

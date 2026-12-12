@@ -529,9 +529,12 @@
     return open.length ? tr('لم يُوصل شيء بعد. ما زال مفتوحًا: {0}. أجب عن أسئلة الدليل ثم اضغط «تابع».', [open.map(whyText).join(tr('؛ '))])
       : tr('لم يُوصل شيء بعد. أجب عن أسئلة الدليل ثم اضغط «تابع».');
   }
+  // engine 5.2 (integration 10): items of a one-round run carry their Arabic text (message_ar, engine config/texts-ar.json)
+  const arabic = () => !(root.MGLang && root.MGLang.get && root.MGLang.get() === 'en');
   function legendOf(L) {
     const items = (L.items || []).map((i) => ({ what: i.unit ? [i.unit, i.block].filter(Boolean).join(' · ') : String(i.code || ''), floor: i.floor || '', room: i.room || '',
-      missing: Array.isArray(i.missing) ? i.missing.slice() : [], reason: i.reason ? causeOf(i.reason) : (i.message || ''), level: i.level || 'fix' }));
+      missing: Array.isArray(i.missing) ? i.missing.slice() : [], reason: i.reason ? causeOf(i.reason) : (arabic() && i.message_ar ? i.message_ar : (i.message || '')), level: i.level || 'fix',
+      code: i.code || '', where: Array.isArray(i.where_m) ? i.where_m.slice() : null }));
     const vr = L.visual_reading || null;
     const visual = vr && vr.status === 'not run' ? (/no API key|no engineering provider/i.test(String(vr.reason || '')) ? tr('القراءة البصرية لم تُشغَّل: لا مفتاح API.') : tr('القراءة البصرية لم تُشغَّل.'))
       : vr && vr.status === 'run' ? tr('شُغّلت القراءة البصرية: اقتراحاتها معلَّمة في الأسئلة ولا يُستعمل منها شيء بلا جوابك.') : '';
