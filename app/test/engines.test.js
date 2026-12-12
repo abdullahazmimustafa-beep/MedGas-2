@@ -19,7 +19,7 @@ test('the feed marks engines 5.0 and 5.1 experimental, with a note, and no other
   for (const b of feed.bundles.filter((x) => !ex.includes(x))) assert.notStrictEqual(b.experimental, true, `${b.name} ${b.version}`);
   const e51 = ex.find((b) => b.version === '5.1');
   assert.strictEqual(e51.file, 'bundles/medgas-architect-v5.1.zip');
-  assert.strictEqual(e51.min_app, feed.app.latest);
+  assert.strictEqual(e51.min_app, '2.0.0-alpha.8');                 // 5.2 came with alpha.9
 });
 
 test('engine 5.1 replaces 5.0 as the experimental choice for a new project; 5.0 stays for its projects', () => {

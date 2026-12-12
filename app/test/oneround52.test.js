@@ -115,3 +115,9 @@ test('the one-round page: "x of N answered", "skip the rest: use the suggestions
     assert.strictEqual(went[0], 'run');
   }
 });
+
+test('the first draw of a 5.2 project names its one page in the engineer\'s language', () => {
+  const L = { status: 'INCOMPLETE', open_questions: 14, headline: "INCOMPLETE: nothing is routed yet. Open: one round of 14 question(s) (of 20 candidates; the rest take the engine's default, ASSUMED); FIRST: corridors not confirmed. Answer the legend questions and run again.",
+    open: ["one round of 14 question(s) (of 20 candidates; the rest take the engine's default, ASSUMED)", 'FIRST: corridors not confirmed'] };
+  assert.match(S.legendOf(L).headline, /جولة أسئلة واحدة: 14 سؤالًا من 20/);
+});

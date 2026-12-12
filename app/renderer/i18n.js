@@ -4,6 +4,7 @@
 'use strict';
 (function (root) {
   const EN = {
+ "جولة أسئلة واحدة: {0} سؤالًا من {1}؛ الباقي يأخذ اقتراح التطبيق (مفترض)": "One round of questions: {0} of {1}; the rest take the app's suggestion (assumed)",
  "مكتمل مع افتراضات": "Complete with assumptions",
  "كل غازات الوحدات الـ{0} موصولة؛ بعض الأجوبة والمسارات مفترضة (راجعها في مرحلة التعديل)": "Every gas of the {0} units is connected; some answers and routes are assumed (check them at the edit stage)",
  "الوحدات حسب المسار: ضمن القواعد: {0} · عبر الغرف: {1} · عبر جدار: {2} · خط مباشر: {3} · بلا أنبوب: {4}": "Units by route: by the rules: {0} · through rooms: {1} · through a wall: {2} · direct line: {3} · no pipe: {4}",

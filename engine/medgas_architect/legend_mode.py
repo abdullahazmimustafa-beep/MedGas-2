@@ -215,6 +215,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
         # default, ASSUMED; after the round (answers marker ``_round_done``) nothing is asked again and everything is drawn
         from .plan import budget as BG
         eng = answers
+        why0 = list(R.get("why_not_ready") or [])        # what the engineer's own answers leave open, before the defaults
         prop = lambda a: PR.propose(state, rec, a, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project), visual=visual)
         R, settled, assumed, seen = BG.settle(prop, eng)
         cap = int((project or {}).get("question_budget", BG.BUDGET))
@@ -226,7 +227,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
             one_round["will_assume"] = [assumed[c["id"]] for c in rest if c["id"] in assumed]
             R["cards"] = asked
             R["ready"] = False
-            R["why_not_ready"] = [f"one round of {len(asked)} question(s) (of {len(seen)} candidates; the rest take the engine's default, ASSUMED)"]
+            R["why_not_ready"] = [f"one round of {len(asked)} question(s) (of {len(seen)} candidates; the rest take the engine's default, ASSUMED)"] + why0
         else:
             answers = settled
             R["assumptions"] = sorted(assumed.values(), key=lambda a: (BG.PR.CARD_ORDER.index(a["kind"]) if a["kind"] in BG.PR.CARD_ORDER else 99, a["card"]))
@@ -368,7 +369,9 @@ def one_round_items(stage, net, f):
     if nogas:
         R["items"].append({"code": "L-NO-GAS", "level": "look", "message": f"{len(nogas)} unit(s) state no gas: no pipe is drawn to them: " + ", ".join(nogas[:12]) + "."})
     risers_assumed = any(v.get("provenance") == "assumed" for v in R["risers"].values())
-    return bool(R.get("assumptions")) or bool(by) or risers_assumed or any(u.get("assumed") for u in R["units"])
+    # a unit place "ASSUMED" by 5.0's rule is confirmed by its own card (unit_place); when that card was not asked, its
+    # default is among R["assumptions"]
+    return bool(R.get("assumptions")) or bool(by) or risers_assumed or any(str(u.get("basis", "")).startswith("ASSUMED (best guess)") for u in R["units"])
 
 
 def kept_as_placed(R, rec, lib, state):

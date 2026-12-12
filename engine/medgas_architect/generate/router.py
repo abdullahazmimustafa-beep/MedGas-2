@@ -223,7 +223,7 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
             failures += [{"floor": fid, "zone": z["id"], "demand": d_, "what": "backbone", "reason": cost} for d_ in z["demands"]]
             continue
         else:
-            _add(edges, grid, cells[::-1], "backbone", z["id"], None, None, zg, route=zlvl)
+            _add(edges, grid, cells[::-1], "backbone", z["id"], None, None, zg, route=zlvl if fb else None)
             tree |= set(cells); grid.mark(cells, BACKBONE)
         zlvl = max((zlvl, alvl, routes["riser"]), key=RANK.get)
         routes["zones"][z["id"]] = zlvl
@@ -271,7 +271,7 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
                         failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "branch", "reason": cost})
                         continue
                 if cells is not None:
-                    _add(edges, grid, cells[::-1], level, z["id"], room["region"], None, x.gases, route=blvl)
+                    _add(edges, grid, cells[::-1], level, z["id"], room["region"], None, x.gases, route=blvl if fb else None)
                     rtree |= set(cells); ztree |= set(cells) if level == "zone" else set()
                     grid.mark(cells, zown)
                     end = grid.xy(*tcell)
@@ -282,8 +282,8 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
                     blvl = "direct"
                 ulvl = max((blvl, zlvl), key=RANK.get)
                 routes["units"][d_] = ulvl
-                edges.append({"pts": _drop(end, tuple(x.xy), getattr(x, "approach", None)), "level": "terminal", "zone": z["id"],
-                              "region": room["region"], "demand": d_, "gases": list(x.gases), "route": ulvl})
+                edges.append(dict({"pts": _drop(end, tuple(x.xy), getattr(x, "approach", None)), "level": "terminal", "zone": z["id"],
+                                   "region": room["region"], "demand": d_, "gases": list(x.gases)}, **({"route": ulvl} if fb else {})))
             ztree |= rtree
     fn.floors[fid] = {"edges": edges, "failures": failures}
     if fb:

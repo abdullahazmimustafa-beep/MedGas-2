@@ -55,11 +55,12 @@ test('the five steps stay five; the takeoff is a separate entry outside them', (
   assert.strictEqual(JSON.parse(JSON.stringify(steps)).length, 5);
 });
 
-test('the app version is 2.0.0-alpha.8 (engine 5.1 pages), engine 5.0 still needs alpha.7, the takeoff still needs alpha.6, and the feed says what is new', () => {
+test('the app version is 2.0.0-alpha.9 (engine 5.2 pages), engine 5.0 still needs alpha.7, the takeoff still needs alpha.6, and the feed says what is new', () => {
   const pkg = require('../package.json');
   const feed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'updates.json'), 'utf8'));
-  assert.strictEqual(pkg.version, '2.0.0-alpha.8');
-  assert.strictEqual(feed.app.latest, '2.0.0-alpha.8');
+  assert.strictEqual(pkg.version, '2.0.0-alpha.9');
+  assert.strictEqual(feed.app.latest, '2.0.0-alpha.9');
+  for (const x of [/engine 5\.2/, /One round of questions/, /at most 25/, /edit stage/, /assumed/]) assert.match(feed.app.notes, x);
   assert.strictEqual(feed.bundles.find((b) => b.name === 'medgas-architect' && b.version === '5.0').min_app, '2.0.0-alpha.7');
   for (const x of [/engine 5\.0/i, /standard blocks/, /corridors only/, /picture questions/, /"What the app learned"/, /sheet frames/, /MG-LABEL/, /COMPLETE or INCOMPLETE/, /not yet proven/]) assert.match(feed.app.notes, x);
   assert.strictEqual(feed.bundles.concat(feed.more_bundles || []).find((b) => b.name === 'medgas-takeoff').min_app, '2.0.0-alpha.6');

@@ -491,7 +491,9 @@
     [/^capacity of (.+) not given$/, 'سعة {0} لم تُعطَ'], [/^(.+): the engineer gave no riser$/, '{0}: لم تحدّد موضع الصاعد'], [/^(.+): riser not settled$/, '{0}: الصاعد لم يُحسم'],
     [/^(.+): valve boxes not confirmed$/, '{0}: صناديق الصمامات لم تُؤكَّد'], [/^some accepted units have no accepted valve box$/, 'بعض الوحدات المقبولة بلا صندوق صمامات مقبول'],
     [/^no room of this drawing reads as a room kind of the legend/, 'لا غرفة في هذه الرسمة تُقرأ نوعًا من غرف الدليل: لم تُقترح وحدات'],
-    [/^the drawing already has pipes: decide what to do with them$/, 'في الرسمة أنابيب مرسومة: قرّر ماذا تريد بها']];
+    [/^the drawing already has pipes: decide what to do with them$/, 'في الرسمة أنابيب مرسومة: قرّر ماذا تريد بها'],
+    // engine 5.2: the one page of questions
+    [/^one round of (\d+) question\(s\) \(of (\d+) candidates; the rest take the engine's default, ASSUMED\)$/, 'جولة أسئلة واحدة: {0} سؤالًا من {1}؛ الباقي يأخذ اقتراح التطبيق (مفترض)']];
   // the engineer's own choice for a drawing that already has pipes (engine plan/proposals.py, drawn pipes)
   const STOPPED_BY_CHOICE = [[/already has pipes and you chose to calculate them as drawn/, 'في الرسمة أنابيب مرسومة واخترتَ حسابها كما هي: لا يُرسم شيء هنا. افتح الرسمة بزر «حساب فقط» في الصفحة الرئيسية.'],
     [/already has pipes and you chose to stop/, 'في الرسمة أنابيب مرسومة واخترتَ التوقف: لم يُرسم شيء.']];
