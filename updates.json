@@ -71,8 +71,8 @@
       "name": "medgas-architect",
       "version": "5.2",
       "file": "bundles/medgas-architect-v5.2.zip",
-      "sha256": "b00f4e2e827a5764fed2e72784ac6f7817dabbd74fc6199dc71f1f8fa5b13a3c",
-      "bytes": 853067,
+      "sha256": "06c03de4d6a25af01716926391ddebb9ada853fef7c53d2e561d73d1545ca3a8",
+      "bytes": 859705,
       "notes": "5.2 (answered in the application from 2.0.0-alpha.9): the legend mode in one round. The app asks at most 25 picture questions on one page, the ones that decide the most units first. Everything it does not ask takes its suggestion, or its best guess, and is marked ASSUMED and listed. Then it draws a pipe to every unit that has a gas: first by the rules (corridors, rooms by their doors); where that is not possible, through rooms, then through as few walls as possible, then as a straight line from the nearest pipe. These assumed pipes are drawn again on their own layers (MG-ASSUMED-ROOM, MG-ASSUMED-WALL, MG-ASSUMED-DIRECT), every wall crossing is marked and listed, and the run goes straight to the edit stage, where you move them with the magenta line. A riser with no clear place is guessed (a shaft, else a stair or lift core, else the middle of the floor). The result says COMPLETE-WITH-ASSUMPTIONS when every unit is connected but something was assumed. No questions are asked after the round. Earlier versions stay installed beside it.",
       "min_app": "2.0.0-alpha.9"
     }
