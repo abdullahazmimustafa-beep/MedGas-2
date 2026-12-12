@@ -270,8 +270,8 @@ test('a legend draw: the summary carries COMPLETE / INCOMPLETE and its items; op
     const s = S.summary(legendRun(st, st === 'done' ? { outlets: { routed: 1, marked: 16, not_routed: [] }, rules: {}, for_engineer: [] } : { message: 'No outlet could be routed' }), {});
     assert.strictEqual(s.legend.status, 'INCOMPLETE');
     assert.strictEqual(s.legend.items.length, 2);
-    assert.deepStrictEqual(s.legend.items[0], { what: 'U-F4-R116-1 · Wall Trunk 2 GASES O2. VAC', floor: 'THIRD FLOOR PLAN', room: 'Examination Room', missing: ['O2', 'VAC'], reason: 'no riser is settled on THIRD FLOOR PLAN (a riser is never invented)', level: 'fix' });
-    assert.deepStrictEqual(s.legend.items[1], { what: 'L-NO-VALVE-BOX', floor: 'SECOND FLOOR PLAN', room: '', missing: [], reason: 'SECOND FLOOR PLAN: no valve box can be proposed for Ward 1', level: 'fix' });
+    assert.deepStrictEqual(s.legend.items[0], { what: 'U-F4-R116-1 · Wall Trunk 2 GASES O2. VAC', floor: 'THIRD FLOOR PLAN', room: 'Examination Room', missing: ['O2', 'VAC'], reason: 'no riser is settled on THIRD FLOOR PLAN (a riser is never invented)', level: 'fix', code: 'C-UNIT', where: null });   // integ10: code and place kept
+    assert.deepStrictEqual(s.legend.items[1], { what: 'L-NO-VALVE-BOX', floor: 'SECOND FLOOR PLAN', room: '', missing: [], reason: 'SECOND FLOOR PLAN: no valve box can be proposed for Ward 1', level: 'fix', code: 'L-NO-VALVE-BOX', where: null });
     assert.strictEqual(s.next.primary.action, 'questions', st);
   }
   const done = legendRun('done', { outlets: { routed: 16, marked: 16, not_routed: [] }, rules: {}, for_engineer: [] });
