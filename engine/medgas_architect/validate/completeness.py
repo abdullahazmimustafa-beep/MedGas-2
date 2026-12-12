@@ -84,7 +84,10 @@ def check(units, net, f, access=None, room_names=None, open_items=(), open_cards
     n, ok = len(rows), sum(1 for r in rows if r["state"] == "COMPLETE")
     edit = sum(1 for r in rows if r["state"] == "EDIT STAGE")
     others = [i for i in open_items if i.get("level") == "fix"]
-    complete = n > 0 and ok == n and not others and not open_cards
+    # 5.2: rules broken by an ASSUMED-DIRECT pipe (L-RULE-BROKEN) and found by the validator or the independent check (V-*)
+    viol = [i for i in others if str(i.get("code", "")).startswith(("L-RULE-BROKEN", "V-"))]
+    others = [i for i in others if i not in viol]
+    complete = n > 0 and ok == n and not others and not open_cards and not viol
     levels = route_levels(units, net) if any((fn.get("routes") for fn in net.floors.values())) else None
     if levels is not None:
         for r in rows:
@@ -99,6 +102,10 @@ def check(units, net, f, access=None, room_names=None, open_items=(), open_cards
         parts = []
         if n - ok - edit:
             parts.append(f"{n - ok - edit} of {n} units miss a service")
+        elif n and viol:
+            parts.append("every unit has a pipe")
+        if viol:
+            parts.append(f"{len(viol)} rule violation(s) to fix at the edit stage")
         if edit:
             parts.append(f"{edit} of {n} units left to the edit stage by the engineer")
         if not n:

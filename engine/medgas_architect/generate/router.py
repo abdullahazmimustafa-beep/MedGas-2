@@ -65,6 +65,14 @@ def reserve_terminals(grid, points_by_owner, half_width_m, margin_m=0.1):
     return res
 
 
+def border_regions(sp):
+    """5.2: the regions that reach the edge of the floor raster. A space inside a building is closed by its outer walls,
+    so such a region is outside it (on one drawing the surroundings held the sheet title and were read as a room)."""
+    L = sp.labels
+    edge = np.concatenate([L[0, :], L[-1, :], L[:, 0], L[:, -1]])
+    return {int(v) for v in np.unique(edge) if int(v) > 0}
+
+
 def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
     """One floor of ``generate`` (5.1: floors are routed independently, so a floor whose inputs did not change is
     reused from the stage cache). Returns a namespace with floors[fid], risers (this floor) and source (cell_xy)."""
@@ -84,14 +92,28 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
         fn.floors[fid] = {"edges": edges, "failures": failures}
         return fn
     fb = bool(getattr(prefs, "fallback", False))
-    routes = {"riser": "strict", "zones": {}, "units": {}, "crossings": []}
+    routes = {"riser": "strict", "zones": {}, "units": {}, "crossings": [], "violations": []}
+    outside = np.isin(grid.labels, sorted(border_regions(sp))) if fb else None     # closed to the room and wall passes
+
+    def broken(xy, rule, who):
+        """5.2: a mandatory rule broken by an ASSUMED-DIRECT piece: an item the engineer fixes at the edit stage."""
+        x, y = float(xy[0]), float(xy[1])
+        routes["violations"].append({"floor": fid, "xy": [x, y], "xy_m": [round(x * f, 2), round(y * f, 2)], "rule": rule, "who": str(who)})
+
+    def clamp(xy):
+        r, c = grid.rc(*xy)
+        return (min(max(r, 0), grid.shape[0] - 1), min(max(c, 0), grid.shape[1] - 1))
     rcell = grid.nearest_free_main(*riser["xy"], ok_base, max_m=6.0)      # v2.1: never in an enclosed pocket
     if rcell is None and fb:                     # 5.2: the riser at the nearest free cell of a room, else across a wall
-        for lvl, okr in (("room", grid.passable() & ~grid.wall), ("wall", grid.passable())):
+        for lvl, okr in (("room", grid.passable() & ~grid.wall & ~outside), ("wall", grid.passable() & ~outside)):
             rcell = grid.nearest_free_main(*riser["xy"], okr, max_m=50.0) or grid.nearest_free(*riser["xy"], okr, max_m=50.0)
             if rcell is not None:
                 routes["riser"] = lvl
                 break
+        if rcell is None:                        # no legal cell at all: the riser where it was placed, ASSUMED-DIRECT
+            rcell = clamp(riser["xy"])
+            routes["riser"] = "direct"
+            broken(grid.xy(*rcell), "the riser point is on no passable cell", "riser")
     if rcell is None:
         failures.append({"floor": fid, "what": "riser", "reason": "riser point not on a passable cell"})
         fn.floors[fid] = {"edges": edges, "failures": failures}
@@ -100,7 +122,7 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
     RANK = {"strict": 0, "room": 1, "wall": 2, "direct": 3}
 
     def relaxed(level, allow, rok):
-        ok = grid.passable(allow_regions=allow) & rok
+        ok = grid.passable(allow_regions=allow) & rok & ~outside
         return ok & ~grid.wall if level == "room" else ok
 
     def crossings(cells, level):
@@ -164,6 +186,12 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
             if grid.wall[r, c] and (i == 0 or not grid.wall[cells[i - 1]]):
                 x, y = grid.xy(r, c)
                 routes["crossings"].append({"floor": fid, "xy": [x, y], "xy_m": [round(x * f, 2), round(y * f, 2)], "level": "direct"})
+        who = str(zone) + ("/" + str(region) if region else "")
+        for rule, m in (("crosses structure (column or concrete)", grid.hard), ("passes outside the building", outside | ~grid.inside),
+                        ("passes through a prohibited space or shaft", grid.blocked_kind), ("crosses a space the engineer's rules close", grid.rule_blocked)):
+            hit = next((rc for rc in cells if m[rc]), None)
+            if hit is not None:                  # one item per piece and rule, at its first cell
+                broken(grid.xy(*hit), rule, who)
         return set(cells), b
     zone_owner = {}
     avsu_cells = [rcell]          # v2.1: no AVSU on (or within the AVSU spacing of) the riser node either
@@ -195,6 +223,9 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
         rok = (reserved < 0) | (reserved == zidx[z["id"]])
         ok_base = ok_all & rok
         acell, alvl = start_cell(z["avsu_xy"], ok_base, rok=rok, max_m=3.0)
+        if acell is None and fb:                 # 5.2: no legal cell near the valve box: where it stands, ASSUMED-DIRECT
+            acell, alvl = clamp(z["avsu_xy"]), "direct"
+            broken(grid.xy(*acell), "the valve box stands on no passable cell", z["id"])
         if acell is None:
             failures += [{"floor": fid, "zone": z["id"], "demand": d_, "what": "avsu", "reason": "AVSU point not passable"} for d_ in z["demands"]]
             continue
@@ -254,12 +285,17 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
                     continue
                 if tcell is not None:
                     drop = _drop(grid.xy(*tcell), tuple(x.xy), getattr(x, "approach", None))
-                    if _crosses(grid, drop):
+                    if fb and _crosses(grid, drop):
+                        # 5.2: every legal side crosses a space the engineer's rules close: the pipe is drawn anyway as an
+                        # ASSUMED-DIRECT guess and the broken rule is an item to fix (never silently)
+                        broken(tuple(x.xy), "crosses a space the engineer's rules close", d_)
+                        tcell = None
+                    elif _crosses(grid, drop):
                         # v3.1: the last piece to the unit may not cross a space the engineer closes either
                         failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "terminal",
                                          "reason": "the only free connection side lies across a space the engineer's rules close"})
                         continue
-                    if grid.owner[tcell] >= 0 and grid.owner[tcell] != zown:
+                    if tcell is not None and grid.owner[tcell] >= 0 and grid.owner[tcell] != zown:
                         if not fb:
                             failures.append({"floor": fid, "zone": z["id"], "demand": d_, "what": "terminal", "reason": "connection point lies on another zone's pipe run"})
                             continue

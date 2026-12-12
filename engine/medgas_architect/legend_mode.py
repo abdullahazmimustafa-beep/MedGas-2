@@ -352,6 +352,10 @@ def one_round_items(stage, net, f):
         if rt.get("riser") not in (None, "strict"):
             R["items"].append({"code": "L-ASSUMED-RISER-CELL", "level": "look", "floor": names.get(fid, fid),
                                "message": f"{names.get(fid, fid)}: the riser point is not in a confirmed corridor; it is taken at the nearest {rt['riser']}-level cell (ASSUMED)."})
+        for v in rt.get("violations") or []:          # a mandatory rule broken by an ASSUMED-DIRECT piece: to fix
+            R["items"].append({"code": "L-RULE-BROKEN", "level": "fix", "floor": names.get(fid, fid), "where_m": v["xy_m"], "rule": v["rule"], "who": v["who"],
+                               "message": f"{names.get(fid, fid)}: the ASSUMED-DIRECT pipe of {v['who']} {v['rule']} at ({v['xy_m'][0]}, {v['xy_m'][1]}) m "
+                                          "(no legal route was found). Fix it at the edit stage."})
         for c in rt.get("crossings") or []:
             R["items"].append({"code": "L-WALL-CROSSING", "level": "look", "floor": names.get(fid, fid), "where_m": c["xy_m"],
                                "message": f"{names.get(fid, fid)}: an ASSUMED pipe ({c['level']} route) crosses a wall at ({c['xy_m'][0]}, {c['xy_m'][1]}) m. "
