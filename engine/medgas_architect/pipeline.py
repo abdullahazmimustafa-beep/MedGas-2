@@ -25,7 +25,7 @@ from .validate.validator import validate
 from .verify.independent import verify as verify_independent
 from .validate.invariants import check_run
 
-VERSION = "MedGas-Architect 5.1"
+VERSION = "MedGas-Architect 5.2"
 
 
 def _json(path, obj):
@@ -177,6 +177,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         prefs.unit_xy = [tuple(x.xy) for x in state["demands"]]
         if legend:
             prefs.corridor_only = stage["masks"]          # the bundle in confirmed corridors, a room by its corridor door
+            if project.get("one_round"):
+                prefs.fallback = True                     # 5.2: what the strict rules cannot route is routed anyway, ASSUMED
         project = dict(project, gas_spacing_m=style.get("rule_bundle_spacing_m", project.get("gas_spacing_m", 0.10)))
         cp.append({"stage": "plan (equipment)", "s": round(time.time() - t, 1), "zones": len(P["zones"]), "terminals": len(dems),
                    "issues": len(eq.issues), "unresolved": len(P["unresolved"])})
@@ -225,12 +227,20 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     N = generate(state, P, prefs, gas_spacing_m=project.get("gas_spacing_m", 0.10), floor_hook=floor_hook if sc.on else None)
     if legend:                                 # 5.0: every block checked service by service; COMPLETE / INCOMPLETE first
         from .validate import completeness as CPL
-        # 5.1: what the router could not reach is asked again in this run (riser, valve box, way into a room)
-        LMod.recovery(out, state, stage, N, prefs, pictures=project.get("question_pictures", True))
+        assumed = False
+        if project.get("one_round"):
+            # 5.2: no recovery round: what the strict rules could not route was routed in passes, each piece ASSUMED
+            assumed = LMod.one_round_items(stage, N, state["f"])
+        else:
+            # 5.1: what the router could not reach is asked again in this run (riser, valve box, way into a room)
+            LMod.recovery(out, state, stage, N, prefs, pictures=project.get("question_pictures", True))
         P["legend"]["open_cards"] = len(stage["R"]["cards"])
         acc, room_names = LMod.access_of(stage, state)
         P["legend"]["completeness"] = CPL.check(stage["R"]["units"], N, state["f"], access=acc, room_names=room_names,
-                                                open_items=stage["R"]["items"], open_cards=len(stage["R"]["cards"]))
+                                                open_items=stage["R"]["items"], open_cards=len(stage["R"]["cards"]), assumed=assumed)
+        if project.get("one_round"):
+            P["legend"]["one_round"] = stage["stage"].get("one_round")
+            P["legend"]["crossings"] = [c for fn in N.floors.values() for c in (fn.get("routes") or {}).get("crossings") or []]
     _json(out / "plan.json", P)
     _json(out / "network.json", network_json(N))
     cp.append({"stage": "generate", "s": round(time.time() - t, 1), "failures": sum(len(v["failures"]) for v in N.floors.values())})
@@ -316,6 +326,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                          out / "maps" / f"plan-{_slug(fl.name)}.png")
     legend_res = None
     if legend:
+        if project.get("one_round"):                   # 5.2: the route level of every calculated section, for the workbook
+            P["_calc_routes"] = {g: {r["id"]: r["route"] for r in gv["rows"] if r.get("route")} for g, gv in C["gases"].items()}
         LMod.workbook(xlsx_out, P)
         comp = P["legend"]["completeness"]
         legend_res = {"status": comp["status"], "headline": comp["headline"], "completeness": comp, "stage": stage["stage"],

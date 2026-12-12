@@ -209,10 +209,40 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
         for c in R["cards"]:                                # a disputed or earlier answer is shown as a proposal
             LN.annotate(c, store)
         store.save()
+    one_round = None
+    if (project or {}).get("one_round"):
+        # 5.2 (owner, 2026-12-12): ONE round of at most ``question_budget`` questions; everything else is the engine's
+        # default, ASSUMED; after the round (answers marker ``_round_done``) nothing is asked again and everything is drawn
+        from .plan import budget as BG
+        eng = answers
+        prop = lambda a: PR.propose(state, rec, a, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project), visual=visual)
+        R, settled, assumed, seen = BG.settle(prop, eng)
+        cap = int((project or {}).get("question_budget", BG.BUDGET))
+        done = bool(eng.get("_round_done"))
+        asked, rest = BG.select(seen, R, cap) if not done else ([], list(seen.values()))
+        one_round = {"budget": cap, "round_done": done, "candidates": len(seen), "asked": len(asked),
+                     "assumed": len(rest) if asked else len(assumed)}
+        if asked:                                       # the one page of questions: nothing is routed before it is answered
+            one_round["will_assume"] = [assumed[c["id"]] for c in rest if c["id"] in assumed]
+            R["cards"] = asked
+            R["ready"] = False
+            R["why_not_ready"] = [f"one round of {len(asked)} question(s) (of {len(seen)} candidates; the rest take the engine's default, ASSUMED)"]
+        else:
+            answers = settled
+            R["assumptions"] = sorted(assumed.values(), key=lambda a: (BG.PR.CARD_ORDER.index(a["kind"]) if a["kind"] in BG.PR.CARD_ORDER else 99, a["card"]))
+            R["open_assumed"] = [c["id"] for c in R["cards"]]
+            one_round["left_open"] = sorted({c["kind"] for c in R["cards"]})     # kept as read (an uncertain sheet frame)
+            R["cards"] = []                             # nothing waits: what stayed open is kept as read and listed
+            for a in R["assumptions"]:
+                R["items"].append({"code": "L-ASSUMED", "level": "look", "floor": a["floor"],
+                                   "message": f"ASSUMED, not asked: {a['question']} ({', '.join(a['subjects'][:3])}"
+                                              f"{' and ' + str(a['subjects_count'] - 3) + ' more' if a['subjects_count'] > 3 else ''}): "
+                                              f"{json.dumps(a['value'], ensure_ascii=False) if a['value'] is not None else 'no answer'} - {a['basis']}."})
+            one_round["assumptions"] = R["assumptions"]
     from .legend.recognise import summary as rec_summary
     R["items"] = R["items"] + list(vis_res.get("items") or [])     # 5.1: a floor whose visual reading failed, listed
     cards = R["cards"]
-    doc = write_questions(out, state, cards, pictures=pictures, sc=sc, reading_key=reading_key)
+    doc = write_questions(out, state, cards, pictures=pictures, sc=sc, reading_key=reading_key, one_round=one_round)
     ready = R["ready"]
     stage = {"recognised": rec_summary(rec), "rooms_with_a_legend_kind": len(R["rooms"]),
              "units_accepted": len(R["units"]), "units_proposed": len(R["proposed_units"]),
@@ -234,7 +264,8 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
                                                "block_corrections": len(v.get("block_corrections") or []), "rejected": v.get("rejected"),
                                                "reason": v.get("reason")} for k, v in vis_res["floors"].items()},
                                 "cost": vis_res.get("cost", {})},
-             "corridor_polygons": {k: v for k, v in (state.get("_corridor_polygons") or {}).items()}}
+             "corridor_polygons": {k: v for k, v in (state.get("_corridor_polygons") or {}).items()},
+             "one_round": one_round}
     _json(out / "legend-stage.json", stage)
     res = {"R": R, "ready": ready, "stage": stage, "answers": answers, "learned": learned, "recognised": rec, "visual": visual,
            "_sc": (sc, reading_key)}
@@ -244,7 +275,7 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
     return res
 
 
-def write_questions(out, state, cards, pictures=True, only=None, sc=None, reading_key=None):
+def write_questions(out, state, cards, pictures=True, only=None, sc=None, reading_key=None, one_round=None):
     """``questions.json`` (stage "legend") with ``cards`` in asking order and the pictures of ``only`` (ids; None = all)."""
     out = Path(out)
     by_kind = {}
@@ -256,6 +287,8 @@ def write_questions(out, state, cards, pictures=True, only=None, sc=None, readin
                        "described": sum(1 for c in cards if c.get("described")), "open": sum(1 for c in cards if not c.get("described")),
                        "after_routing": sum(1 for c in cards if c.get("recovery"))},
            "cards": cards}
+    if one_round is not None:                           # 5.2: one page; what is not asked takes its default, ASSUMED
+        doc["one_round"] = {k: v for k, v in one_round.items() if k != "assumptions"}
     _json(out / "questions.json", doc)
     if pictures:
         (out / "questions").mkdir(exist_ok=True)
@@ -303,6 +336,39 @@ def recovery(out, state, stage, net, prefs=None, pictures=True):
                                         "units": c["recovery"]["units"]} for c in new]
     _json(Path(out) / "legend-stage.json", stage["stage"])
     return new
+
+
+def one_round_items(stage, net, f):
+    """5.2: after the one routing run, the pieces routed outside the strict rules are items: one per wall crossing (place
+    and floor) and one per unit whose route is assumed. Returns True when anything of the run was assumed."""
+    R = stage["R"]
+    names = {u["floor"]: u["floor_name"] for u in R["units"]}
+    lv = {}
+    for fn in net.floors.values():
+        lv.update((fn.get("routes") or {}).get("units") or {})
+    for fid, fn in sorted(net.floors.items()):
+        rt = fn.get("routes") or {}
+        if rt.get("riser") not in (None, "strict"):
+            R["items"].append({"code": "L-ASSUMED-RISER-CELL", "level": "look", "floor": names.get(fid, fid),
+                               "message": f"{names.get(fid, fid)}: the riser point is not in a confirmed corridor; it is taken at the nearest {rt['riser']}-level cell (ASSUMED)."})
+        for c in rt.get("crossings") or []:
+            R["items"].append({"code": "L-WALL-CROSSING", "level": "look", "floor": names.get(fid, fid), "where_m": c["xy_m"],
+                               "message": f"{names.get(fid, fid)}: an ASSUMED pipe ({c['level']} route) crosses a wall at ({c['xy_m'][0]}, {c['xy_m'][1]}) m. "
+                                          "Move it at the edit stage, or confirm the penetration."})
+    by = {}
+    for u in R["units"]:
+        l_ = lv.get(u["id"])
+        if l_ and l_ != "strict":
+            by.setdefault(l_, []).append(u["id"])
+    for l_, ids in sorted(by.items()):
+        R["items"].append({"code": "L-ASSUMED-ROUTE", "level": "look",
+                           "message": f"{len(ids)} unit(s) routed outside the strict rules ({l_} route, ASSUMED; drawn on {dict(room='MG-ASSUMED-ROOM', wall='MG-ASSUMED-WALL', direct='MG-ASSUMED-DIRECT')[l_]}): "
+                                      + ", ".join(ids[:12]) + (f" and {len(ids) - 12} more" if len(ids) > 12 else "") + "."})
+    nogas = [u["id"] for u in R["units"] if not u.get("gases")]
+    if nogas:
+        R["items"].append({"code": "L-NO-GAS", "level": "look", "message": f"{len(nogas)} unit(s) state no gas: no pipe is drawn to them: " + ", ".join(nogas[:12]) + "."})
+    risers_assumed = any(v.get("provenance") == "assumed" for v in R["risers"].values())
+    return bool(R.get("assumptions")) or bool(by) or risers_assumed or any(u.get("assumed") for u in R["units"])
 
 
 def kept_as_placed(R, rec, lib, state):
@@ -448,7 +514,7 @@ def workbook(xlsx, plan):
     ws = wb["Summary"]
     ws.insert_rows(2, 2 if L.get("recommended") else 1)
     ws.cell(2, 1, "Completeness"); ws.cell(2, 2, comp["headline"])
-    ws.cell(2, 2).fill = PatternFill("solid", fgColor="C6EFCE" if comp["status"] == "COMPLETE" else "FFC7CE")
+    ws.cell(2, 2).fill = PatternFill("solid", fgColor={"COMPLETE": "C6EFCE", "COMPLETE-WITH-ASSUMPTIONS": "FFEB9C"}.get(comp["status"], "FFC7CE"))
     ws.cell(2, 2).font = Font(bold=True)
     if L.get("recommended"):
         ws.cell(3, 1, "Answers"); ws.cell(3, 2, "TEST RUN: every question was answered as the engine suggested, not by the engineer")
@@ -479,6 +545,36 @@ def workbook(xlsx, plan):
     for a in (L.get("learned") or {}).get("disputed", []):
         it.append(["DISPUTED", "fix", "", None, None, f"The learning store holds different answers for {a['kind']} {a['subject']}: not applied, asked again."])
     it.column_dimensions["F"].width = 120
+    if comp.get("route_levels") is not None:            # 5.2: the route levels and the sections on assumed routes
+        lv = comp["route_levels"]
+        ws.insert_rows(3)
+        ws.cell(3, 1, "Routes by level"); ws.cell(3, 2, ", ".join(f"{k} {v}" for k, v in lv.items()) + f"; wall crossings {len(L.get('crossings') or [])}")
+        if "Sections" in wb.sheetnames:
+            sec = wb["Sections"]
+            col = sec.max_column + 1
+            sec.cell(1, col, "Route")
+            route = {}
+            for g, gv in (plan.get("_calc_routes") or {}).items():
+                route.update(gv)
+            warn = PatternFill("solid", fgColor="FFEB9C")
+            for r in range(2, sec.max_row + 1):
+                lvl = route.get(sec.cell(r, 2).value)
+                if lvl and lvl != "strict":
+                    sec.cell(r, col, f"assumed route ({lvl}): lengths and diameters provisional").fill = warn
+                elif lvl:
+                    sec.cell(r, col, "strict")
+            sec.column_dimensions[sec.cell(1, col).column_letter].width = 52
+        rc = wb.create_sheet("Assumptions", 3)
+        rc.append(["Question (not asked)", "Kind", "Floor", "Subjects", "Value used", "Basis"])
+        for a in (L.get("one_round") or {}).get("assumptions") or []:
+            rc.append([a["question"], a["kind"], a.get("floor") or "", ", ".join(a["subjects"][:6]) + (f" (+{a['subjects_count'] - 6})" if a["subjects_count"] > 6 else ""),
+                       json.dumps(a["value"], ensure_ascii=False)[:300], a["basis"]])
+        rc.append([])
+        rc.append(["Wall crossings of assumed routes", "", "Floor", "x (m)", "y (m)", "Level"])
+        for c in L.get("crossings") or []:
+            rc.append(["wall crossing", "", c["floor"], c["xy_m"][0], c["xy_m"][1], c["level"]])
+        for col_, w in zip("ABCDEF", (48, 14, 14, 40, 50, 70)):
+            rc.column_dimensions[col_].width = w
     wb.save(xlsx)
 
 

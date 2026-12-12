@@ -51,7 +51,7 @@ def corridor_masks(state, R):
     out = {}
     for fid, a in R["analysis"].items():
         conf = a["confirmed"]
-        if not conf:
+        if conf is None:                                # 5.2: an empty list (no corridor) gives an empty corridor mask
             continue
         sp = state["spaces"][fid]
         corr = CO.corridor_mask(sp, conf)

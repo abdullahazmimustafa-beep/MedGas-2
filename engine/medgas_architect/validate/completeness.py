@@ -30,7 +30,17 @@ def _reason(u, fail, access, room_names):
     return None
 
 
-def check(units, net, f, access=None, room_names=None, open_items=(), open_cards=0):
+def route_levels(units, net):
+    """5.2: {unit id: "strict" | "room" | "wall" | "direct" | "none" | "no gas"} from the router's record of each unit."""
+    lv = {}
+    for fn in net.floors.values():
+        lv.update((fn.get("routes") or {}).get("units") or {})
+    return {u["id"]: ("no gas" if not u.get("gases") else lv.get(u["id"], "none")) for u in units}
+
+
+def check(units, net, f, access=None, room_names=None, open_items=(), open_cards=0, assumed=False):
+    """``assumed`` (5.2): something of the run was assumed (answers not asked, routes outside the strict rules); a run that
+    is otherwise complete is then COMPLETE-WITH-ASSUMPTIONS."""
     import networkx as nx
     from ..generate.router import floor_graph, _node
     graphs = {}
@@ -75,7 +85,13 @@ def check(units, net, f, access=None, room_names=None, open_items=(), open_cards
     edit = sum(1 for r in rows if r["state"] == "EDIT STAGE")
     others = [i for i in open_items if i.get("level") == "fix"]
     complete = n > 0 and ok == n and not others and not open_cards
-    if complete:
+    levels = route_levels(units, net) if any((fn.get("routes") for fn in net.floors.values())) else None
+    if levels is not None:
+        for r in rows:
+            r["route"] = levels.get(r["unit"])
+    if complete and assumed:
+        head = f"COMPLETE-WITH-ASSUMPTIONS: every service of all {n} units is connected; some answers and routes are assumed (check them at the edit stage)"
+    elif complete:
         head = f"COMPLETE: every service of all {n} units is connected"
     else:
         parts = []
@@ -90,5 +106,11 @@ def check(units, net, f, access=None, room_names=None, open_items=(), open_cards
         if open_cards:
             parts.append(f"{open_cards} question(s) not answered")
         head = "INCOMPLETE: " + "; ".join(parts)
-    return {"status": "COMPLETE" if complete else "INCOMPLETE", "headline": head, "units": n, "complete": ok,
+    status = ("COMPLETE-WITH-ASSUMPTIONS" if assumed else "COMPLETE") if complete else "INCOMPLETE"
+    by_level = None
+    if levels is not None:
+        by_level = {k: 0 for k in ("strict", "room", "wall", "direct", "none", "no gas")}
+        for v in levels.values():
+            by_level[v] = by_level.get(v, 0) + 1
+    return {"status": status, "headline": head, "units": n, "complete": ok, "route_levels": by_level,
             "items": items, "rows": rows, "other_items": list(open_items), "open_cards": open_cards}

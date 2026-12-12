@@ -7,6 +7,9 @@ own layers and XDATA ``MEDGAS``.
   MG-LABEL           one diameter label per section (export/labels.py)
   MG-CHECK-ASSUMED   "ASSUMED" beside a unit whose place was assumed; "LEARNED" beside one that rests on a learned answer
   MG-CHECK-FAIL      a red ring at every unit that misses a service, with the reason
+  MG-ASSUMED-ROOM    5.2: the centre line of every piece routed outside the strict rules, one layer per level, beside the
+  MG-ASSUMED-WALL    gas-layer lines (which stay, so the calculation and the checks read them as before); a ring and
+  MG-ASSUMED-DIRECT  "WALL" at every wall crossing (on the layer of the level that made it)
 """
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ import math
 from . import labels as LB
 
 UNIT_LAYER, BOX_LAYER, ASSUMED_LAYER, FAIL_LAYER = "MG-UNIT", "MG-VALVE-BOX", "MG-CHECK-ASSUMED", "MG-CHECK-FAIL"
+ROUTE_LAYERS = {"room": ("MG-ASSUMED-ROOM", 30), "wall": ("MG-ASSUMED-WALL", 6), "direct": ("MG-ASSUMED-DIRECT", 1)}   # 5.2: level -> layer, colour
 
 
 def _definitions(doc, names):
@@ -125,6 +129,34 @@ def draw(doc, msp, state, plan, net, calc, label_text, font=None):
         msp.add_circle(p, 0.5 / f, dxfattribs={"layer": FAIL_LAYER, "color": 1})
         msp.add_text(f"{it['unit']}: {it['reason']}"[:120], height=2 * h, dxfattribs={"layer": FAIL_LAYER, "color": 1}).set_placement((p[0] + 0.6 / f, p[1]))
         n_fail += 1
-    return {"units_inserted": len(units), "valve_boxes_inserted": len(boxes), "labels": res["summary"], "label_height": th,
+    assumed = draw_assumed(doc, msp, net, f, h)
+    return {"units_inserted": len(units), "valve_boxes_inserted": len(boxes), "labels": res["summary"], "label_height": th, "assumed": assumed,
             "omitted_labels": [o["key"] for o in res["omitted"]], "fail_markers": n_fail,
             "label_boxes": [list(p["box"]) for p in res["placed"]], "block_boxes": [list(b) for b in blocks]}
+
+
+def draw_assumed(doc, msp, net, f, h):
+    """5.2: every network piece routed outside the strict rules, again on its level's layer (traceable: XDATA MEDGAS
+    "assumed route", level, floor, zone), and every wall crossing marked. Returns the counts per layer."""
+    out = {"pieces": {}, "crossings": 0}
+    used = set()
+    for fid, fn in net.floors.items():
+        for e in fn["edges"]:
+            lvl = e.get("route")
+            if lvl not in ROUTE_LAYERS or e["level"] == "terminal":
+                continue
+            name, col = ROUTE_LAYERS[lvl]
+            if name not in used and name not in doc.layers:
+                doc.layers.add(name, color=col)
+            used.add(name)
+            pl = msp.add_lwpolyline([tuple(p[:2]) for p in e["pts"]], dxfattribs={"layer": name, "color": col})
+            pl.set_xdata("MEDGAS", [(1000, "assumed route"), (1000, lvl), (1000, str(fid)), (1000, str(e.get("zone") or ""))])
+            out["pieces"][name] = out["pieces"].get(name, 0) + 1
+        for c in (fn.get("routes") or {}).get("crossings") or []:
+            name, col = ROUTE_LAYERS.get(c["level"], ROUTE_LAYERS["wall"])
+            if name not in doc.layers:
+                doc.layers.add(name, color=col)
+            msp.add_circle(tuple(c["xy"]), 0.35 / f, dxfattribs={"layer": name, "color": col})
+            msp.add_text("WALL", height=h, dxfattribs={"layer": name, "color": col}).set_placement((c["xy"][0] + 0.4 / f, c["xy"][1] + 0.4 / f))
+            out["crossings"] += 1
+    return out

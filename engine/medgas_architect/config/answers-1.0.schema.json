@@ -205,6 +205,10 @@
          },
          "basis": {
           "type": "string"
+         },
+         "assumed": {
+          "type": "boolean",
+          "description": "engine 5.2: the engine's best guess taken without asking (one round): provenance assumed"
          }
         }
        },
@@ -258,6 +262,10 @@
     },
     "_recommended": {
      "type": "boolean"
+    },
+    "_round_done": {
+     "type": "boolean",
+     "description": "engine 5.2: the one round of questions is over: nothing is asked again, every open question takes its default (ASSUMED) and everything is drawn"
     },
     "corridor_polygons": {
      "type": "object",

@@ -1,5 +1,46 @@
 # Changelog
 
+## 5.2
+Engine 5.2 is a new bundle beside 5.0 and 5.1 (both kept as released). Design: amendment "engine 5.2: one round, always
+draw" at the end of `docs/superpowers/specs/2026-12-11-engine-5.0-design.md`. Owner's decision of 2026-12-12 04:27, after
+an hour of question rounds on Al-Warith (plain, mm) that never reached the edit stage: ONE round of at most 25 questions,
+everything else drawn with the engine's best guess and marked ASSUMED, then straight to the edit stage.
+
+- **Question budget** (`plan/budget.py`; `project["one_round"]`, on by default in `api.run_job(mode="legend")`;
+  `project["question_budget"]`, default 25): the settle loop answers every open card with its default until nothing new
+  opens, so it sees every candidate of every stage; candidates are ranked by the units they gate (gatekeepers first:
+  pipes already drawn, floor parts, sheet frames; then units gated; cards without a suggestion before those with one;
+  card order; id), exact repeats (same kind and evidence) are merged, and the top 25 are the one page
+  (`questions.json` `one_round`). The rest take their default, ASSUMED: the suggestion, else `budget.guess` (look-alike
+  block: first candidate; unknown block: "not a medical-gas item" unless it stands on a gas layer, then the nearest
+  legend block by fingerprint; room kind with several blocks: the first; pipes already drawn: routed anew). Every default
+  is listed (`legend-stage.json` `one_round.assumptions`, item `L-ASSUMED`, workbook sheet "Assumptions"). After the page
+  (answers marker `legend._round_done`, schema updated) nothing is asked again. With no candidate the run draws at once.
+- **Guesses where 5.1 stopped** (`proposals.propose` with `_guess`): a riser without a candidate is guessed
+  (`guess_riser`: legend shaft mark, else shaft region or diagonal box, else stair or lift core, nearest the floor
+  centroid, else the centroid; taken at the nearest confirmed corridor cell, else the nearest free cell) and offered as
+  option "g" (also clickable); a unit of a room without a corridor door stands on the wall facing another door of the
+  room, else at its middle (`L-ASSUMED-PLACE`); a valve box with no corridor cell beside its group stands at the nearest
+  corridor cell, else the nearest free cell (`L-ASSUMED-BOX`); a floor without any corridor proposal is routed by the
+  fallback (`L-NO-CORRIDOR` becomes a "look" item).
+- **Fallback router** (`generate/router.py`, `Prefs.fallback`, `Prefs.cost_wall_fallback` 400, provisional): strict
+  routing first; what it cannot route is routed in passes on the same grid: **room** (any room interior, no wall cell),
+  **wall** (wall cells at a cost that keeps their count minimal; openings are free cells, so doors come first), **direct**
+  (an orthogonal L from the nearest routed point). Riser, valve box, backbone and branch each fall back the same way.
+  Every edge carries `route`; a shared piece keeps the less certain level; each floor records `routes` (riser, zones,
+  units, crossings). Engineer rules stay strict: a drop across a space his rules close is still a failure.
+- **Drawn and listed**: assumed pieces are drawn again on `MG-ASSUMED-ROOM` (colour 30), `MG-ASSUMED-WALL` (6),
+  `MG-ASSUMED-DIRECT` (1) with XDATA `MEDGAS` ("assumed route", level, floor, zone), beside the gas-layer lines, which
+  stay so the calculation, labels and checks are unchanged; every wall crossing has a ring and "WALL" and an item
+  `L-WALL-CROSSING` (place, floor); `L-ASSUMED-ROUTE` per level, `L-NO-GAS` for units with no gas.
+- **Completeness and workbook**: `COMPLETE-WITH-ASSUMPTIONS` when every unit is connected and something was assumed;
+  `route_levels` (strict / room / wall / direct / none / no gas); Summary row "Routes by level", Sections column "Route"
+  ("assumed route (level): lengths and diameters provisional"), sheet "Assumptions" (defaults and wall crossings).
+- **No recovery rounds**: `legend_mode.recovery` is not called in one-round runs; 5.1's recovery stays for
+  `one_round: False` (tests, command line without the API default).
+- Kept: stage cache, visual reading proposals, learning store, takeoff. The legend mode still adds no source.
+- Tests: `tests/test_v52_one_round.py`.
+
 ## 5.1
 Engine 5.1 is a new bundle beside 5.0 (5.0 stays as released). Design: amendment "engine 5.1" at the end of
 `docs/superpowers/specs/2026-12-11-engine-5.0-design.md`. Owner's decision of 2026-12-11 16:13 after the hybrid reading

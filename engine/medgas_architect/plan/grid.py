@@ -51,6 +51,10 @@ class Prefs:
     unit_xy: list = field(default_factory=list)          # v3.1: marked terminal units (evidence of a room in a mixed region)
     corridor_only: dict = None                           # 5.0: {floor: {"corridor": mask, "rooms": {region number: mask}}} (fine cells):
                                                          # the bundle only in confirmed corridors, a room only by its corridor door
+    fallback: bool = False                               # 5.2: what the strict rules cannot route is routed in passes (room, wall,
+                                                         # direct), each edge carrying its level ("route"); never a missing pipe
+    cost_wall_fallback: float = 400.0                    # 5.2, provisional: a wall cell in the "wall" pass costs this much, so
+                                                         # the route crosses as few walls as it can and takes openings first
 
     @staticmethod
     def from_style(style, base=None, project=None):

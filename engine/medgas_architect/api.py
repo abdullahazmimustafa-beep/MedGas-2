@@ -9,7 +9,7 @@ outputs to know what happened.
 
 result = {
   "status": "done" | "stopped" | "error",
-  "package": "MedGas-Architect 5.1",
+  "package": "MedGas-Architect 5.2",
   "message": one sentence for the user,
   "files": {"dxf": path, "xlsx": path}                      (status done; also kept when a run routed 0 outlets and
                                                              is "stopped" for that reason, engine 4.0)
@@ -96,6 +96,8 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
             return done(message=f"the answers file was not used: {ex}")
     if learning_store:
         project["learning_store"] = str(learning_store)
+    if mode == "legend":
+        project.setdefault("one_round", True)      # 5.2 (owner, 2026-12-12): one round of questions, then everything is drawn
     provider, note = _provider(agent)
     res["agent"]["used"] = provider is not None
     if note:
@@ -120,7 +122,9 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
                          "learned": ((lg.get("stage") or lg).get("learned") or {}).get("applied", []),
                          "recommended_answers": bool(lg.get("recommended_answers")),
                          # 5.1: whether the visual reading ran ("not run" with its reason when there is no provider)
-                         "visual_reading": {k: ((lg.get("stage") or lg).get("visual_reading") or {}).get(k) for k in ("status", "reason")}}
+                         "visual_reading": {k: ((lg.get("stage") or lg).get("visual_reading") or {}).get(k) for k in ("status", "reason")},
+                         # 5.2: the one round (asked, assumed) and, after drawing, the units by route level and the wall crossings
+                         "one_round": {k: v for k, v in ((lg.get("stage") or lg).get("one_round") or {}).items() if k not in ("will_assume",)} or None}
     if r.get("stopped") or (out / "STOPPED.md").exists() and "validation" not in r:
         why = (r.get("stopped") or {}).get("reason") or (out / "STOPPED.md").read_text(encoding="utf-8")
         return done(status="stopped", message=str(why).strip()[:1500])
@@ -155,6 +159,9 @@ def run_job(drawing, out, *, unit, hospital_beds=None, agent="none", project=Non
         comp = r["legend"]["completeness"]
         res["legend"]["items"] = comp["items"] + [i for i in comp.get("other_items", [])]
         res["legend"]["units"], res["legend"]["complete"] = comp["units"], comp["complete"]     # one count (integration 9)
+        res["legend"]["route_levels"] = comp.get("route_levels")
+        res["legend"]["wall_crossings"] = len(P["legend"].get("crossings") or []) if P.get("legend") else None
+        res["legend"]["edit_stage_ready"] = bool(project.get("one_round"))          # 5.2: the app goes on to the edit stage
         return done(status="done", message=f"{r['legend']['headline']}. {routed} of {marked} units routed; {len(res['for_engineer'])} items for the engineer; "
                                            f"{n_fail} engineer rules failed.")
     return done(status="done", message=f"Done with {n_items} items to check: {routed} of {marked} marked outlets routed; {n_fail} engineer rules failed, "

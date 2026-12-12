@@ -98,7 +98,8 @@ def calculate(state, plan, net, sizing=None):
             tree = nx.bfs_tree(G, rn)
             for a, b in tree.edges:
                 dd = G.edges[a, b]
-                T.add_edge((fid, a), (fid, b), kind="pipe", floor=fid, drawn=math.dist(a, b) * f, crossed=0, level=dd["level"], zone=dd["zone"])
+                T.add_edge((fid, a), (fid, b), kind="pipe", floor=fid, drawn=math.dist(a, b) * f, crossed=0, level=dd["level"], zone=dd["zone"],
+                           **({"route": dd["route"]} if dd.get("route") else {}))
             for e in fn["edges"]:
                 if e["level"] == "terminal" and gas in e["gases"]:
                     term_nodes[e["demand"]] = (fid, _node(e["pts"][-1]))
@@ -134,6 +135,9 @@ def calculate(state, plan, net, sizing=None):
                              "_end": end, "_start": s0,
                              "_segments": [(a[0], a[1], b[1]) for a, b in zip(chain, chain[1:])
                                            if a != ("SRC",) and T.edges[a, b]["kind"] == "pipe"]})
+                rts = [x["route"] for x in data if x.get("route")]    # 5.2: the least certain route level of the section
+                if rts:
+                    rows[-1]["route"] = max(rts, key=["strict", "room", "wall", "direct"].index)
                 segs_ = rows[-1]["_segments"]
                 if segs_:
                     longest = max(segs_, key=lambda s_: math.dist(s_[1], s_[2]))

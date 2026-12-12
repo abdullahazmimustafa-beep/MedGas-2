@@ -1,0 +1,144 @@
+"""Engine 5.2 (owner, 2026-12-12 04:27): one question round of at most 25 questions; everything else is the engine's
+default, ASSUMED; then ONE routing run that draws a pipe to every unit with gas (strict first, then the room, wall and
+direct passes), and the run goes to the edit stage. No recovery cards."""
+import json
+import os
+import sys
+import tempfile
+
+import ezdxf
+import pytest
+from openpyxl import load_workbook
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from synthetic_e5 import make_e5                                              # noqa: E402
+from test_v50_corridor_routing import floor                                   # noqa: E402
+from medgas_architect.pipeline import run                                     # noqa: E402
+from medgas_architect.plan import budget as BG                                # noqa: E402
+
+RUN = {"programme": {"approved": True, "source": "synthetic test"}, "one_round": True}
+
+
+def drawing(floors=None):
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "h.dxf")
+    truth = make_e5(p, floors)
+    return truth, p, d
+
+
+def go(p, d, name, answers=None, **kw):
+    r = run(p, os.path.join(d, name), unit="m", project=dict(RUN, legend_answers=answers or {}, **kw), maps=False, legend=True)
+    q = json.load(open(os.path.join(d, name, "questions.json")))
+    return r, q
+
+
+def test_the_budget_caps_the_page_and_the_rest_is_assumed():
+    _, p, d = drawing()
+    r, q = go(p, d, "a", question_budget=2)
+    assert r.get("stopped"), "the first run asks its one page before anything is routed"
+    assert len(q["cards"]) == 2 and q["one_round"]["asked"] == 2
+    assert q["one_round"]["candidates"] > 2, q["one_round"]
+    stage = json.load(open(os.path.join(d, "a", "legend-stage.json")))
+    assert stage["one_round"]["will_assume"], "the questions not asked are listed with the default they will take"
+
+
+def test_the_order_puts_the_cards_that_gate_most_units_first():
+    cards = {"a": {"id": "a", "kind": "room_block", "floor": "F1", "subjects": [{"key": "ward", "rooms": 3, "positions_drawn": 6}],
+                   "suggestion": {"answers": {}}, "signature": {"evidence": {"k": 1}}},
+             "b": {"id": "b", "kind": "corridors", "floor": "F1", "subjects": [{"key": "F1|R1"}], "suggestion": {"answers": {}},
+                   "signature": {"evidence": {"k": 2}}},
+             "c": {"id": "c", "kind": "drawn_pipes", "floor": "F1", "subjects": [{"key": "drawing"}], "suggestion": None,
+                   "signature": {"evidence": {"k": 3}}}}
+    R = {"units": [{"id": f"U{i}", "floor": "F1"} for i in range(9)], "proposed_units": []}
+    asked, rest = BG.select(cards, R, budget=2)
+    assert [c["id"] for c in asked] == ["c", "b"] and [c["id"] for c in rest] == ["a"]
+
+
+def test_after_the_round_nothing_is_asked_again_and_every_unit_has_a_pipe():
+    # a room with no corridor door (entered through its neighbour) and a floor with no shaft: strict routing cannot reach
+    # the first, the riser of the second is guessed; both are drawn, ASSUMED
+    _, p, d = drawing([floor({("bottom", 1): {"behind": True}}, shaft=False)])
+    r, q = go(p, d, "b", answers={"_round_done": True})
+    assert not r.get("stopped"), r.get("stopped")
+    assert q["cards"] == [], "no card after the round (no recovery card either)"
+    comp = r["legend"]["completeness"]
+    lv = comp["route_levels"]
+    assert lv["none"] == 0 and sum(lv.values()) == comp["units"], lv
+    assert lv["strict"] < comp["units"], "the room behind its neighbour is not on a strict route"
+    assert comp["status"] == "COMPLETE-WITH-ASSUMPTIONS", comp["headline"]
+    stage = json.load(open(os.path.join(d, "b", "legend-stage.json")))
+    assert any(v["provenance"] == "assumed" for v in stage["risers"].values()), stage["risers"]
+    assert stage["one_round"]["assumptions"], "the defaults taken are listed"
+
+
+def test_a_room_with_no_door_at_all_is_reached_across_one_wall_and_the_crossing_is_listed():
+    _, p, d = drawing([floor({("bottom", 0): {"doors": 0}})])
+    r, _ = go(p, d, "c", answers={"_round_done": True})
+    N = r["network"]
+    lv = r["legend"]["completeness"]["route_levels"]
+    assert lv["none"] == 0 and lv["wall"] + lv["direct"] >= 1, lv
+    cross = [c for fn in N.floors.values() for c in (fn.get("routes") or {}).get("crossings") or []]
+    assert cross and all(c["floor"] and len(c["xy_m"]) == 2 for c in cross)
+    items = r["legend"]["completeness"]["other_items"]
+    assert sum(1 for i in items if i["code"] == "L-WALL-CROSSING") == len(cross)
+    doc = ezdxf.readfile(str(r["dxf"]))
+    layers = {e.dxf.layer for e in doc.modelspace()}
+    assert "MG-ASSUMED-WALL" in layers or "MG-ASSUMED-DIRECT" in layers, sorted(x for x in layers if x.startswith("MG"))
+    # the gas lines are still drawn (the calculation reads them), and every route edge carries its level
+    assert all(e.get("route") in ("strict", "room", "wall", "direct") for fn in N.floors.values() for e in fn["edges"])
+
+
+def test_the_workbook_says_complete_with_assumptions_and_marks_assumed_sections():
+    _, p, d = drawing([floor({("bottom", 1): {"behind": True}})])
+    r, _ = go(p, d, "e", answers={"_round_done": True})
+    wb = load_workbook(str(r["xlsx"]))
+    assert str(wb["Summary"].cell(2, 2).value).startswith("COMPLETE-WITH-ASSUMPTIONS")
+    sec = wb["Sections"]
+    head = [c.value for c in sec[1]]
+    assert "Route" in head
+    col = head.index("Route") + 1
+    vals = [sec.cell(i, col).value for i in range(2, sec.max_row + 1)]
+    assert any(v and v.startswith("assumed route") for v in vals) and any(v == "strict" for v in vals)
+    assert "Assumptions" in wb.sheetnames
+
+
+def test_zero_questions_draws_at_once_and_is_deterministic():
+    _, p, d = drawing()
+    r1, q1 = go(p, d, "f", question_budget=0)
+    assert not r1.get("stopped") and q1["cards"] == [] and q1["one_round"]["asked"] == 0
+    r2, _ = go(p, d, "g", question_budget=0)
+    a = json.load(open(os.path.join(d, "f", "network.json")))
+    b = json.load(open(os.path.join(d, "g", "network.json")))
+    assert a == b
+
+
+def test_a_floor_whose_rooms_are_all_reached_strictly_stays_complete_without_route_assumptions():
+    _, p, d = drawing()
+    r, _ = go(p, d, "h", question_budget=0)
+    lv = r["legend"]["completeness"]["route_levels"]
+    assert lv["strict"] == r["legend"]["completeness"]["units"] and lv["none"] == 0, lv
+
+
+def test_the_52_bundle_ships_the_budget_and_the_version(tmp_path):
+    import zipfile
+    engine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    sys.path.insert(0, os.path.join(engine, "tools"))
+    from build_bundle import build_bundle
+    assert open(os.path.join(engine, "VERSION")).read().strip() == "5.2"
+    build_bundle(engine, tmp_path / "b.zip")
+    names = zipfile.ZipFile(tmp_path / "b.zip").namelist()
+    assert "medgas-architect-v5.2/medgas_architect/plan/budget.py" in names
+    from medgas_architect.pipeline import VERSION
+    assert VERSION == "MedGas-Architect 5.2"
+
+
+def test_a_card_without_a_suggestion_takes_its_first_option_and_a_riser_answered_none_is_guessed():
+    riser = {"kind": "riser", "subjects": [{"key": "FIRST"}], "answers": [{"value": "c0", "xy_m": [1, 2]}, {"value": "c1", "xy_m": [3, 4]},
+                                                                          {"value": "none"}], "default": {}}
+    assert BG.guess(riser)[0] == {"FIRST": "c0"}
+    _, p, d = drawing()
+    r, _ = go(p, d, "n", answers={"_round_done": True, "risers": {"FIRST FLOOR PLAN": "none"}})
+    stage = json.load(open(os.path.join(d, "n", "legend-stage.json")))
+    assert [v["provenance"] for v in stage["risers"].values()] == ["assumed"], stage["risers"]
+    assert r["legend"]["completeness"]["route_levels"]["none"] == 0

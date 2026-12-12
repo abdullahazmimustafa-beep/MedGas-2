@@ -166,6 +166,63 @@ def _facing_wall(sp, opening, rid, f):
     return sp.xy_of(*last), d
 
 
+def _guess_place(sp, a, rid, f):
+    """5.2 best guess for a unit of a room without a door onto a confirmed corridor: the wall facing any door of the room,
+    else the free cell of the room nearest its middle. Returns (xy, wall direction, how) or (None, None, None)."""
+    acc = a["access"].get(rid, {})
+    for i in sorted(acc.get("other_doors") or []):
+        o = a["openings"][i]
+        xy, d = _facing_wall(sp, o, rid, f)
+        if xy is not None:
+            return xy, d, "on the wall facing a door of the room onto another room"
+    k = int(rid[1:])
+    rr, cc = np.nonzero((sp.labels == k) & ~sp.barrier)
+    if not len(rr):
+        return None, None, None
+    cx, cy = sp.regions[rid].centroid
+    xs = sp.origin[0] + (cc + 0.5) * sp.cell; ys = sp.origin[1] + (rr + 0.5) * sp.cell
+    i = int(np.lexsort((cc, rr, np.round(np.hypot(xs - cx, ys - cy), 6)))[0])
+    return (float(xs[i]), float(ys[i])), None, "at the middle of the room (no door of it was found)"
+
+
+def guess_riser(state, fid, found, lib, conf, f):
+    """5.2 best guess for a floor's riser: a legend shaft mark, else a shaft region or a box drawn with both diagonals,
+    else a stair or lift core, each nearest the floor's centroid; else the centroid. Taken at the nearest confirmed
+    corridor cell, else the nearest free cell of a room. Returns (xy, basis) or (None, reason)."""
+    import re
+    sp = state["spaces"][fid]
+    fl = next(x for x in state["floors"] if x.id == fid)
+    inside = (sp.labels > 0) & ~sp.barrier
+    outs = [int(r[1:]) for r, g in sp.regions.items() if g.kind in ("outside", "exterior")]
+    inside &= ~np.isin(sp.labels, outs)
+    rr, cc = np.nonzero(inside)
+    if not len(rr):
+        return None, "no free cell on the floor"
+    xs = sp.origin[0] + (cc + 0.5) * sp.cell; ys = sp.origin[1] + (rr + 0.5) * sp.cell
+    centre = (float(xs.mean()), float(ys.mean()))
+    pick = lambda cands: min(cands, key=lambda c: (round(math.dist(c[1], centre), 6), c[1]))
+    on = lambda xy: fl.bbox[0] <= xy[0] <= fl.bbox[2] and fl.bbox[1] <= xy[1] <= fl.bbox[3]
+    marks = [("legend shaft mark " + r["block"], ((r["bbox"][0] + r["bbox"][2]) / 2, (r["bbox"][1] + r["bbox"][3]) / 2))
+             for r in found if lib.by_name[r["block"]]["role"] == "shaft_mark"]
+    marks = [m for m in marks if on(m[1])]
+    shafts = [(f"shaft {rid}", tuple(g.centroid)) for rid, g in sp.regions.items() if g.kind == "shaft"]
+    shafts += [("a box drawn with both diagonals", ((x[0] + x[2]) / 2, (x[1] + x[3]) / 2)) for x in (getattr(sp, "xmarks", None) or [])]
+    core = re.compile(r"\b(STAIR\w*|LIFT\w*|ELEV\w*|ESCALIER|درج|سلم|مصعد)", re.I)
+    cores = [(f"core {rid} ({next(t for _, t in g.labels if core.search(t))})", tuple(g.centroid)) for rid, g in sp.regions.items()
+             if any(core.search(t) for _, t in g.labels)]
+    src = next((pick(x) for x in (marks, shafts, cores) if x), ("the floor's centroid", centre))
+    cm = None
+    if conf:
+        from ..understand import corridors as CO
+        cm = CO.corridor_mask(sp, conf)
+    m = cm if cm is not None and cm.any() else inside
+    r2, c2 = np.nonzero(m)
+    xs2 = sp.origin[0] + (c2 + 0.5) * sp.cell; ys2 = sp.origin[1] + (r2 + 0.5) * sp.cell
+    i = int(np.lexsort((c2, r2, np.round(np.hypot(xs2 - src[1][0], ys2 - src[1][1]), 6)))[0])
+    where = "the nearest confirmed corridor point" if m is cm else "the nearest free point"
+    return (float(xs2[i]), float(ys2[i])), f"ASSUMED (best guess): {src[0]}, taken at {where}"
+
+
 def _positions(state, fid, rid):
     from ..understand.classify import PATIENT_ROLES
     out = [x for x in state["demands"] if x.floor == fid and x.region == rid and x.position_type in PATIENT_ROLES and x.status != "unresolved"]
@@ -489,6 +546,11 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             if d.get("overlaps_rooms"):                  # shown, never pre-selected: the engineer's explicit choice
                 subs[-1]["warning"] = "overlaps a region read as a room (" + ", ".join(f"{o['name']}, {o['m2']:g} m2" for o in d["overlaps_rooms"][:4]) + ")"
         if not subs:
+            if answers.get("_guess"):                   # 5.2: the floor is routed by the fallback, ASSUMED
+                items.append({"code": "L-NO-CORRIDOR", "level": "look", "floor": fl.name,
+                              "message": f"{fl.name}: no region reads as a corridor (no corridor word, no long narrow space with doors): "
+                                         "its pipes are routed through rooms (ASSUMED routes); check them at the edit stage."})
+                continue
             why.append(f"{fl.name}: no corridor could be proposed")
             items.append({"code": "L-NO-CORRIDOR", "level": "fix", "floor": fl.name,
                           "message": f"{fl.name}: no region reads as a corridor (no corridor word, no long narrow space with doors): nothing can be routed on this floor."})
@@ -639,12 +701,21 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             ops = [A[fid]["openings"][i] for i in acc.get("corridor_doors", [])]
             door = next((o for o in ops if o["kind"] == "door"), ops[0] if ops else None)
             xy, d = _facing_wall(sp, door, rid, f) if door else (None, None)
+            if xy is None and answers.get("_guess"):
+                # 5.2 (one round, always draw): a door of the room onto anything, else the room's middle; ASSUMED
+                xy, d, how = _guess_place(sp, A[fid], rid, f)
+                if xy is not None:
+                    items.append({"code": "L-ASSUMED-PLACE", "level": "look", "floor": room["floor_name"], "where_m": _m(xy, f),
+                                  "message": f"{room['floor_name']}, {room['label']}: no door onto a confirmed corridor; its {block['name']} is placed "
+                                             f"{how} (ASSUMED best guess). Move it at the edit stage if it stands elsewhere."})
+                    pts.append((xy, d, f"ASSUMED (best guess): {how}", True, None))
             if xy is None:
                 items.append({"code": "L-NO-PLACE", "level": "fix", "floor": room["floor_name"], "where_m": _m(room["centroid"], f),
                               "message": f"{room['floor_name']}, {room['label']}: no patient position is drawn and the room has no door onto a "
                                          f"confirmed corridor ({room['access'] or 'access unknown'}): no place is proposed for its {block['name']}."})
                 continue
-            pts.append((xy, d, "ASSUMED: the wall facing the door (no patient position is drawn)", True, None))
+            if not pts:
+                pts.append((xy, d, "ASSUMED: the wall facing the door (no patient position is drawn)", True, None))
         sv, gs, sb = _services(block, room["label"], pendant_rule)
         for i, (xy, normal, basis, assumed, serves) in enumerate(pts):
             ang, bbox, obb = _unit_geometry(xy, normal, block, f)
@@ -707,9 +778,14 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
     ra = answers.get("risers") or {}
     risers = {}
     unit_floors = sorted({u["floor"] for u in units})
+    guess = bool(answers.get("_guess"))
+    if guess:                                           # 5.2: a floor with no corridor to ask about is routed by the fallback
+        for fl in floors:
+            if A[fl.id]["confirmed"] is None and not any(c["kind"] == "corridors" and c["floor"] == fl.id for c in cards):
+                A[fl.id]["confirmed"] = []
     for fl in floors:
         conf = A[fl.id]["confirmed"]
-        if not conf or fl.id not in unit_floors:
+        if conf is None or fl.id not in unit_floors or (not conf and not guess):
             continue
         sp = state["spaces"][fl.id]
         a = ra.get(fl.name)
@@ -725,8 +801,15 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                           "message": f"{fl.name}: the riser point the engineer clicked is not used: {got['reason']}. Click again on the picture."})
         elif isinstance(a, dict) and a.get("xy_m"):
             risers[fl.id] = {"xy": (a["xy_m"][0] / f, a["xy_m"][1] / f), "basis": a.get("basis", "answered by the engineer"), "accepted": True,
-                             "provenance": "engineer"}
+                             "provenance": "assumed" if a.get("assumed") else "engineer"}
             continue
+        if a == "none" and guess:                       # 5.2: one round, always draw: the riser is guessed, ASSUMED
+            gxy, gbasis = guess_riser(state, fl.id, found, lib, conf, f)
+            if gxy is not None:
+                risers[fl.id] = {"xy": gxy, "basis": gbasis + " (the engineer chose none of the candidates)", "accepted": True, "provenance": "assumed"}
+                items.append({"code": "L-ASSUMED-RISER", "level": "look", "floor": fl.name, "where_m": _m(gxy, f),
+                              "message": f"{fl.name}: no riser candidate was chosen; the riser is placed by the engine's best guess ({gbasis}). Move it at the edit stage."})
+                continue
         if a == "none":
             why.append(f"{fl.name}: the engineer gave no riser")
             continue
@@ -770,6 +853,13 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             elif not got_v["ok"]:
                 items.append({"code": "L-VISUAL-RISER", "level": "look", "floor": fl.name, "where_m": vr.get("point_m"),
                               "message": f"{fl.name}: the riser point of the visual reading is not offered: {got_v['reason']}."})
+        gopt = None
+        if guess and not uniq:                              # 5.2: a riser is guessed, ASSUMED, and offered as the suggestion
+            gxy, gbasis = guess_riser(state, fl.id, found, lib, conf, f)
+            if gxy is not None:
+                gopt = {"value": "g", "text": gbasis, "xy_m": _m(gxy, f), "assumed": True}
+                opts.append(gopt)
+                uniq.append({"text": gbasis, "xy": gxy, "xy_m": _m(gxy, f)})
         why.append(f"{fl.name}: riser not settled")
         subj = {"key": fl.name, "candidates": len(uniq)}
         if rejected:
@@ -777,16 +867,16 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         cards.append(_card("riser", fl.id, [subj],
                            {"floor": fl.id, "bbox": [round(v, 3) for v in fl.bbox],    # the confirmed corridors, filled, so a
                             "regions": sorted(conf, key=lambda r: int(r[1:])),               # click lands where it is accepted
-                            "marks": [[round(c["xy"][0], 3), round(c["xy"][1], 3), f"c{i}"] for i, c in enumerate(uniq)]},
+                            "marks": [[round(c["xy"][0], 3), round(c["xy"][1], 3), "g" if gopt and i == len(uniq) - 1 else f"c{i}"] for i, c in enumerate(uniq)]},
                            opts + [{"value": "none", "text": "none of these (click the riser on the picture)"}],
-                           {fl.name: "c0"} if len(uniq) == 1 else ({fl.name: vopt["value"]} if vopt else None),
+                           {fl.name: gopt["value"]} if gopt else ({fl.name: "c0"} if len(uniq) == 1 else ({fl.name: vopt["value"]} if vopt else None)),
                            {"answer": "no riser", "note": "nothing is routed on this floor: a riser is never invented"},
                            {"floor": fl.name, "candidates": [c["xy_m"] for c in uniq]}, 900))
         if vopt and (cards[-1]["suggestion"] or {}).get("answers", {}).get(fl.name) == vopt["value"]:
             cards[-1]["suggestion"]["by"] = "visual reading"
         cards[-1]["pick"] = {"kind": "point", "writes": "risers", "transform": f"questions/{cards[-1]['id']}.json",
                              "tolerance_m": SETTINGS["riser_click_snap_m"], "shows": "confirmed corridors (filled)"}
-        if not uniq:
+        if not uniq and not gopt:
             items.append({"code": "L-NO-RISER", "level": "fix", "floor": fl.name,
                           "message": f"{fl.name}: no shaft mark or shaft touches a confirmed corridor: click the riser on the floor picture "
                                      "(legend.risers); nothing is routed on this floor until then."})
@@ -905,6 +995,17 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                     key = (clear[r, c] < SETTINGS["box_wall_m"], round(math.dist(p, rx), 6), r, c)
                     if best is None or key < best[0]:
                         best = (key, p)
+            box_assumed = None
+            if best is None and guess:                      # 5.2: no corridor cell beside the group: the nearest free cell, ASSUMED
+                fr_ = (sp.labels > 0) & ~sp.barrier & ~np.isin(sp.labels, [int(r[1:]) for r, x in sp.regions.items() if x.kind in ("outside", "exterior", "shaft")])
+                m_ = cmask if cmask.any() else fr_
+                rr_, cc_ = np.nonzero(m_)
+                if len(rr_):
+                    xs_ = sp.origin[0] + (cc_ + 0.5) * sp.cell; ys_ = sp.origin[1] + (rr_ + 0.5) * sp.cell
+                    i_ = int(np.lexsort((cc_, rr_, np.round(np.hypot(xs_ - a_xy[0], ys_ - a_xy[1]), 6)))[0])
+                    best = (None, (float(xs_[i_]), float(ys_[i_])))
+                    box_assumed = ("ASSUMED (best guess): the nearest confirmed corridor point to the group" if m_ is cmask
+                                   else "ASSUMED (best guess): the nearest free point to the group (no confirmed corridor on the floor)")
             sig = _hash([fl.name, dep, sorted(_m(u["xy"], f) for u in g)])
             # a gas no valve box of the legend carries (scavenging) is not isolated at a box: it runs past it and is listed
             past = [g for g in gases if g not in boxable]
@@ -916,6 +1017,10 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                    "block_basis": "the box with exactly these gases" if exact else ("the smallest box that holds these gases" if larger else "no box of the legend holds these gases"),
                    "xy": best[1] if best else None, "id": f"V-{fl.id}-{gi + 1}", "accepted": False, "units_without_services": unknown,
                    "box_gases": in_box, "gases_past_box": past}
+            if box_assumed:
+                rec["assumed_place"] = box_assumed
+                items.append({"code": "L-ASSUMED-BOX", "level": "look", "floor": fl.name, "where_m": _m(best[1], f),
+                              "message": f"{fl.name}, {', '.join(rec['rooms'])}: valve box placed {box_assumed[len('ASSUMED (best guess): '):]} (ASSUMED)."})
             if past and pick is not None:
                 items.append({"code": "L-GAS-PAST-BOX", "level": "confirm", "floor": fl.name, "where_m": _m(best[1], f) if best else None,
                               "message": f"{fl.name}, {', '.join(rec['rooms'])}: no valve box of the legend carries {', '.join(past)}; "
@@ -1296,7 +1401,7 @@ def recommended(cards, answers=None):
         elif c["kind"] == "riser":
             for k, v in sug.items():
                 opt = next(a for a in c["answers"] if a["value"] == v)
-                out.setdefault(w, {})[k] = {"xy_m": opt["xy_m"], "basis": opt["text"]}
+                out.setdefault(w, {})[k] = dict({"xy_m": opt["xy_m"], "basis": opt["text"]}, **({"assumed": True} if opt.get("assumed") else {}))
         elif c["kind"] == "sheet_frame":
             continue
         else:
