@@ -1,0 +1,69 @@
+name: MedGas review tests
+on:
+  push:
+    branches:
+      - codex/medgas-5.2.1-review
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: Synthetic regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Desktop shell
+        run: node --test app/test/*.test.js
+      - uses: actions/setup-python@v5
+        if: always()
+        with:
+          python-version: "3.13"
+      - name: Install pinned dependencies
+        id: deps
+        if: always()
+        run: python -m pip install --only-binary=:all: -r engine/requirements.txt
+      - name: Check bundled files and hashes
+        if: always() && steps.deps.outcome == 'success'
+        run: python app/build/check_pack.py app --bundles bundles --feed updates.json
+      - name: Shadow adapter
+        if: always() && steps.deps.outcome == 'success'
+        run: PYTHONPATH="$PWD/engine" python -m pytest -q --tb=short experiments/normalizer
+      - name: Test the four independent Python suites
+        if: always() && steps.deps.outcome == 'success'
+        run: |
+          set -uo pipefail
+          run_suite() {
+            local dir="$1" suite="$2" name="$3"
+            (cd "$dir" && python -m pytest -q --tb=short --durations=5 "$suite") > "$RUNNER_TEMP/$name.log" 2>&1
+          }
+          run_suite engine . architect &
+          engine_pid=$!
+          run_suite . app/runner/tests runner &
+          runner_pid=$!
+          run_suite recalc . recalc &
+          recalc_pid=$!
+          run_suite takeoff . takeoff &
+          takeoff_pid=$!
+          rc=0
+          for name in recalc takeoff runner engine; do
+            var="${name}_pid"
+            wait "${!var}" || rc=1
+            if [ "$name" = engine ]; then name=architect; fi
+            echo "::group::$name"
+            tail -n 140 "$RUNNER_TEMP/$name.log"
+            echo "::endgroup::"
+            tail -n 1 "$RUNNER_TEMP/$name.log" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit "$rc"
