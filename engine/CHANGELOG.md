@@ -9,13 +9,17 @@ design has 175, and reported itself complete. Owner's decisions of 2026-12-13.
   (`plan/proposals.py` `unit_suggestion`; words in `legend/rooms.json` `unit_type_words`). The name must say what kind of
   unit it is (bed head, bridge, pendant, column, wall trunk); gases or a gas count written in the name, then the kind of
   room most inserts stand in, choose among the standard blocks of that kind; a bed head unit nothing else decides is the
-  one for daily patient use. Shape is not used. The card shows the basis (`suggested_by_name`); the units are ASSUMED and
+  one for daily patient use when no room is read. Words that also name structure, lights or furniture (column, pendant,
+  bridge, wall trunk) count only with other evidence of medical gas (gas layer, outlet symbols, gas texts, or gases
+  written in the name); a name that contradicts every candidate, or a read room kind without such a unit, gives no
+  suggestion (independent review). Shape is not used. The card shows the basis (`suggested_by_name`); the units are ASSUMED and
   listed like every default. A block whose name says nothing keeps neutral options and its old default. On the study
   drawing an architectural symbol named `BHU` (130 inserts, at the bed heads) is now read as the patient bed head unit:
   175 units proposed with no answer at all.
-- **Room words** (`legend/rooms.json`, general vocabulary): a room labelled just "Surgery" (also "surgical room",
-  "الجراحة") is a theatre; "single/double/twin/triple bed" and "isolated room" are ward rooms; "mamograph" (one m) is
-  imaging. "Minor surgery" stays a special-procedures room; a longer label that only contains "surgery" is not read.
+- **Room words** (`legend/rooms.json`, general vocabulary, whole labels only): a room labelled just "Surgery" or
+  "surgical room" (with a number) is a theatre; "single/double/twin/triple bed (room)" and "isolated room" are ward
+  rooms; "mamograph" (one m) is imaging. "Minor surgery" stays a special-procedures room; a longer label that only
+  contains these words (a store, a lobby, a waiting area) is not read.
 - **One compiled pattern per word list** (`understand/rooms.py` `_rx`): the same regular expression was compiled for
   every line and block (14 million times in the independent verification of the study drawing). Same patterns, same
   results; that verification 222 s to 192 s. It is still most of the draw after the page (its wall-buffer unions).

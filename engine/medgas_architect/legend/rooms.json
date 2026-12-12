@@ -90,8 +90,7 @@
     "BLOC\\s*OPERATOIRE",
     "SALLE\\s*D.?OPERATION",
     "^\\s*SURGERY(\\s*ROOM)?\\s*[-#.]?\\s*\\d*\\s*$",
-    "SURGICAL\\s*(ROOM|THEAT)",
-    "الجراحة"
+    "^\\s*SURGICAL\\s*(ROOM|THEAT\\w*)\\s*[-#.]?\\s*\\d*\\s*$"
    ]
   },
   {
@@ -258,17 +257,17 @@
     "غرفة\\s*مريض",
     "HASTA\\s*ODASI",
     "CHAMBRE",
-    "(SINGLE|DOUBLE|TWIN|TRIPLE)\\s*BED",
-    "ISOLATED\\s*ROOM"
+    "^\\s*(SINGLE|DOUBLE|TWIN|TRIPLE)\\s*BED(\\s*ROOM)?\\s*[-#.]?\\s*\\d*\\s*$",
+    "^\\s*ISOLATED\\s*ROOM\\s*[-#.]?\\s*\\d*\\s*$"
    ]
   }
  ],
- "unit_type_words_note": "5.3: the words by which a block's own name says what kind of terminal unit it is (the legend's unit_type). Used only to suggest the standard block of an unclear block (plan/proposals.py unit_suggestion); general words, no hospital's names.",
+ "unit_type_words_note": "5.4: the words by which a block's own name says what kind of terminal unit it is (the legend's unit_type). Used only to suggest the standard block of an unclear block (plan/proposals.py unit_suggestion); general words, no hospital's names. 'name_alone' lists the kinds whose words are medical terms on their own (a bed head unit); for the other kinds (column, pendant, bridge, wall trunk: words that also name structure, lights and furniture) the block must also stand on a gas layer, hold outlet symbols or gas texts, or write gases in its name.",
  "unit_type_words": {
   "bed_head": [
    "\\bB\\.?H\\.?U\\b",
-   "BED\\s*HEAD",
-   "HEAD\\s*WALL"
+   "BED\\s*HEAD\\s*(UNIT|TRUNK|PANEL)",
+   "HEAD\\s*WALL\\s*UNIT"
   ],
   "bridge": [
    "BRIDGE"
@@ -285,5 +284,8 @@
    "WALLOUTLET",
    "WALL\\s*UNIT"
   ]
- }
+ },
+ "unit_type_name_alone": [
+  "bed_head"
+ ]
 }

@@ -113,57 +113,71 @@ def _room_kind_at(state, fid, at):
     return next((k for k in (library.kind_of_text(t) for _, t in reg.labels) if k), None)
 
 
-def unit_suggestion(name, room_kinds, lib):
-    """5.3 (owner, 2026-12-13): the standard block an unclear block most likely is, read from the block's own NAME, or
+def unit_suggestion(name, room_kinds, lib, clues=()):
+    """5.4 (owner, 2026-12-13): the standard block an unclear block most likely is, read from the block's own NAME, or
     None. {"block", "basis"}. Shape is not used (an unclear block is one whose shape matched no standard block).
 
     1. The name must say what kind of unit it is (legend/rooms.json ``unit_type_words``: bed head, bridge, pendant,
        column, wall trunk): the candidates are the standard terminal units of that kind. No such word: no suggestion.
+       Words that also name structure, lights or furniture (every kind not in ``unit_type_name_alone``) count only with
+       other evidence of medical gas: a clue besides the name (``clues``: gas layer, outlet symbols, gas texts) or
+       gases or a gas count written in the name.
     2. Gases written in the name keep the candidates with exactly those gases (else those that have them all); a count
        written in the name ("3 GASES") keeps those whose own name carries the same count (else those with that many
-       gases). A step that would leave no candidate is skipped.
-    3. Among several, the candidate the legend places in the kind of room most of the inserts stand in.
-    4. Still several: the bed head unit of a ward (the legend's unit for daily patient use); any other kind: none.
+       gases). A name that writes gases or a count no candidate has: no suggestion (the name contradicts them).
+    3. Among several, the candidate the legend places in the kind of room most of the inserts with a read room stand
+       in; that kind of room without such a candidate: no suggestion.
+    4. Still several and no room read at all: the bed head unit of a ward (the legend's unit for daily patient use);
+       any other kind: none.
     Deterministic: ties go to the legend's own order."""
     import re
-    cfg = library.rooms_config().get("unit_type_words") or {}
+    rc = library.rooms_config()
+    cfg = rc.get("unit_type_words") or {}
     text = library.fold(re.sub(r"[_\-]+", " ", str(name or "")))
     utype = next((t for t, words in cfg.items() if any(re.search(library._plain(w), text, re.I) for w in words)), None)
     if utype is None:
+        return None
+    tokens = set(re.findall(r"[A-Z0-9]+", text))
+    gases = {"SA7" if g == "MA7" else g for g in tokens & {"O2", "N2O", "MA4", "MA7", "SA7", "VAC", "AGSS", "CO2"}}
+    count = re.search(r"(\d+)\s*GAS", text)
+    if utype not in (rc.get("unit_type_name_alone") or []) and not (set(clues or ()) - {"name"} or gases or count):
         return None
     cands = [b for b in lib.blocks if b["role"] == "terminal_unit" and b.get("unit_type") == utype]
     if not cands:
         return None
     basis = [f"its name says {utype.replace('_', ' ')}"]
-    tokens = set(re.findall(r"[A-Z0-9]+", text))
-    gases = {"SA7" if g == "MA7" else g for g in tokens & {"O2", "N2O", "MA4", "MA7", "SA7", "VAC", "AGSS", "CO2"}}
     if gases:
         same = [b for b in cands if set(b["gases"]) == gases]
         part = [b for b in cands if gases < set(b["gases"])]
         if same:
             cands, _ = same, basis.append("the same gases as written in its name")
-        elif part and len(part) < len(cands):          # the name writes only some of its gases (e.g. "6 GASES CO2")
+        elif part:                                     # the name writes only some of its gases (e.g. "6 GASES CO2")
             cands, _ = part, basis.append("it has the gases written in its name")
-    m = re.search(r"(\d+)\s*GAS", text)
-    if m and len(cands) > 1:
-        same = [b for b in cands if re.search(rf"(?<!\d){m.group(1)}\s*GAS", library.fold(b["name"]))]
-        same = same or [b for b in cands if len(b["gases"]) == int(m.group(1))]     # the legend's own name may not carry the count
-        if same:
-            cands, _ = same, basis.append(f"{m.group(1)} gases as written in its name")
+        else:
+            return None
+    if count:
+        same = [b for b in cands if re.search(rf"(?<!\d){count.group(1)}\s*GAS", library.fold(b["name"]))]
+        same = same or [b for b in cands if len(b["gases"]) == int(count.group(1))]     # the legend's own name may not carry the count
+        if not same:
+            return None
+        if len(same) < len(cands):
+            basis.append(f"{count.group(1)} gases as written in its name")
+        cands = same
     if len(cands) > 1:
         seen = [k for k in room_kinds if k]
-        for kind, n in sorted({k: seen.count(k) for k in set(seen)}.items(), key=lambda kv: (-kv[1], kv[0])):
-            same = [b for b in cands if kind in (b.get("room_kinds") or [])]
-            if same:
-                cands, _ = same, basis.append(f"{n} of {len(room_kinds)} stand in a room read as {kind.replace('_', ' ')}")
-                break
-    if len(cands) > 1:
-        if utype != "bed_head":
+        if seen:
+            kind, n = sorted({k: seen.count(k) for k in set(seen)}.items(), key=lambda kv: (-kv[1], kv[0]))[0]
+            cands = [b for b in cands if kind in (b.get("room_kinds") or [])]
+            if not cands:
+                return None
+            basis.append(f"{n} of the {len(seen)} standing in a read room are in a room read as {kind.replace('_', ' ')}")
+        elif utype == "bed_head":
+            cands = [b for b in cands if "ward" in (b.get("room_kinds") or [])]
+            if not cands:
+                return None
+            basis.append("no room is read: the bed head unit for daily patient use")
+        else:
             return None
-        ward = [b for b in cands if "ward" in (b.get("room_kinds") or [])]
-        if not ward:
-            return None
-        cands, _ = ward, basis.append("no room kind decides: the bed head unit for daily patient use")
     return {"block": cands[0]["name"], "basis": "; ".join(basis)}
 
 
@@ -505,7 +519,8 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
     for name in sorted(unknown):
         rs = unknown[name]
         fid = first_floor(rs)
-        by_name = unit_suggestion(name, [_room_kind_at(state, floor_of(r["at"]), r["at"]) for r in rs], lib)
+        by_name = unit_suggestion(name, [_room_kind_at(state, floor_of(r["at"]), r["at"]) for r in rs], lib,
+                                  clues={c for r in rs for c in r["gas_clues"]})
         here, marks = marks_of(rs, fid, name)
         clues = sorted({c for r in rs for c in r["gas_clues"]}, key=["layer", "name", "outlet symbols", "gas texts"].index)
         role = rs[0].get("role_by_name")

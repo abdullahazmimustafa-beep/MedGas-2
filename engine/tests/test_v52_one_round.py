@@ -203,29 +203,41 @@ def test_an_unclear_block_is_suggested_from_its_name_never_from_its_shape():
     from medgas_architect.legend import library
     from medgas_architect.plan.proposals import unit_suggestion as S
     lib = library.load()
-    blk = lambda *a: (S(*a, lib) or {}).get("block")
-    # the name says the kind of unit; the room most inserts stand in chooses among the bed head units
+    blk = lambda name, rooms, clues=("name",): (S(name, rooms, lib, clues) or {}).get("block")
+    # a bed head unit is a medical term on its own; the room most inserts with a read room stand in chooses the block
     assert blk("BHU", [None] * 100 + ["ward"] * 20 + ["ot_recovery"] * 10) == "Patient BHU 3 GASES"
     assert blk("BHU", ["ot_recovery"] * 3) == "Recovery BHU 6 GASES"
-    assert blk("B.H.U", [None]) == "Patient BHU 3 GASES"                 # nothing decides: the unit for daily patient use
-    assert "daily patient use" in S("BHU", [None], lib)["basis"]
+    assert blk("B.H.U", [None]) == "Patient BHU 3 GASES"                 # no room read: the unit for daily patient use
+    assert "daily patient use" in S("BHU", [None], lib, ("name",))["basis"]
+    assert blk("BHU", ["critical"] * 3) is None                          # a read room kind with no bed head unit of its own
     # gases and counts written in the name
     assert blk("BHU 3 GASES O2 MA4 VAC", [None]) == "Patient BHU 3 GASES"
     assert blk("LDRP BHU 4 GASES", [None]) == "LDR BHU 4 GASES"
     assert blk("ICU SERVICE BRIDGE 3 GASES O2 MA4 VAC", [None]) == "Bridge 12 GASES O2. MA4. VAC"
+    assert blk("CEILING COLUMN 3 GASES O2 MA4 VAC", [None]) == "3-6 GASES COlomn O2. MA4. VAC"
     assert blk("WALL OUTLET 5 GASES.", [None]) == "Wall trunk 5 Gaeses O2. N2O. MA4. VAC. AGSS"
     assert blk("WALLOUTLET 6 GASES CO2", [None]) == "Wall trunk 6 gases O2. N2O. MA4. VAC. CO2. AGSS"
-    assert blk("pendant-2", ["theatre"]) == "Pendant"
-    # a name that says nothing, or a kind with several blocks and nothing to choose by: no suggestion
-    for name in ("ZZ MODULE 2 GAS", "chair", "BHUTAN", "AVSU ZONE VALVE BOX", "2 GASES", "BRIDGE"):
-        assert S(name, [None], lib) is None, name
+    for name in ("BHU 2 GASES", "BHU CO2", "BHU 13 GASES", "WALL OUTLET 3 GASES MA7"):        # the name contradicts every candidate
+        assert blk(name, [None]) is None, name
+    # words that also name structure, lights and furniture need other evidence of medical gas (independent review, 5.4)
+    for name, rooms in (("COLUMN 40x40", [None]), ("RC COLUMN C1", [None]), ("PENDANT LIGHT", ["theatre"]), ("SPRINKLER PENDANT", [None]),
+                        ("CABLE BRIDGE", ["critical"]), ("BEDHEADBOARD", ["ward"]), ("BED HEAD LAMP", [None]), ("PENDANT", [None])):
+        assert blk(name, rooms) is None, name
+    assert blk("pendant-2", ["theatre"], ("name", "layer")) == "Pendant"
+    assert blk("BRIDGE", ["ward"] * 9 + ["critical"], ("name", "layer")) is None      # a minority room never decides
+    # a name that says nothing: no suggestion
+    for name in ("ZZ MODULE 2 GAS", "chair", "BHUTAN", "AVSU ZONE VALVE BOX", "2 GASES"):
+        assert S(name, [None], lib, ("name", "layer")) is None, name
     assert S("BHU", [None] * 5, lib) == S("BHU", [None] * 5, lib)          # deterministic
 
 
 def test_room_words_of_54():
     from medgas_architect.legend.library import kind_of_text as K
     assert K("Surgery") == K("surgery 2") == K("Surgical Room") == "theatre"
-    assert K("Minor Surgery") == "special_procedures" and K("Lasik eye surgery") is None and K("Day Surgery Unit") is None
-    assert K("Single Bed") == K("Double bed") == K("Isolated Room") == "ward"
+    assert K("Minor Surgery") == K("Minor Surgical Room") == "special_procedures"
+    for t in ("Lasik eye surgery", "Day Surgery Unit", "Surgery waiting", "Surgical Room Store", "قسم الجراحة"):
+        assert K(t) is None, t
+    assert K("Single Bed") == K("Double bed room 2") == K("Isolated Room") == "ward"
+    assert K("Doctor on call single bed") is None and K("Isolated Room Lobby") is None
     assert K("Mamograph") == K("Mammography") == "imaging"
     assert K("Patient") is None and K("Out Patient") is None            # too general to name a ward room

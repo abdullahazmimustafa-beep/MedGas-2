@@ -89,8 +89,8 @@
       "name": "medgas-architect",
       "version": "5.4",
       "file": "bundles/medgas-architect-v5.4.zip",
-      "sha256": "06592a956e8a52ef202bc146529af36704981617141491287b4ca366573c30f3",
-      "bytes": 864368,
+      "sha256": "1647f521466a6c95f334bacb077b065a0364c41425a62dc95588e30fcb2b501d",
+      "bytes": 864961,
       "notes": "5.4: a block the app does not know is now suggested from its own name (for example a symbol named BHU at the bed heads is suggested as your patient bed head unit), with the reason shown; if you do not answer, the suggestion is used and marked assumed. More room names are read: Surgery (theatre), single or double bed and isolated room (ward), mamograph (imaging). The check after the draw is somewhat faster. 5.3 stays installed beside it.",
       "min_app": "2.0.0-alpha.9"
     }

@@ -66,7 +66,8 @@ def guess(card):
 def _default(card):
     sug = (card.get("suggestion") or {}).get("answers")
     if sug:
-        return sug, "suggested by the " + (card["suggestion"].get("by") or "engine")
+        by_name = next((x["suggested_by_name"]["basis"] for x in card.get("subjects") or [] if x.get("suggested_by_name")), None)
+        return sug, "suggested by the " + (card["suggestion"].get("by") or "engine") + (f" from the block's name ({by_name})" if by_name else "")
     return guess(card)
 
 
