@@ -154,3 +154,22 @@ def test_when_every_search_fails_the_direct_lines_still_form_one_connected_netwo
     comp = r["legend"]["completeness"]
     assert comp["route_levels"]["direct"] == comp["units"] > 0, comp["route_levels"]
     assert comp["complete"] == comp["units"], [i["reason"] for i in comp["items"] if i.get("code") == "C-UNIT"][:3]
+
+
+def test_a_drawn_unit_on_a_wall_line_belongs_to_the_room_beside_it_in_one_round_runs():
+    from test_v50_proposals import read, BHU3
+    from medgas_architect.legend import library
+    from medgas_architect.plan import proposals as PR
+
+    def edit(doc):
+        from ezdxf.addons import Importer
+        src = ezdxf.readfile(str(library.dxf_path()))
+        imp = Importer(src, doc); imp.import_block(BHU3, rename=False); imp.finalize()
+        doc.modelspace().add_blockref(BHU3, (2.0, 0.0), dxfattribs={"xscale": 0.001, "yscale": 0.001})   # on the outer wall line
+    _, S, rec, _ = read(edit=edit)
+    strict = PR.propose(S, rec, {})
+    assert any(i["code"] == "L-UNIT-NO-ROOM" for i in strict["items"])
+    R, _, _, _ = BG.settle(lambda a: PR.propose(S, rec, a), {})
+    assert not any(i["code"] == "L-UNIT-NO-ROOM" for i in R["items"])
+    assert any(i["code"] == "L-ASSUMED-UNIT-ROOM" for i in R["items"])
+    assert any(u.get("drawn") and u["room_label"] == "WARD 1" for u in R["units"])

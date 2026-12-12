@@ -59,7 +59,8 @@ SETTINGS = {
     "box_search_m": 1.5, "box_wall_m": 0.5,             # provisional: where a valve box stands beside a door
     "wall_search_m": 1.0,                               # the head wall is within this of a head point (demand.py)
     "example_rooms": 6,
-    "marks_per_card": 60,                               # places marked on one card's picture (the count is always whole)
+    "marks_per_card": 60,
+    "unit_room_snap_m": 1.0,                            # 5.2, provisional: a drawn unit on a wall line belongs to a room this near                               # places marked on one card's picture (the count is always whole)
 }
 GAS_ORDER = library.GAS_ORDER
 SKIP_KINDS = ("outside", "exterior", "shaft")
@@ -183,6 +184,23 @@ def _guess_place(sp, a, rid, f):
     xs = sp.origin[0] + (cc + 0.5) * sp.cell; ys = sp.origin[1] + (rr + 0.5) * sp.cell
     i = int(np.lexsort((cc, rr, np.round(np.hypot(xs - cx, ys - cy), 6)))[0])
     return (float(xs[i]), float(ys[i])), None, "at the middle of the room (no door of it was found)"
+
+
+def _nearest_room(sp, xy, max_d):
+    """5.2: the region (not outside, exterior or shaft) with a free cell nearest ``xy``, within ``max_d`` drawing units."""
+    bad = [int(r[1:]) for r, g in sp.regions.items() if g.kind in ("outside", "exterior", "shaft")]
+    r0, c0 = sp.cell_of(*xy)
+    n = int(max_d / sp.cell) + 1
+    sub = sp.labels[max(0, r0 - n):r0 + n + 1, max(0, c0 - n):c0 + n + 1]
+    ok = (sub > 0) & ~np.isin(sub, bad)
+    if not ok.any():
+        return None
+    rr, cc = np.nonzero(ok)
+    rr = rr + max(0, r0 - n); cc = cc + max(0, c0 - n)
+    i = int(np.lexsort((cc, rr, (rr - r0) ** 2 + (cc - c0) ** 2))[0])
+    if math.hypot(rr[i] - r0, cc[i] - c0) * sp.cell > max_d:
+        return None
+    return sp.regions.get(f"R{int(sp.labels[rr[i], cc[i]])}")
 
 
 def guess_riser(state, fid, found, lib, conf, f):
@@ -596,6 +614,12 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
             continue
         sp = state["spaces"][fid]
         g = sp.region_at(*centre(r)) or sp.region_at(*r["xy"])
+        if (g is None or g.kind in ("outside", "exterior")) and answers.get("_guess"):
+            g = _nearest_room(sp, centre(r), SETTINGS["unit_room_snap_m"] / f)     # 5.2: the room beside it, ASSUMED
+            if g is not None:
+                items.append({"code": "L-ASSUMED-UNIT-ROOM", "level": "look", "floor": names[fid], "where_m": _m(centre(r), f),
+                              "message": f"{names[fid]}: a drawn {r['block']} stands in no room the reading found (on a wall line?); it is taken "
+                                         f"as a unit of the nearest room, {g.labels[0][1] if g.labels else g.id} (ASSUMED)."})
         if g is None or g.kind in ("outside", "exterior"):
             no_room.setdefault((fid, r["block"]), []).append(r)
             continue
