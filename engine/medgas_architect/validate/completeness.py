@@ -88,6 +88,8 @@ def check(units, net, f, access=None, room_names=None, open_items=(), open_cards
     levels = route_levels(units, net) if any((fn.get("routes") for fn in net.floors.values())) else None
     if levels is not None:
         for r in rows:
+            if r.get("missing") and not r.get("connected") and levels.get(r["unit"]) not in (None, "no gas"):
+                levels[r["unit"]] = "none"              # a pipe drawn but not joined to the riser is no pipe
             r["route"] = levels.get(r["unit"])
     if complete and assumed:
         head = f"COMPLETE-WITH-ASSUMPTIONS: every service of all {n} units is connected; some answers and routes are assumed (check them at the edit stage)"

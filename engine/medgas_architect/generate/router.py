@@ -144,10 +144,13 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
     def direct(xy, targets, level, zone, region, gases):
         """5.2, last pass: an orthogonal L from the nearest routed point to ``xy``; its cells join the tree."""
         r0, c0 = grid.rc(*xy)
+        r0, c0 = min(max(r0, 0), grid.shape[0] - 1), min(max(c0, 0), grid.shape[1] - 1)
         t = min(targets, key=lambda rc: (abs(rc[0] - r0) + abs(rc[1] - c0), rc))
         a = grid.xy(*t)
-        corner = (a[0], xy[1])
-        pts = [p for i, p in enumerate([a, corner, tuple(xy)]) if i == 0 or math.dist(p, [a, corner, tuple(xy)][i - 1]) > 1e-9]
+        b = grid.xy(r0, c0)                       # on cell centres: every cell the L passes joins it exactly (a later
+        corner = (a[0], b[1])                     # branch may end on any of them; a node off the line would not join)
+        L = [a, corner, b]
+        pts = [p for i, p in enumerate(L) if i == 0 or math.dist(p, L[i - 1]) > 1e-9]
         if len(pts) >= 2:
             edges.append({"pts": pts, "level": level, "zone": zone, "region": region, "demand": None, "gases": list(gases), "route": "direct"})
         cells = []
@@ -161,7 +164,7 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
             if grid.wall[r, c] and (i == 0 or not grid.wall[cells[i - 1]]):
                 x, y = grid.xy(r, c)
                 routes["crossings"].append({"floor": fid, "xy": [x, y], "xy_m": [round(x * f, 2), round(y * f, 2)], "level": "direct"})
-        return set(cells)
+        return set(cells), b
     zone_owner = {}
     avsu_cells = [rcell]          # v2.1: no AVSU on (or within the AVSU spacing of) the riser node either
     grid.owner[rcell] = BACKBONE; grid.axis[rcell] |= 4
@@ -213,7 +216,7 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
                 continue
         cells, cost, zlvl = find(acell, tree, ok_base, {BACKBONE}, rok=rok)
         if cells is None and fb:
-            dc = direct(grid.xy(*acell), tree, "backbone", z["id"], None, zg)
+            dc, _ = direct(grid.xy(*acell), tree, "backbone", z["id"], None, zg)
             tree |= dc
             zlvl = "direct"
         elif cells is None:
@@ -274,8 +277,7 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
                     end = grid.xy(*tcell)
                     blvl = max(blvl, tlvl or "strict", key=RANK.get)
                 else:                                     # 5.2, last pass: a straight orthogonal guess to the unit
-                    end = tuple(target_xy)
-                    dc = direct(end, target, level, z["id"], room["region"], x.gases)
+                    dc, end = direct(tuple(target_xy), target, level, z["id"], room["region"], x.gases)
                     rtree |= dc; ztree |= dc if level == "zone" else set()
                     blvl = "direct"
                 ulvl = max((blvl, zlvl), key=RANK.get)

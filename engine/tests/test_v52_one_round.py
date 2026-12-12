@@ -142,3 +142,15 @@ def test_a_card_without_a_suggestion_takes_its_first_option_and_a_riser_answered
     stage = json.load(open(os.path.join(d, "n", "legend-stage.json")))
     assert [v["provenance"] for v in stage["risers"].values()] == ["assumed"], stage["risers"]
     assert r["legend"]["completeness"]["route_levels"]["none"] == 0
+
+
+def test_when_every_search_fails_the_direct_lines_still_form_one_connected_network(monkeypatch):
+    # found on a real drawing: a later branch joined a cell of an earlier direct L whose centre was off the drawn line,
+    # so 9 units had a pipe that was not connected to the riser. Here every A* search fails: everything is direct.
+    from medgas_architect.plan import grid as G
+    monkeypatch.setattr(G.RoutingGrid, "path", lambda self, a, t, ok, max_expand=None, own=None: (None, "forced"))
+    _, p, d = drawing()
+    r, _ = go(p, d, "x", question_budget=0, stage_cache=False)
+    comp = r["legend"]["completeness"]
+    assert comp["route_levels"]["direct"] == comp["units"] > 0, comp["route_levels"]
+    assert comp["complete"] == comp["units"], [i["reason"] for i in comp["items"] if i.get("code") == "C-UNIT"][:3]
