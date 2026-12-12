@@ -183,6 +183,17 @@ def _pressure(C, reg, f):
         nc = sorted((r for r in gv.get("rows") or [] if r.get("drop") is None), key=lambda r: str(r["id"]))
         wp = gv.get("worst_path") or {}
         lim, unit = gv.get("limit"), gv.get("unit") or ""
+        if gv.get("pressure_state") == "incomplete":
+            reasons = list(gv.get("not_judged_because") or [])
+            why = ", ".join(map(str, reasons)) or "incomplete sizing inputs or supply scope"
+            items.append(item("I-PRESSURE", f"{gas}-NC", "fix",
+                              f"{gas}: pressure assessment incomplete ({why}). Check the affected inputs before approval.",
+                              title="pressure assessment incomplete", gas=gas))
+            failed = [t for t in gv.get("terminals", []) if t.get("within_limit") is False]
+            if not failed:
+                continue
+            wp = max(failed, key=lambda t: t.get("total_exact") or t.get("total") or 0)
+            nc = []
         if nc:
             mid = nc[0].get("_mid")
             items.append(item("I-PRESSURE", f"{gas}-NC", "fix",
@@ -192,7 +203,7 @@ def _pressure(C, reg, f):
                               title="pressure drop not calculated", gas=gas, floor=(mid[0] if mid else nc[0].get("floor")),
                               where_m=_m(mid[1], f) if mid else None))
             continue
-        total = wp.get("total")
+        total = wp.get("total_exact", wp.get("total"))
         if total is None or lim is None:
             items.append(item("I-PRESSURE", f"{gas}-NC", "fix",
                               f"{gas}: pressure drop not calculated (worst path total {total}, limit {lim} {unit}).",

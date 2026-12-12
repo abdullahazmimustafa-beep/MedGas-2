@@ -23,12 +23,12 @@ from . import answers as A
 from . import config as C
 
 
-MAX_PASSES = 6          # reading passes that apply answers; each pass applies answers to questions the previous pass asked
+MAX_PASSES = 12          # reading passes that apply answers; each pass applies answers to questions the previous pass asked
 
 
 def _canon(x):
     if isinstance(x, float):
-        return round(x, 6)
+        return round(x, 12)
     if isinstance(x, dict):
         return {str(k): _canon(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
@@ -42,7 +42,7 @@ def _dump(path, obj):
     Path(path).write_text(json.dumps(_canon(obj), sort_keys=True, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=None):
+def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=None, hospital_beds=None):
     from .api import use_engine
     use_engine()
     drawing, out = Path(drawing), Path(out_dir)
@@ -59,7 +59,17 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
             "engine_version": getattr(medgas_architect, "__version__", "unknown"),
             "rule_book": "%s (sha256 %s)" % (rules_path.name, hashlib.sha256(rules_path.read_bytes()).hexdigest()[:12]) if rules_path.exists() else "none",
             "answers_file": Path(answers_file).name if answers_file else None, "learned": Path(learned).name if learned else None}
-    doc = A.load(answers_file)
+    if hospital_beds is not None:
+        if isinstance(hospital_beds, bool) or not isinstance(hospital_beds, int) or hospital_beds < 1:
+            reason = "hospital_beds must be a positive integer or omitted"
+            _dump(out / "takeoff.json", dict(meta, format="medgas-takeoff-result/1", status="stopped", reason=reason))
+            return {"status": "stopped", "reason": reason}
+    try:
+        doc = A.load(answers_file)
+    except (ValueError, OSError) as exc:
+        reason = "invalid answers file: " + str(exc)
+        _dump(out / "takeoff.json", dict(meta, format="medgas-takeoff-result/1", status="stopped", reason=reason))
+        return {"status": "stopped", "reason": reason}
     given_all = doc.get("answers", {})
     from . import calc as CALC, excel_out, pictures, questions as Q, reader
     from .reader import dump as D
@@ -68,8 +78,10 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
     # an answer is applied only when this run asks its question and offers its value; answering some questions makes
     # others appear (the layer table first), so the run is repeated until no further answer applies (at most MAX_PASSES)
     accepted, refused = {}, {}
-    for _ in range(MAX_PASSES):
+    for step in range(MAX_PASSES + 1):
         given = A.apply({"answers": accepted})
+        if hospital_beds is not None:
+            given["hospital_beds"] = hospital_beds
         try:
             model = reader.read(str(drawing), unit, answers=given, learned=learned, dumped=dumped)
         except (reader.UnitSanityError, reader.NoPipesError, ValueError) as ex:
@@ -83,26 +95,27 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
         calc = CALC.calculate(model, nets, given)
         top, rest = Q.build(model, nets, calc)
         asked = {q["id"]: q for q in top + rest}
+        # Resolve structural choices before accepting replies tied to particular rows or pipe ends.
+        # A later run can legitimately ask a narrower question, but an earlier reply cannot
+        # authorize new targets. Preserve the original scope of a partial answer.
         new = {}
         for qid, ans in sorted(given_all.items()):
             if qid in accepted or qid not in asked:
                 continue
-            why = A.check_value(asked[qid], ans.get("value"))
+            q = asked[qid]
+            why = A.check_answer(q, ans, doc.get("sha256"), sha)
             if why:
                 refused[qid] = why
-            else:
-                new[qid] = dict(ans, targets=asked[qid]["targets"])      # applied to what this run asks about
-                refused.pop(qid, None)
-        # an accepted answer whose question is still asked, about other places (an earlier answer moved them: e.g. the
-        # dead ends of a floor after the source was chosen), applies to the places asked now
-        changed = False
-        for qid in sorted(accepted):
-            if qid in asked and sorted(asked[qid]["targets"]) != sorted(accepted[qid]["targets"]):
-                accepted[qid] = dict(accepted[qid], targets=asked[qid]["targets"])
-                changed = True
-        if not new and not changed:
+                continue
+            new[qid] = ans
+        if not new or step == MAX_PASSES:
             break
-        accepted.update(new)
+        priority = min(A.priority(asked[qid]["kind"]) for qid in new)
+        for qid, ans in new.items():
+            q = asked[qid]
+            if A.priority(q["kind"]) == priority:
+                accepted[qid] = A.bind(q, ans)
+                refused.pop(qid, None)
     log("questions: %d (+%d beyond the cap)" % (len(top), len(rest)))
     pictures.render(dumped, model, top, str(out))
     unapplied = [{"id": qid, "value": ans.get("value"), "reason": refused.get(qid) or "this run does not ask the question (it no longer exists, or it was never asked of this drawing)"}
@@ -112,6 +125,8 @@ def run_takeoff(drawing, out_dir, unit, answers_file=None, log=print, learned=No
     meta.update(status=status, answers_applied=len(accepted), answers_not_applied=len(unapplied), answers_not_applied_list=unapplied)
     # the two counts the app shows are the workbook's own: the questions that still block (shown and beyond the cap)
     # and the rows of the "Items to check" sheet
+    if blocking:
+        calc["status"] = calc["summary"]["status"] = "INCOMPLETE"
     calc["summary"]["questions_open"] = len(blocking)
     calc["summary"]["items_to_check_rows"] = len(excel_out.item_rows(model, calc, rest, meta))
     _dump(out / "questions.json", {"format": "medgas-takeoff-questions/1", "drawing": drawing.name, "sha256": sha,

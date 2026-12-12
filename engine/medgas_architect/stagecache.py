@@ -30,6 +30,7 @@ import dataclasses
 import hashlib
 import json
 import pickle
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -75,14 +76,14 @@ _IDENTITY = None
 
 
 def engine_identity():
-    """The engine's VERSION and a digest of its own code and settings (every .py and .json of the package): a stored
+    """The engine's VERSION and a digest of its own code and settings (including the prompt and legend assets): a stored
     stage is never reused by another engine, not even a rebuilt one of the same version number."""
     global _IDENTITY
     if _IDENTITY is None:
         pkg = Path(__file__).resolve().parent
         h = hashlib.sha256()
         for p in sorted(pkg.rglob("*")):
-            if p.is_file() and p.suffix in (".py", ".json") and "__pycache__" not in p.parts:
+            if p.is_file() and p.suffix in (".py", ".json", ".md", ".dxf") and "__pycache__" not in p.parts:
                 h.update(p.relative_to(pkg).as_posix().encode()); h.update(p.read_bytes())
         ver = (pkg.parent / "VERSION").read_text().strip() if (pkg.parent / "VERSION").exists() else "?"
         _IDENTITY = f"{ver}+{h.hexdigest()[:16]}"
@@ -102,6 +103,19 @@ def file_sha(path):
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def write_pickle(path, value):
+    """Replace a completed cache entry atomically, even if another run is writing the same key."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as fh:
+        tmp = Path(fh.name)
+        try:
+            pickle.dump(value, fh, protocol=pickle.HIGHEST_PROTOCOL)
+            fh.close()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 class StageCache:
@@ -144,12 +158,7 @@ class StageCache:
     def put(self, stage, key, payload):
         if not self.on:
             return
-        p = self._path(stage, key)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(".tmp")
-        with open(tmp, "wb") as fh:
-            pickle.dump(payload, fh, protocol=pickle.HIGHEST_PROTOCOL)
-        tmp.replace(p)
+        write_pickle(self._path(stage, key), payload)
 
     def report(self):
         """{"reused": [stage], "recomputed": [stage]} (a stage asked several times, e.g. pictures, is counted)."""

@@ -76,28 +76,54 @@ def _assumption(card, value, basis):
             "subjects": keys[:8], "subjects_count": len(keys), "value": shown, "basis": basis}
 
 
-def settle(propose, answers, rounds=14):
-    """Answer every open card with its default. Returns (R, answers, assumed {card id: entry}, seen {card id: card})."""
+def _card_key(card):
+    # A visual proposal can add corridor subjects, changing the card ID without changing its floor.
+    return (card["kind"], card["floor"] if card["kind"] == "corridors" else card["id"])
+
+
+def settle(propose, answers, rounds=14, *, engine_only=None, apply_learning=None):
+    """Keep visual choices on screen. Derive every skipped answer from Python evidence alone.
+
+    A description records a review note and cannot suppress a default. The original card IDs
+    connect these notes and the assumptions to the question page seen by the engineer.
+    """
     ans = json.loads(json.dumps(answers or {}))
     ans["_guess"] = True
     assumed, seen = {}, {}
-    R = None
     for _ in range(rounds):
-        R = propose(ans)
-        pseudo = []
-        for c in R["cards"]:
-            if c.get("described"):
+        display = propose(ans)
+        cards = display["cards"]
+        if apply_learning:
+            revised = apply_learning(cards, ans)
+            if revised != ans:
+                ans = revised
                 continue
-            seen[c["id"]] = c
-            value, basis = _default(c)
-            assumed[c["id"]] = _assumption(c, value, basis)
+        # Recompute independently when visual advice exists: it can reorder block choices,
+        # add a riser candidate, or preselect new regions and polygons on the corridor card.
+        R = engine_only(ans) if engine_only else display
+        if engine_only:
+            R["items"].extend(i for i in display["items"] if i.get("code") == "L-VISUAL-RISER")
+        defaults = {_card_key(c): c for c in R["cards"]}
+        pseudo = []
+        for card in cards:
+            base = defaults.get(_card_key(card))
+            value, basis = _default(base) if base else (None, "no independent proposal; the visual suggestion is not used")
+            card["one_round_default"] = {"answers": value, "basis": basis}
+            seen[card["id"]] = card
+            assumed[card["id"]] = _assumption(card, value, basis)
             if value:
-                pseudo.append(dict(c, suggestion={"by": "engine", "answers": value}))
+                pseudo.append(dict(base, suggestion={"by": "engine", "answers": value}))
         more = PR.recommended(pseudo, ans)
+        for c in pseudo:
+            if c["kind"] == "drawn_pipes":
+                more["_assumed_drawn_pipes"] = True
+            if c["kind"] == "riser":
+                for floor in c["suggestion"]["answers"]:
+                    more["risers"][floor]["assumed"] = True
         if more == ans:
-            break
+            return R, ans, assumed, seen
         ans = more
-    return R, ans, assumed, seen
+    return (engine_only or propose)(ans), ans, assumed, seen
 
 
 def units_gated(card, R):

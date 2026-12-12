@@ -80,7 +80,7 @@ def test_a_standard_block_picture_is_drawn_from_the_bundle_legend(tmp_path):
 def test_a_legend_project_through_the_app_answers_reaches_a_result(tmp_path):
     """The real engine (source tree) in legend mode through job._draw, answered round by round with the app's own answers
     code (lib/answers.js, via node): every answers file the app writes is accepted by the engine. Engine 5.2: one page
-    of questions, then the run ends with no open legend question, every unit with a pipe, COMPLETE(-WITH-ASSUMPTIONS)."""
+    of questions, then every unit has a pipe. Missing flow formulas and unverified isolation still require review."""
     import shutil
     import subprocess
     import pytest
@@ -117,9 +117,16 @@ def test_a_legend_project_through_the_app_answers_reaches_a_result(tmp_path):
                 a.setdefault("legend", {})["_round_done"] = True
                 copy.write_text(json.dumps(a), encoding="utf-8")
         assert res["status"] == "done" and not res["legend"]["open_questions"], res.get("message")
-        # engine 5.2 (owner, 2026-12-12): one page of questions, then everything is drawn (5.1 took 4 rounds here)
-        assert res["legend"]["status"] in ("COMPLETE", "COMPLETE-WITH-ASSUMPTIONS") and rnd == 1, (rnd, res["legend"]["status"])
-        assert res["legend"]["route_levels"]["none"] == 0
+        # One answered page routes all 18 units. Two boxes lack AGSS valves and
+        # the treatment department has no approved formulas for three services.
+        legend = res["legend"]
+        assert rnd == 1 and legend["route_levels"]["none"] == 0
+        assert legend["complete"] == legend["units"] == res["outlets"]["routed"] == res["outlets"]["marked"] == 18
+        assert legend["status"] == "INCOMPLETE", legend["headline"]
+        fixes = [i for i in legend["items"] if i["level"] == "fix"]
+        assert {i["gas"] for i in fixes if i["code"] == "I-PRESSURE"} == {"CO2", "N2O", "SA7"}
+        gaps = [i for i in fixes if i["code"].startswith("P-AVSUGAS-")]
+        assert len(gaps) == 2 and all("AGSS" in i["message"] for i in gaps)
         assert json.loads(store.read_text(encoding="utf-8"))["entries"]      # the engineer's reusable answers were learned
         assert json.loads(answers.read_text(encoding="utf-8"))["legend"]["corridors"]
     finally:

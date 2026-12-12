@@ -159,22 +159,27 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
     answers = json.loads(json.dumps((project or {}).get("legend_answers") or {}))
     learned = {"applied": [], "disputed": [], "store": None}
     vcache = Path(cache_dir) / "visual-replies.json" if cache_dir else Path(out) / "visual-replies.json"
-    vkey = sc.key("visual", reading=reading_key, provider=None if provider is None else str(getattr(provider, "label", type(provider).__name__)),
-                  replies=SCm.file_sha(vcache) if vcache.exists() else None, setting=(project or {}).get("visual_reading"))
+    from .understand.visual import reading_identity
+
+    def visual_key():
+        return sc.key("visual", reading=reading_key, identity=reading_identity(provider),
+                      replies=SCm.file_sha(vcache) if vcache.is_file() else None,
+                      setting=(project or {}).get("visual_reading"))
+
+    vkey = visual_key()
     vhit = sc.get("visual", vkey) if reading_key else None
     if vhit is not None:                                # 5.1: the reading, the provider and its replies are the same
         vis_res, visual = vhit["res"], vhit["visual"]
         SCm.write_files(out, vhit["files"])
     else:
         vis_res, visual = visual_stage(arch, out, state, project, rec, provider=provider, cache_dir=cache_dir, lib=lib)
-        if reading_key:
+        # A temporary outage or rejected reply must not suppress the next reading.
+        if reading_key and all(v.get("status") == "read" for v in vis_res.get("floors", {}).values()):
             vdir = out / "visual"
             pend = [str(p_.relative_to(out)) for p_ in sorted((out / "agent-requests").glob("floor_reading-*.json"))] if (out / "agent-requests").exists() else []
             files = SCm.read_files(out, ["visual-reading.json"] + ([str(p_.relative_to(out)) for p_ in sorted(vdir.rglob("*.json"))] if vdir.exists() else []) + pend)
             # stored under the key of the reply cache as it is AFTER this stage (a live reply may have been added to it)
-            vkey2 = sc.key("visual", reading=reading_key, provider=None if provider is None else str(getattr(provider, "label", type(provider).__name__)),
-                           replies=SCm.file_sha(vcache) if vcache.exists() else None, setting=(project or {}).get("visual_reading"))
-            sc.put("visual", vkey2, {"res": vis_res, "visual": visual, "files": files})
+            sc.put("visual", visual_key(), {"res": vis_res, "visual": visual, "files": files})
     R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project), visual=visual)
     store_path = (project or {}).get("learning_store")
     for u in R["units"] + R["proposed_units"]:
@@ -194,23 +199,20 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
         # the drawing run the uses are counted for: the application's project, else this drawing file
         import hashlib
         run_key = (project or {}).get("learning_key") or "file:" + hashlib.sha256(str(Path(str(arch)).resolve()).encode("utf-8")).hexdigest()[:16]
-        for _ in range(8):                                  # learned answers open later questions, like the engineer's
-            answers2, used, disputed = LN.apply_learned(R["cards"], answers, store, run_key=run_key)
+        def reuse(cards, current):
+            revised, used, disputed = LN.apply_learned(cards, current, store, run_key=run_key)
             learned["applied"] += used
-            learned["disputed"] = sorted({d["signature_id"]: d for d in learned["disputed"] + disputed}.values(), key=lambda d: d["signature_id"])
-            if not used:
+            conflicts = {d["signature_id"]: d for d in learned["disputed"] + disputed}
+            learned["disputed"] = [conflicts[k] for k in sorted(conflicts)]
+            return revised
+
+        for _ in range(8):
+            revised = reuse(R["cards"], answers)
+            if revised == answers:
                 break
-            answers = answers2
-            R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project), visual=visual)
-        if not answers.get("_recommended") and (project or {}).get("learning_record", True):
-            import datetime                                  # the engineer's free text: kept and listed, never applied
-            for dsc in R.get("described") or []:
-                c = next(c for c in R["cards"] if c["id"] == dsc["card"])
-                store.describe(c, dsc["text"], source=Path(str(arch)).name, date=(project or {}).get("learning_date") or datetime.date.today().isoformat())
-        LN.mark_learned(R, learned["applied"])
-        for c in R["cards"]:                                # a disputed or earlier answer is shown as a proposal
-            LN.annotate(c, store)
-        store.save()
+            answers = revised
+            R = PR.propose(state, rec, answers, lib, frames=model.get("frames"), pendant_rule=rule, visual=visual)
+    note_cards = {c["id"]: c for c in R["cards"] if c.get("described")}
     one_round = None
     if (project or {}).get("one_round"):
         # 5.2 (owner, 2026-12-12): ONE round of at most ``question_budget`` questions; everything else is the engine's
@@ -218,8 +220,12 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
         from .plan import budget as BG
         eng = answers
         why0 = list(R.get("why_not_ready") or [])        # what the engineer's own answers leave open, before the defaults
-        prop = lambda a: PR.propose(state, rec, a, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project), visual=visual)
-        R, settled, assumed, seen = BG.settle(prop, eng)
+        def prop(a, advice=visual):
+            return PR.propose(state, rec, a, lib, frames=model.get("frames"), pendant_rule=_pendant_rule(project), visual=advice)
+
+        R, settled, assumed, seen = BG.settle(prop, eng, engine_only=(lambda a: prop(a, {})) if visual else None,
+                                             apply_learning=reuse if store_path else None)
+        note_cards.update((k, c) for k, c in seen.items() if c.get("described"))
         cap = int((project or {}).get("question_budget", BG.BUDGET))
         done = bool(eng.get("_round_done"))
         asked, rest = BG.select(seen, R, cap) if not done else ([], list(seen.values()))
@@ -246,11 +252,32 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
             one_round["left_open"] = sorted({c["kind"] for c in R["cards"]})     # kept as read (an uncertain sheet frame)
             R["cards"] = []                             # nothing waits: what stayed open is kept as read and listed
             for a in R["assumptions"]:
+                reason = "skipped" if a.get("on_page") else "not asked"
                 R["items"].append({"code": "L-ASSUMED", "level": "look", "floor": a["floor"], "assumption": a,
-                                   "message": f"ASSUMED, not asked: {a['question']} ({', '.join(a['subjects'][:3])}"
+                                   "message": f"ASSUMED, {reason}: {a['question']} ({', '.join(a['subjects'][:3])}"
                                               f"{' and ' + str(a['subjects_count'] - 3) + ' more' if a['subjects_count'] > 3 else ''}): "
                                               f"{json.dumps(a['value'], ensure_ascii=False) if a['value'] is not None else 'no answer'} - {a['basis']}."})
             one_round["assumptions"] = R["assumptions"]
+    if one_round:
+        R["described"] = []
+        R["items"] = [item for item in R["items"] if item.get("code") != "L-DESCRIBED"]
+        for cid, card in sorted(note_cards.items()):
+            note = {"card": cid, "kind": card["kind"], "text": card["described"], "signature": card["signature"],
+                    "subject": ", ".join(str(v["key"]) for v in card["subjects"][:3])}
+            R["described"].append(note)
+            R["items"].append({"code": "L-DESCRIBED", "level": "look", "floor": card.get("floor"), "card": cid,
+                               "message": f"Engineer note on {card['title']} ({note['subject']}), for review only: {note['text']}"})
+    if store_path:
+        if not answers.get("_recommended") and (project or {}).get("learning_record", True):
+            import datetime
+            for c in note_cards.values():
+                store.describe(c, c["described"], source=Path(str(arch)).name,
+                               date=(project or {}).get("learning_date") or datetime.date.today().isoformat())
+        # Settlement regenerates units and the selected page. Stamp the final objects, not their precursors.
+        LN.mark_learned(R, learned["applied"])
+        for card in R["cards"]:
+            LN.annotate(card, store)
+        store.save()
     from .legend.recognise import summary as rec_summary
     R["items"] = R["items"] + list(vis_res.get("items") or [])     # 5.1: a floor whose visual reading failed, listed
     cards = R["cards"]
@@ -269,9 +296,9 @@ def run_stage(arch, out, state, model, project, pictures=True, recognised=None, 
                            for fid, a in R["analysis"].items()},
              "items": R["items"], "stop": R.get("stop"), "plant": R.get("plant") or {}, "kept": kept_as_placed(R, rec, lib, state),
              "ready": ready, "why_not_ready": R["why_not_ready"], "questions": doc["summary"],
-             "learned": learned, "answers_used": answers,
+             "learned": learned, "answers_used": answers, "described": R.get("described", []),
              "visual_reading": {"status": vis_res["status"], "reason": vis_res.get("reason"),
-                                "floors": {k: {"status": v.get("status"), "source": v.get("source"), "provider": v.get("provider"), "corridors": len(v.get("corridors") or []),
+                                "floors": {k: {"status": v.get("status"), "source": v.get("source"), "provider": v.get("provider"), "model": v.get("model"), "corridors": len(v.get("corridors") or []),
                                                "declared_corridors": len(v.get("declared_corridors") or []), "riser": bool((v.get("riser") or {}).get("point_m")),
                                                "block_corrections": len(v.get("block_corrections") or []), "rejected": v.get("rejected"),
                                                "reason": v.get("reason")} for k, v in vis_res["floors"].items()},
@@ -398,7 +425,7 @@ IV_KIND = {"G1_exterior": "outside the building", "G2_exterior_space": "outside 
 V_CODE = {"prohibited space": "V-PROHIBITED", "structure": "V-STRUCTURE", "outside the building": "V-OUTSIDE"}
 
 
-def violation_items(V, IV, floors, f, cell_m=2.0):
+def violation_items(V, IV, floors, f, cell_m=2.0, *, rules=(), checks=None, calc=None, units=(), unresolved=()):
     """5.2 (integration test 10): every rule violation the validator (``V["violations"]``, metres) and the independent check
     (``IV["items"]`` FAIL entries, drawing units) find, as items with their place: one per kind, floor and 2 m cell of
     the piece's middle (the gases of one bundle are one item). ``floors``: [{"id", "name", "bbox"}] in drawing units.
@@ -430,11 +457,77 @@ def violation_items(V, IV, floors, f, cell_m=2.0):
                 continue
             (ax, ay), (bx, by) = it["seg"]
             add(kind, it.get("floor"), names.get(it.get("floor"), it.get("floor") or "?"), (ax + bx) / 2 * f, (ay + by) / 2 * f, it.get("len_m"), "independent check")
+    # The routed graph alone cannot certify the exported drawing, the gas schedule or the calculation.
+    # A rule can fail without a point (e.g. an aggregate threshold). Keep it visible in that case too.
+    for rule in rules:
+        if rule["status"] not in ("FAIL", "REVIEW"):
+            continue
+        for loc in (rule.get("locations") or [{}]):
+            xy = loc.get("xy")
+            pos = [round(v * f, 2) for v in xy] if xy is not None else None
+            fid = loc.get("floor")
+            key = (rule["id"], fid, loc.get("id"), tuple(int(v // cell_m) for v in pos) if pos else None)
+            if key in seen:
+                continue
+            seen.add(key)
+            failed = rule["status"] == "FAIL"
+            subject = f" ({loc['id']})" if loc.get("id") else ""
+            items.append({"code": "V-RULE" if failed else "L-RULE-REVIEW", "level": "fix" if failed else "look",
+                          "kind": "engineer rule", "rule": rule["id"], "floor": names.get(fid, fid),
+                          "where_m": pos, "unit": loc.get("id"),
+                          "message": f"{rule['id']} {rule['status']}{subject}. {rule.get('measured') or rule['type']}"})
+    by_id = {u["id"]: u for u in units}
+    for d in (V or {}).get("demands") or []:
+        if d.get("final") not in ("unconnected", "invalid connection", "blocked by a constraint"):
+            continue
+        u = by_id.get(d["demand"], {})
+        items.append({"code": "V-DEMAND", "level": "fix", "kind": "invalid outlet", "unit": d["demand"],
+                      "floor": u.get("floor_name", u.get("floor")),
+                      "where_m": [round(v * f, 2) for v in u["xy"]] if u.get("xy") is not None else None,
+                      "message": f"{d['demand']} {d['final']} in the exported drawing. {d.get('detail', '')}"})
+    for issue in (checks or {}).get("items") or []:
+        if issue.get("code") != "I-PRESSURE":
+            continue
+        gas = issue.get("gas")
+        gv = ((calc or {}).get("gases") or {}).get(gas, {})
+        bounded = gv.get("pressure_scope_only") or gv.get("pressure_lower_bound_only")
+        items.append(dict(issue, kind="pressure", level="look" if bounded else "fix"))
+    for decision in unresolved:
+        if decision["id"].startswith(("P-ZONEDEPT-", "P-AVSUGAS-")):
+            items.append({"code": decision["id"], "kind": "zone review",
+                          "level": "fix" if decision["id"].startswith("P-AVSUGAS-") else "look",
+                          "message": f"{decision['decision']}. {decision['proposal']}"})
     by_kind = {}
     for i in items:
-        by_kind[i["kind"]] = by_kind.get(i["kind"], 0) + 1
+        if i.get("level") == "fix":
+            by_kind[i["kind"]] = by_kind.get(i["kind"], 0) + 1
     ok, _, n = str(((V or {}).get("summary") or {}).get("connection_rate", "")).partition("/")
     return {"items": items, "by_kind": by_kind, "valid_routes": f"{ok} of {n}" if n else None}
+
+
+def pressure_notice(completeness, calculation):
+    """Keep the routing verdict separate from pressure approval, even for a usable lower bound."""
+    review, causes = {}, set()
+    for gas, gv in sorted((calculation.get("gases") or {}).items()):
+        if not gv.get("pressure"):
+            continue
+        failed = any(t.get("within_limit") is False for t in gv.get("terminals") or [])
+        if not failed and gv.get("pressure_state") != "incomplete":
+            continue
+        review[gas] = {"state": "failed" if failed else "not judged", "reasons": gv.get("not_judged_because") or []}
+        if failed:
+            causes.add("pressure limit exceeded")
+        if gv.get("source_provisional"):
+            causes.add("plant-to-riser loss unknown")
+        if gv.get("pressure_lower_bound_only") and not gv.get("pressure_scope_only"):
+            causes.add("terminal drop unknown")
+        elif not gv.get("pressure_scope_only") and gv.get("pressure_state") == "incomplete":
+            causes.add("incomplete calculation, see Legend items")
+    if review:
+        completeness["pressure_review"] = review
+        completeness["headline"] += (". Routing status only. Pressure not approved for " + ", ".join(review)
+                                     + " (" + ", ".join(sorted(causes)) + ")")
+    return completeness
 
 
 _TEXTS_AR = None
@@ -608,7 +701,7 @@ def plan_block(stage, state):
             "services", "services_basis", "gases", "unit_type", "serves_positions", "drawn", "learned", "department", "access")
     heights = [t.height for sp in state["spaces"].values() for t in sp.room_texts if t.height]
     return {"units": [{k: u.get(k) for k in keep} for u in R["units"]],
-            "valve_boxes": [{k: b.get(k) for k in ("id", "floor", "floor_name", "block", "gases", "rooms", "units", "xy", "accepted", "block_basis", "key")}
+            "valve_boxes": [{k: b.get(k) for k in ("id", "floor", "floor_name", "block", "gases", "rooms", "units", "xy", "accepted", "block_basis", "key", "drawn", "handle")}
                             for b in R["valve_boxes"]],
             "scale": LB.scale_of_texts([t.text for t in state["drawing"].texts if len(t.text) <= 40]),
             "room_text_heights": heights, "items": R["items"], "open_cards": len(R["cards"]),
@@ -675,8 +768,11 @@ def workbook(xlsx, plan):
         ws.cell(3, 1, "Routes by level"); ws.cell(3, 2, ", ".join(f"{k} {v}" for k, v in lv.items()) + f"; wall crossings {len(L.get('crossings') or [])}")
         vi = L.get("violations") or {}
         ws.cell(4, 1, "Valid routes")
-        ws.cell(4, 2, f"{vi.get('valid_routes') or 'not checked'}" + ("; rule violations: " + ", ".join(f"{k} {v}" for k, v in sorted((vi.get("by_kind") or {}).items()))
-                                                                     if vi.get("by_kind") else "; no rule violation found"))
+        review = ", ".join(f"{k} {v}" for k, v in sorted((vi.get("by_kind") or {}).items()))
+        failed_rules = sorted({i["rule"] for i in comp.get("other_items", []) if i.get("code") == "V-RULE" and i.get("rule")})
+        if failed_rules:
+            review += " (" + ", ".join(failed_rules) + ")"
+        ws.cell(4, 2, (vi.get("valid_routes") or "not checked") + (". Check " + review if review else ""))
         if vi.get("by_kind"):
             ws.cell(4, 2).fill = PatternFill("solid", fgColor="FFC7CE")
         if "Sections" in wb.sheetnames:
@@ -697,7 +793,7 @@ def workbook(xlsx, plan):
         rc = wb.create_sheet("Assumptions", 3)
         rc.append(["Question", "On the page", "Kind", "Floor", "Subjects", "Value used", "Basis", "بالعربية"])
         for a in (L.get("one_round") or {}).get("assumptions") or []:
-            rc.append([a["question"], "asked, not answered: suggestion used" if a.get("on_page") else "not asked",
+            rc.append([a["question"], "skipped, default applied" if a.get("on_page") else "not asked",
                        a["kind"], a.get("floor") or "", ", ".join(a["subjects"][:6]) + (f" (+{a['subjects_count'] - 6})" if a["subjects_count"] > 6 else ""),
                        json.dumps(a["value"], ensure_ascii=False)[:300], a["basis"], add_arabic([{"code": "L-ASSUMED", "assumption": a, "floor": a.get("floor")}])[0].get("message_ar", "")])
         rc.append([])
@@ -724,7 +820,8 @@ def settle_recommended(arch, out, *, unit, project=None, cache_dir=None, rounds=
     if provider is not None or (project or {}).get("visual_reading") is True:
         _, visual = visual_stage(arch, out, state, project, rec, provider=provider, cache_dir=cache_dir)
     for _ in range(rounds):
-        R = PR.propose(state, rec, ans, frames=model.get("frames"), pendant_rule=rule, visual=visual)
+        # An automated test run never substitutes an agent suggestion for an engineer's confirmation.
+        R = PR.propose(state, rec, ans, frames=model.get("frames"), pendant_rule=rule)
         more = PR.recommended(R["cards"], ans)
         if more == ans:
             break

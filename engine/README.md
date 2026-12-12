@@ -1,4 +1,11 @@
-# MedGas Architect v5.1
+# MedGas Architect v5.2.1
+
+Review build for MedGas 2 alpha.10. All deliverables require engineering review.
+Keep the original drawing. Review every assumption, unresolved service, source boundary, unjudged loss and
+reported crossing in the new output. A connected service does not imply compliant routing or pressure.
+Use Recalc 0.3.1 to review edits. The experimental normalizer is outside the runtime and has no authority
+to change an input, system schedule, opening, route or calculation.
+
 
 **New in 5.1 (2026-12-11):** an optional visual reading of each floor by an engineering agent gives proposals the
 engineer confirms on the cards (corridors and corridor areas, the riser point, block identity); what the router cannot

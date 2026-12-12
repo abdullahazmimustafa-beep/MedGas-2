@@ -32,7 +32,7 @@ from ..plan.grid import RoutingGrid, Prefs, simplify
 AVSU_OWNER = 100000  # owner id of an AVSU cell = AVSU_OWNER + zone owner id
 BACKBONE = 0          # owner id of the riser/backbone network on the routing grid; zones get 1, 2, ...
 GAS_ORDER = ["O2", "N2O", "MA4", "SA7", "VAC", "AGSS", "CO2"]
-RANK_OF = {"strict": 0, "room": 1, "wall": 2, "direct": 3}      # 5.2: route levels, most certain first
+RANK_OF = {"strict": 0, "edited": 1, "room": 2, "wall": 3, "direct": 4}      # 5.2: route levels, most certain first
 
 
 @dataclass
@@ -93,6 +93,13 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
         return fn
     fb = bool(getattr(prefs, "fallback", False))
     routes = {"riser": "strict", "zones": {}, "units": {}, "crossings": [], "violations": []}
+    # Try a route that accommodates the entire drawn bundle before permitting
+    # local offset reduction. A centre line at a door jamb can put an outer gas
+    # through the adjacent partition even when both end points have clearance.
+    clear = None
+    if co and prefs.bundle_half_width_m > 0:
+        from .clearance import bundle_cells
+        clear = bundle_cells(grid, sp, prefs.bundle_half_width_m / f)
     outside = np.isin(grid.labels, sorted(border_regions(sp))) if fb else None     # closed to the room and wall passes
 
     def broken(xy, rule, who):
@@ -133,6 +140,10 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
 
     def find(start, targets, ok, own, allow=(), rok=True):
         """5.2: strict first; then the room pass, then the wall pass (walls at a high cost: as few as possible)."""
+        if clear is not None and clear[start]:
+            cells, cost = grid.path(start, targets, ok & clear, own=own)
+            if cells is not None:
+                return cells, cost, "strict"
         cells, cost = grid.path(start, targets, ok, own=own)
         if cells is not None or not fb:
             return cells, cost, "strict"
@@ -207,7 +218,9 @@ def _route_floor(fid, sp, f, plan, prefs, zones_by_floor, dem, gases):
     ok_base = ok_all & (reserved < 0)
     # source connection on the source floor
     if plan["source"]["floor"] == fid and plan["source"]["xy"]:
-        scell = grid.nearest_free(*plan["source"]["xy"], ok_base, max_m=6.0)
+        # A provisional reference at the riser has no surveyed plant pipe.
+        scell = rcell if plan["source"].get("scope") == "riser_reference" else grid.nearest_free(
+            *plan["source"]["xy"], ok_base, max_m=6.0)
         if scell is None:
             failures.append({"floor": fid, "what": "source", "reason": "no passable cell near the source"})
         elif scell != rcell:
@@ -352,6 +365,9 @@ def generate(state, plan, prefs: Prefs | None = None, *, gas_spacing_m=0.10, flo
         if "cell_xy" in fn.source:
             net.source["cell_xy"] = fn.source["cell_xy"]
     assign_gases(net, dem, plan)
+    if prefs.fallback and plan.get("legend_mode"):
+        from .clearance import check_bundle_clearance
+        check_bundle_clearance(state, plan, net)
     return net
 
 

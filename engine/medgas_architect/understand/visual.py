@@ -768,12 +768,16 @@ def read(state, out, exchange, recognised, project=None, arch=None, lib=None, fl
         _dump(fd / "request.json", slim)
         _dump(fd / "validation.json", got.get("report"))
         if got.get("accepted") is None:
-            res["floors"][fl.id] = {"name": fl.name, "status": got.get("status", "no reply"), "reason": (got.get("report") or {}).get("fatal") or got.get("reason")}
+            reason = (got.get("report") or {}).get("fatal") or got.get("reason") or "no usable reply"
+            res["floors"][fl.id] = {"name": fl.name, "status": got.get("status", "no reply"), "reason": reason,
+                                  "attempts": got.get("attempts")}
+            res["items"].append({"code": "L-VISUAL-FAILED", "level": "look", "floor": fl.name,
+                                 "message": f"visual reading failed on floor {fl.name}: {reason}. This floor uses Python geometry only."})
             continue
         props = proposals_of(got["accepted"], geom, f)
         _dump(fd / "accepted.json", got["accepted"])
         res["floors"][fl.id] = dict(props, name=fl.name, status="read", source=got.get("source"), attempts=got.get("attempts"),
-                                    provider=got.get("provider") or _label(provider),
+                                    provider=got.get("provider") or _label(provider), model=getattr(provider, "model", None),
                                     rejected=(got.get("report") or {}).get("rejected_counts", {}))
         res["cost"][fl.id] = {"zoom_calls": tool["used"]() if uses_tools else got.get("zoom_calls"), "usage": got.get("usage"),
                               "request_chars": len(json.dumps(slim, ensure_ascii=False)), "images": 1 + len(request.get("tiles") or [])}
@@ -785,15 +789,19 @@ def _label(provider):
     return None if provider is None else str(getattr(provider, "label", type(provider).__name__))
 
 
+def reading_identity(provider):
+    """One identity for both a floor reply and the stage that could bypass the reply lookup."""
+    from ..agent.providers import provider_identity
+    from ..stagecache import digest, engine_identity
+    return {"prompt": PROMPT_FILE.name, "prompt_sha": hashlib.sha256(prompt().encode()).hexdigest(),
+            "provider": provider_identity(provider), "schema_sha": digest(schema()),
+            "settings": digest(config()), "engine": engine_identity()}
+
+
 def cache_key(request, provider):
-    """What identifies a reply (5.1 review): the geometry and the render settings, not the picture's bytes (a renderer
-    upgrade must not change the key), plus the provider and the prompt version, so a reply of one provider (a REPLAY in
-    development) is never reused for another."""
-    cfg = config()
-    return {"schema": request["schema"], "drawing_sha16": request["drawing_sha16"], "floor": request["floor"], "geometry": request["geometry"],
-            "legend_blocks": request["legend_blocks"], "prompt": PROMPT_FILE.name, "prompt_sha": hashlib.sha256(prompt().encode()).hexdigest()[:16],
-            "render": {"picture_px": cfg["picture_px"], "zoom_px": cfg["zoom_px"], "tiles": cfg["tiles"], "max_zoom_calls": cfg["max_zoom_calls"]},
-            "provider": _label(provider)}
+    """Geometry and settings identify a reading regardless of transport-only tiles and picture encoding."""
+    return {**reading_identity(provider), "schema": request["schema"], "drawing_sha16": request["drawing_sha16"],
+            "floor": request["floor"], "geometry": request["geometry"], "legend_blocks": request["legend_blocks"]}
 
 
 def _slim(request):

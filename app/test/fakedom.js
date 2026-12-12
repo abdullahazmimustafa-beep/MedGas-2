@@ -52,6 +52,7 @@ function page(lang) {
   win.window = win; win.globalThis = win;
   const ctx = vm.createContext(win);
   const load = (f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', f), 'utf8'), ctx, { filename: f });
+  load('inputs.js');
   // the renderer's DOM helper (app.js), the same rules
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);

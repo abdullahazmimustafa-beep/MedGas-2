@@ -1,4 +1,4 @@
-# MedGas-Recalc 0.3 (experiment)
+# MedGas-Recalc 0.3.1 (experiment)
 
 Recalculates a medical-gas network whose routes the engineer completed or changed by hand. Python only, no agent.
 Independent package: MedGas-Architect (3.1 to 4.0) is imported, never edited or copied; one copy of every table,

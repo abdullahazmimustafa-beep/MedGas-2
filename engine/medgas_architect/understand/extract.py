@@ -151,12 +151,11 @@ def _entity_points_segments(e):
             segs.append((a.x, a.y, b.x, b.y)); pts += [(a.x, a.y), (b.x, b.y)]
         elif t in ("LWPOLYLINE", "POLYLINE"):
             if t == "LWPOLYLINE":
-                vs = [(p[0], p[1]) for p in e.get_points("xy")]
-                ocs = e.ocs()
-                vs = [tuple(ocs.to_wcs((x, y, e.dxf.elevation))[:2]) for x, y in vs] if e.dxf.extrusion.z < 0 else vs
+                # A Vec3 is indexable, but slicing it raises TypeError in ezdxf 1.4.
+                vs = [(v.x, v.y) for v in e.vertices_in_wcs()]
                 closed = e.closed
             else:
-                vs = [(v.dxf.location.x, v.dxf.location.y) for v in e.vertices]
+                vs = [(v.x, v.y) for v in e.points_in_wcs()]
                 closed = e.is_closed
             if closed and len(vs) > 2:
                 vs = vs + [vs[0]]
@@ -179,9 +178,9 @@ def _entity_points_segments(e):
         elif t in ("ELLIPSE", "SPLINE"):
             vs = [(p.x, p.y) for p in e.flattening(0.05)]
             segs += [(p[0], p[1], q[0], q[1]) for p, q in zip(vs, vs[1:])]; pts += vs
-        elif t == "SOLID" or t == "3DFACE":
-            vs = [(e.dxf.get(f"vtx{i}").x, e.dxf.get(f"vtx{i}").y) for i in range(4) if e.dxf.hasattr(f"vtx{i}")]
-            pts += vs
+        elif t in ("SOLID", "TRACE", "3DFACE"):
+            # SOLID and TRACE vertices use OCS. The 3DFACE accessor already returns WCS.
+            pts.extend((v.x, v.y) for v in e.wcs_vertices())
         elif t == "POINT":
             pts.append((e.dxf.location.x, e.dxf.location.y))
     except Exception:
@@ -193,7 +192,7 @@ def _text_of(e):
     t = e.dxftype()
     try:
         if t == "TEXT" or t == "ATTRIB":
-            return e.dxf.text, e.dxf.insert, e.dxf.height
+            return e.dxf.text, e.ocs().to_wcs(e.dxf.insert), e.dxf.height
         if t == "MTEXT":
             return e.plain_text(), e.dxf.insert, e.dxf.char_height
         if t == "MULTILEADER":
@@ -223,7 +222,10 @@ def _hatch_ring(e):
                 area = abs(sum(vs[i][0] * vs[i - 1][1] - vs[i - 1][0] * vs[i][1] for i in range(len(vs)))) / 2
                 if best is None or area > best[0]:
                     best = (area, vs)
-        return best[1] if best else None
+        if best:
+            ocs = e.ocs()
+            return [(w.x, w.y) for w in (ocs.to_wcs((x, y, e.dxf.elevation.z)) for x, y in best[1])]
+        return None
     except Exception:
         return None
 
@@ -256,6 +258,38 @@ def block_signature(doc, name):
     return sig
 
 
+def insert_occurrences(e):
+    """Unique grid positions in DXF row-major order. A zero spacing collapses that axis."""
+    if e.mcount <= 1:
+        yield e, ""
+        return
+    columns = e.dxf.column_count if e.dxf.column_spacing else 1
+    for number, copy in enumerate(e.multi_insert()):
+        row, column = divmod(number, columns)
+        yield copy, f":r{row}c{column}"
+
+
+def child_entities(e):
+    """World-space children and their local occurrence IDs.
+
+    A nested array must be expanded before the parent transform. Transforming the first
+    INSERT and then applying the original spacing loses the parent's scale and reflection.
+    """
+    for i, child in enumerate(e.virtual_entities()):
+        if child.dxftype() != "INSERT":
+            yield child, ""
+            continue
+        source = child.source_of_copy
+        key = (source.dxf.handle if source is not None else None) or f"child{i}"
+        if source is not None and source.mcount > 1:
+            mat = e.matrix44()
+            for instance, suffix in insert_occurrences(source):
+                instance.transform(mat)
+                yield instance, key + suffix
+        else:
+            yield child, key
+
+
 def extract(path, *, max_depth=6) -> Drawing:
     import ezdxf
     _SIG_CACHE.clear()
@@ -265,7 +299,7 @@ def extract(path, *, max_depth=6) -> Drawing:
     layers = {}
     counter = {"b": 0, "t": 0}
 
-    def visit(e, depth, parent, inherited_layer):
+    def visit(e, depth, parent, inherited_layer, path_id=""):
         t = e.dxftype()
         layer = e.dxf.get("layer", "0")
         if layer == "0" and inherited_layer:
@@ -278,14 +312,14 @@ def extract(path, *, max_depth=6) -> Drawing:
             pts_all = []
             children = []
             try:
-                children = list(e.virtual_entities())
+                children = list(child_entities(e))
             except Exception:
                 children = []
-            for c in children:
+            for c, _ in children:
                 p, _ = _entity_points_segments(c)
                 pts_all += p
+            ins = e.ocs().to_wcs(e.dxf.insert)
             if not pts_all:
-                ins = e.dxf.insert
                 pts_all = [(ins.x, ins.y)]
             xs = [p[0] for p in pts_all]; ys = [p[1] for p in pts_all]
             attribs = {}
@@ -296,18 +330,18 @@ def extract(path, *, max_depth=6) -> Drawing:
                     pass
             blocks.append(BlockInstance(
                 id=bid, name=name, family=family_of(name), signature=block_signature(doc, name), layer=layer,
-                x=e.dxf.insert.x, y=e.dxf.insert.y, rotation=float(e.dxf.get("rotation", 0.0)),
+                x=ins.x, y=ins.y, rotation=float(e.dxf.get("rotation", 0.0)),
                 sx=float(e.dxf.get("xscale", 1.0)), sy=float(e.dxf.get("yscale", 1.0)),
                 bbox=(min(xs), min(ys), max(xs), max(ys)), obb=obb_of(_thin(pts_all)), depth=depth, parent=parent,
-                attribs=attribs, handle=e.dxf.handle or ""))
+                attribs=attribs, handle=path_id or e.dxf.handle or ""))
             for a in getattr(e, "attribs", []):
                 tx = _text_of(a)
                 if tx and tx[0].strip():
                     counter["t"] += 1
                     texts.append(Text(f"T{counter['t']}", tx[0].strip(), layer, tx[1].x, tx[1].y, float(tx[2] or 0), a.dxf.handle or "", bid))
             if depth < max_depth:
-                for c in children:
-                    visit(c, depth + 1, bid, layer)
+                for c, key in children:
+                    visit(c, depth + 1, bid, layer, f"{path_id}/{key}" if key else "")
             return
         tx = _text_of(e) if t in ("TEXT", "MTEXT", "MULTILEADER") else None
         if tx is not None:
@@ -335,7 +369,11 @@ def extract(path, *, max_depth=6) -> Drawing:
                 pass
 
     for e in msp:
-        visit(e, 0, None, None)
+        if e.dxftype() == "INSERT":
+            for occurrence, suffix in insert_occurrences(e):
+                visit(occurrence, 0, None, None, (e.dxf.handle or "") + suffix)
+        else:
+            visit(e, 0, None, None)
 
     allx = [s[0] for s in segs] + [s[2] for s in segs] + [b.bbox[0] for b in blocks] + [b.bbox[2] for b in blocks]
     ally = [s[1] for s in segs] + [s[3] for s in segs] + [b.bbox[1] for b in blocks] + [b.bbox[3] for b in blocks]

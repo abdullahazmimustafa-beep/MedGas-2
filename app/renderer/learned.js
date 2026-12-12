@@ -6,7 +6,7 @@
 (function (root) {
   const tr = (s, a) => (root.tr ? root.tr(s, a) : (a ? String(s).replace(/\{(\d+)\}/g, (m, i) => (a[i] === undefined ? '' : String(a[i]))) : String(s)));
   const KIND = { room_block: tr('بلوك نوع الغرفة'), unit_capacity: tr('سعة الوحدة'), unit_place: tr('مواضع الوحدات'), legend_block: tr('بلوك يشبه القياسي'), unknown_block: tr('بلوك غير قياسي'), description: tr('ما وصفتَه بكلماتك') };
-  const STATE = { ACTIVE: tr('نشط'), DISPUTED: tr('متعارض') };
+  const STATE = { DESCRIBED: tr('وصف محفوظ فقط'), ACTIVE: tr('نشط'), DISPUTED: tr('متعارض') };
   let C = null;
 
   async function view() {
@@ -40,7 +40,7 @@
       const from = (r.rows || []).length > 1 || same ? h('ul', { class: 'lr-rows muted small' }, r.rows.map((x) => h('li', { dir: 'ltr' }, `${x.answer} · ${x.source} · ${x.date}`))) : null;
       return h('tr', { class: r.state === 'DISPUTED' ? 'lr-disputed' : '' },
         h('td', { dir: 'ltr' }, r.text, diff, from), h('td', {}, KIND[r.kind] || r.kind), h('td', { dir: 'ltr', class: 'mono' }, r.source), h('td', { class: 'mono' }, r.date),
-        h('td', { class: 'mono' }, String(r.times_applied)), h('td', {}, h('span', { class: 'badge ' + (r.state === 'DISPUTED' ? 'warn' : 'ok') }, STATE[r.state] || r.state)),
+        h('td', { class: 'mono' }, String(r.times_applied)), h('td', {}, h('span', { class: 'badge ' + (r.state === 'DISPUTED' ? 'warn' : r.state === 'DESCRIBED' ? '' : 'ok') }, STATE[r.state] || r.state)),
         h('td', {}, settle, del));
     }
     C.view.append(h('div', { class: 'wrap' },

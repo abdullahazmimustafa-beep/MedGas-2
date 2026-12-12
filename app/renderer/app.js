@@ -30,6 +30,10 @@
   const fmtTime = (s) => { s = Math.max(0, Math.round(s || 0)); const m = Math.floor(s / 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
   const fmtDate = (iso) => { try { return new Date(iso).toLocaleString(window.MGLang && window.MGLang.get() === 'en' ? 'en-GB' : 'ar-IQ', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return iso || ''; } };
   const ERR = {
+    'takeoff-beds': tr('يلزم تحديث حزمة «حساب فقط» لإدخال عدد الأسرّة.'),
+    beds: tr('أدخل عددًا صحيحًا موجبًا للأسرّة، أو اترك الحقل فارغًا.'),
+    'stale-questions': tr('تغيّر الرسم أو إعداداته. أعد الفحص للحصول على أسئلة النسخة الحالية.'),
+    'stale-takeoff': tr('تغيّر الرسم منذ الحساب السابق. ابدأ حسابًا جديدًا للنسخة الحالية.'),
     busy: tr('يوجد تشغيل جارٍ. انتظر انتهاءه أو أوقفه.'), 'no-key': tr('لا يوجد مفتاح API محفوظ. أدخله من الإعدادات أو شغّل بدون agent.'),
     bundle: tr('الحزمة المختارة غير منصَّبة.'), project: tr('المشروع غير موجود.'), unit: tr('اختر وحدة الرسم.'), dxf: tr('اختر ملف DXF موجوداً.'),
     'bad-key': tr('المفتاح غير صالح الشكل. الصقه كاملاً بلا فراغات.'), 'bad-token': tr('الرمز غير صالح الشكل. الصقه كاملاً بلا فراغات.'),

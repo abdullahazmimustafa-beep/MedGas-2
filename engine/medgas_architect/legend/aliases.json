@@ -1,5 +1,9 @@
 {
  "note": "Spellings of gas names met in block names, description rows and block contents of the engineer's legend. Package gas ids on the right (surgical air 7 bar = SA7, drawn on layer MA7). A token of a gas list that is not here is reported by the build tool as unread, never dropped silently.",
+ "equipment_layer_patterns": [
+  "(?<![A-Z0-9])MGPS(?![A-Z0-9])",
+  "الغازات[ _-]+الطبية|غازات[ _-]+طبية"
+ ],
  "gas_tokens": {
   "O2": "O2",
   "OXYGEN": "O2",

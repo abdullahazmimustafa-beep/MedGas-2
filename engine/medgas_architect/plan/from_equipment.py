@@ -142,6 +142,20 @@ def review_flags(gas_basis, dep_basis, appr_basis):
     return bool(reasons), reasons
 
 
+def terminal_kind(t):
+    """Map only documented delivery types. A bridge or column has no implicit drop allowance."""
+    import re
+    kind = getattr(t, "unit_type", None)
+    if kind:
+        return {"bed_head": "bedhead", "wall_trunk": "wall_outlet", "pendant": "pendant"}.get(kind)
+    words = re.sub(r"[_-]", " ", t.name or "")
+    labels = (("bedhead", r"\b(?:BHU|BED *HEAD|HEAD *WALL)\b"),
+              ("wall_outlet", r"\bWALL *(?:TRUNK(?:ING)?|OUTLET)\b"),
+              ("pendant", r"\bPENDANT\b"))
+    hits = [k for k, pattern in labels if re.search(pattern, words, re.I)]
+    return hits[0] if len(hits) == 1 else None
+
+
 def plan_from_equipment(state, eq, project, drop_m=0.6, pendant_rule=None):
     """(plan, demands). Same keys as the v2.1 planner so routing, calculation, export and checks are unchanged.
     ``pendant_rule``: (rule id, params) of the engineer's theatre pendant table (rules.pendants), or None."""
@@ -214,6 +228,7 @@ def plan_from_equipment(state, eq, project, drop_m=0.6, pendant_rule=None):
                        department=dep, department_basis=dbasis, gases=list(t.gases), gases_basis=t.gas_basis,
                        counting_basis="unit", status="confirmed_required", rule="engineer marking", zone=lab,
                        confirmed_by="engineer")
+            d.unit_kind = terminal_kind(t)
             d.approach = appr; d.approach_basis = basis
             d.needs_engineer, d.reasons = review_flags(t.gas_basis, dbasis, basis)
             if t.assumed:                       # engine 4.1: a slip settled by a general rule; listed as I-ASSUMED
@@ -233,6 +248,7 @@ def plan_from_equipment(state, eq, project, drop_m=0.6, pendant_rule=None):
                       "gases": [g for g in vocab.GAS_ORDER if any(g in t.gases for t in ts)]})
         gap = gases_not_in_box(zones[-1]["gases"], av.gases, av.gas_basis)
         if gap:
+            zones[-1]["gases_past_box"] = gap
             unresolved.append({"id": f"P-AVSUGAS-{lab}", "decision": "group gas not listed by its valve box",
                                "proposal": f"the units of the group need {', '.join(gap)}, but valve box '{av.name}' lists only "
                                            f"{', '.join(av.gases)}: the pipe is drawn past the box; the engineer confirms how this gas is isolated"})
@@ -244,7 +260,8 @@ def plan_from_equipment(state, eq, project, drop_m=0.6, pendant_rule=None):
     else:
         low = min(eq.risers, key=lambda k: level[k]) if eq.risers else (served[0] if served else None)
         source = {"floor": low, "xy": eq.risers[low]["xy"] if low in eq.risers else None,
-                  "basis": "PROVISIONAL: no plant marked; source at the riser foot (plant-to-riser loss not included)"}
+                  "provisional": True, "scope": "riser_reference",
+                  "basis": "PROVISIONAL: no verified plant connection; reference at the riser foot (plant-to-riser loss not included)"}
         unresolved.append({"id": "P-SOURCE", "decision": "source location", "proposal": source["basis"]})
     risers = {}
     for fid in sorted(set(served) | ({source["floor"]} if source["floor"] else set()), key=lambda k: level[k]):

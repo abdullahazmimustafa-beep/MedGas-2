@@ -38,7 +38,7 @@ function listing(doc) {
     const first = (e.answers || [])[0] || {};
     const answers = [];
     for (const a of e.answers || []) if (!answers.some((x) => JSON.stringify(x) === JSON.stringify(a.answer))) answers.push(a.answer);
-    return { id: sid, kind: e.kind, text: e.text, state: String(e.state || '').toUpperCase() === 'DISPUTED' ? 'DISPUTED' : 'ACTIVE', source: first.source || '',
+    return { id: sid, kind: e.kind, text: e.text, state: String(e.state || '').toUpperCase() === 'DISPUTED' ? 'DISPUTED' : e.kind === 'description' ? 'DESCRIBED' : 'ACTIVE', source: first.source || '',
       date: first.date || '', sources: (e.sources || []).slice(), times_applied: Number(e.times_applied) || 0, answers,
       rows: (e.answers || []).map((a) => ({ answer: a.answer, source: a.source, date: a.date, by: a.by })), evidence: isObj(e.evidence) ? e.evidence : {} };
   }).sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.text < b.text ? -1 : a.text > b.text ? 1 : a.id < b.id ? -1 : 1));
@@ -64,8 +64,15 @@ function settle(doc, sid, answer, date) {
   const d = load(doc);
   const e = d.entries[sid];
   if (!e) throw new Error(`no learned entry ${sid}`);
-  if (!(e.answers || []).some((a) => JSON.stringify(a.answer) === JSON.stringify(answer))) throw new Error(`answer ${answer} is not one of entry ${sid}`);
-  e.answers = [{ answer, source: 'settled by the engineer', date, by: 'engineer' }];
+  const selected = (e.answers || []).find((a) => JSON.stringify(a.answer) === JSON.stringify(answer));
+  if (!selected) throw new Error(`answer ${answer} is not one of entry ${sid}`);
+  if (e.kind === 'description') {
+    e.answers = [{ answer, source: selected.source, date, by: 'engineer' }];
+    e.state = 'described';
+    e.text = `Engineer's description, not applied automatically (${(e.evidence || {}).question}: ${e.subject}): ${answer}`;
+    return d;
+  }
+  e.answers = [{ answer, source: selected.source || 'settled by the engineer', date, by: 'engineer' }];
   e.state = 'active';
   e.text = text(e.kind, Object.assign({}, e.evidence, { first_name: e.subject }), answer);
   return d;

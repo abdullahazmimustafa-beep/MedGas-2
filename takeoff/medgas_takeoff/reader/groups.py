@@ -215,6 +215,7 @@ def draft(model, ents, vocab=None, answers=None):
                     "box": " + ".join(sorted(boxname.get(b, b) for b in g["boxes"])),
                     "box_handles": sorted(g["boxes"]), "unit_type": unit_type, "unit_type_state": unit_type_state,
                     "units": counts,
+                    "unit_types": {h: classify([u["n"]], vocab["unit_types"])[0] for h, u in g["members"].items()},
                     "unit_blocks": dict(g["names"]), "room_texts": words, "review": why,
                     "unit_handles": {gas: sorted(g["units"][gas]) for gas in C.GAS_ORDER if g["units"].get(gas)},
                     "unit_sheet": {h: u["sheet"] for h, u in g["members"].items()}, "unit_at": {h: list(u["c"]) for h, u in g["members"].items()},
@@ -243,7 +244,7 @@ def draft(model, ents, vocab=None, answers=None):
         if m is None:
             m = merged[g["floor"]] = dict(g, units={}, name="Operating theatres", box_handles=[], unit_blocks={},
                                           review=["n = number of theatre valve boxes the gas enters; confirm the number of theatres"],
-                                          unit_handles={}, unit_sheet={}, unit_at={}, unit_box={})
+                                          unit_handles={}, unit_sheet={}, unit_at={}, unit_box={}, unit_types={})
             m["boxes_n"] = 0
             final.append(m)
         m["boxes_n"] += len(g["box_handles"])
@@ -253,6 +254,7 @@ def draft(model, ents, vocab=None, answers=None):
             m["unit_handles"].setdefault(gas, []).extend(g["unit_handles"][gas])
             m["unit_box"].setdefault(gas, {}).update(g["unit_box"][gas])
         m["unit_sheet"].update(g["unit_sheet"])
+        m["unit_types"].update(g["unit_types"])
         m["unit_at"].update(g["unit_at"])
         for n, c in g["unit_blocks"].items():
             m["unit_blocks"][n] = m["unit_blocks"].get(n, 0) + c

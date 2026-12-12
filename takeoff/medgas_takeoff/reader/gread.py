@@ -216,12 +216,16 @@ def read(dumped, unit_m, confirm_unit=False, answers=None, vocab=None):
         sheets.append({"id": len(sheets), "name": "S%d" % (len(sheets) + 1), "floors": [], "bbox": b, "pipe_m": round(length, 1),
                        "size_m": (round((b[2] - b[0]) * s, 1), round((b[3] - b[1]) * s, 1))})
     pairs = sorted((bdist(t[0], sh["bbox"]), sh["id"], ti) for sh in sheets for ti, t in enumerate(titles) if bdist(t[0], sh["bbox"]) <= U(C.TITLE_REACH_M))
+    model["_title_points"] = {}
     used_s, used_t = set(), set()
     for d, sid, ti in pairs:                      # nearest title wins, each title names one sheet only
         if sid in used_s or ti in used_t:
             continue
         used_s.add(sid); used_t.add(ti)
+        model["_title_points"][sid] = titles[ti][0]
         sheets[sid]["name"], sheets[sid]["floors"] = titles[ti][1], titles[ti][2]
+    from .registration import outlines
+    model["_outlines"] = outlines(ents, sheets, scaffold, s)
     model["sheets"] = sheets
     sheet_at = lambda p, m_: next((sh["id"] for sh in sheets if sh["bbox"][0] - m_ <= p[0] <= sh["bbox"][2] + m_ and sh["bbox"][1] - m_ <= p[1] <= sh["bbox"][3] + m_), None)
 
@@ -639,6 +643,11 @@ def _repair(g, free, snap, ray, jump, near_box=lambda p: False, guard=None):
     return done
 
 
+def end_key(point):
+    """The exact same graph point is available when replaying the question. Keep decimal drawing units."""
+    return ",".join("0" if not v else (str(int(v)) if float(v).is_integer() else repr(float(v))) for v in point[:2])
+
+
 def _zones(model, vocab):
     """Roles of components (header / feed / zone / loose) and terminal units: symbols, single-gas outlet sets and
     unmarked pipe-end clusters."""
@@ -682,40 +691,40 @@ def _zones(model, vocab):
                     u["gas"].setdefault(gname, []).extend(lst)
                 used.add(v["h"]); del units[v["h"]]
             u["n"] = "outlet set (%d single outlets)" % len(grp); u["kind"] = "outlet-set"
-    # unmarked units: open pipe ends of a zone standing together
-    # (config.OPEN_END_IS_UNIT False: an open end is never a unit by itself; calc lists it as a dead end and asks)
-    # ... unless the engineer answered that the end is a unit without a symbol (answers["declared_units"]: {"x,y": type})
-    said = []
-    for key, utype in sorted((model.get("_declared") or {}).items()):
-        try:
-            x, y = (float(t) for t in key.split(","))
-        except ValueError:
-            continue
-        said.append((x, y, utype))
-    tol = C.DECLARED_END_M / s + 1.0                 # the key is rounded to a drawing unit
-
-    def declared(p):
-        hit = min(said, key=lambda d: (math.hypot(d[0] - p[0], d[1] - p[1]), d[2]), default=None)
-        return hit[2] if hit and math.hypot(hit[0] - p[0], hit[1] - p[1]) <= tol else None
+    # Scope declarations to the gas, sheet and exact graph end. Matching by a radius in
+    # drawing units could convert an unrelated second outlet on metre drawings.
+    said = model.get("_declared") or {}
     model["declared_units"] = {}
-    if C.OPEN_END_IS_UNIT:
-        opens = [(ci, e) for ci, c in enumerate(comps) for e in c["ends"] if e["kind"] == "open" and c["role"] == "zone"]
-    else:
-        opens = [(ci, e) for ci, c in enumerate(comps) for e in c["ends"] if e["kind"] == "open" and declared(e["p"])]
+    ends = [(ci, c, e, end_key(e["p"])) for ci, c in enumerate(comps)
+            for e in c["ends"] if e["kind"] == "open"]
+    frequencies = Counter(pos for _, _, _, pos in ends)
+    opens = []
+    for ci, c, e, pos in ends:
+        gas, sheet = c["gas"], c["sheet"]
+        utype = said.get((gas, sheet, pos))
+        if utype is None and frequencies[pos] == 1:
+            utype = said.get(pos)  # legacy direct-reader arguments only
+        if utype:
+            key = "declared@" + pos
+            if frequencies[pos] > 1:
+                key += "@%s:%s" % (sheet, gas)
+            add(key, C.DECLARED_UNIT_NAME, "declared", sheet, e["p"], gas, ci)
+            model["declared_units"][key] = {"unit_type": utype, "provenance": "engineer",
+                                            "sheet": sheet, "c": list(e["p"]), "gases": [gas]}
+        elif C.OPEN_END_IS_UNIT and c["role"] == "zone":
+            opens.append((ci, e))
     taken = set()
     for i, (ci, e) in enumerate(opens):
         if i in taken:
             continue
-        grp = [j for j, (cj, f) in enumerate(opens) if j not in taken and comps[cj]["sheet"] == comps[ci]["sheet"] and math.hypot(f["p"][0] - e["p"][0], f["p"][1] - e["p"][1]) * s <= C.UNIT_MERGE_M]
+        grp = [j for j, (cj, f) in enumerate(opens) if j not in taken and comps[cj]["sheet"] == comps[ci]["sheet"]
+               and math.dist(f["p"], e["p"]) * s <= C.UNIT_MERGE_M]
         taken.update(grp)
-        cx = sum(opens[j][1]["p"][0] for j in grp) / len(grp); cy = sum(opens[j][1]["p"][1] for j in grp) / len(grp)
-        utype = next((t for t in (declared(opens[j][1]["p"]) for j in grp) if t), None)
-        key = ("declared@%d,%d" if utype else "bare@%d,%d") % (round(cx), round(cy))
+        point = tuple(sum(opens[j][1]["p"][k] for j in grp) / len(grp) for k in (0, 1))
         for j in grp:
-            add(key, C.DECLARED_UNIT_NAME if utype else C.UNMARKED_UNIT_NAME, "declared" if utype else "bare", comps[opens[j][0]]["sheet"], (cx, cy), comps[opens[j][0]]["gas"], opens[j][0])
-        if utype:
-            model["declared_units"][key] = {"unit_type": utype, "provenance": "engineer", "sheet": comps[ci]["sheet"], "c": [cx, cy],
-                                            "gases": sorted({comps[opens[j][0]]["gas"] for j in grp}, key=C.GAS_ORDER.index)}
+            cidx = opens[j][0]
+            add("bare@" + end_key(point), C.UNMARKED_UNIT_NAME, "bare", comps[cidx]["sheet"],
+                point, comps[cidx]["gas"], cidx)
     model["units"] = list(units.values())
 
 

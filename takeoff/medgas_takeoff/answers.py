@@ -18,8 +18,10 @@ def load(path):
     if not path:
         return {"format": FORMAT, "answers": {}}
     doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    if doc.get("format") != FORMAT:
+    if not isinstance(doc, dict) or doc.get("format") != FORMAT:
         raise ValueError("%s: format must be %r" % (path, FORMAT))
+    if not isinstance(doc.get("answers"), dict) or not all(isinstance(a, dict) for a in doc["answers"].values()):
+        raise ValueError("answers must be a dictionary of answer records")
     return doc
 
 
@@ -32,6 +34,34 @@ def from_questions(questions, choose="recommended"):
             continue
         out[q["id"]] = {"value": v, "targets": list(q["targets"])}
     return {"format": FORMAT, "answers": out}
+
+
+def priority(kind):
+    """Topology and selected sources must settle before local end and section decisions."""
+    return {"layer_gas": 0, "colour_conflict": 1, "gas_conflict": 1, "symbol": 1,
+            "source": 2, "source_choice": 2, "attach": 2, "department": 3, "dead_end": 3,
+            "ambiguous_label": 4, "diameter_conflict": 5, "text_conflict": 5, "size_differs": 6}.get(kind, 6)
+
+
+def check_answer(question, answer, given_hash, drawing_hash):
+    """A decision from a different drawing or target set cannot move to a new place."""
+    if given_hash is not None and given_hash != drawing_hash:
+        return "answers belong to a different drawing revision"
+    targets = answer.get("targets")
+    if (not isinstance(targets, list) or not all(isinstance(t, str) for t in targets)
+            or sorted(targets) != sorted(question["targets"])):
+        return "answer targets do not match this question in the current drawing"
+    return check_value(question, answer.get("value"))
+
+
+def bind(question, answer):
+    """Take endpoint identities only from the validated current request."""
+    bound = {"targets": list(answer["targets"]), "value": answer["value"]}
+    if question["kind"] == "dead_end" and isinstance(answer["value"], dict):
+        selected = set(answer["value"]["units"])
+        bound["ends"] = [(question["gas"], c["sheet"], c["key"])
+                         for p in question["places"] for c in p["marks"]["candidates"] if c["key"] in selected]
+    return bound
 
 
 def apply(doc):
@@ -80,8 +110,12 @@ def apply(doc):
         elif kind == "dead_end":
             a.setdefault("ignore_pipes", [])
             if isinstance(v, dict):                    # places declared units without a symbol; the rest ignored only if said
-                for key in v.get("units") or []:
-                    a["declared_units"][key] = v["unit_type"]
+                if "ends" in ans:
+                    for end in ans["ends"]:
+                        a["declared_units"][end] = v["unit_type"]
+                else:
+                    for key in v.get("units") or []:
+                        a["declared_units"][key] = v["unit_type"]
                 if v.get("rest"):
                     a["ignore_pipes"].extend(targets)
             else:
@@ -109,7 +143,7 @@ def check_value(question, value):
         from . import config as C
         keys = {c.get("key") for p in question["places"] for c in p.get("marks", {}).get("candidates", [])}
         units = value.get("units")
-        if not isinstance(units, list) or not units or not set(units) <= keys:
+        if not isinstance(units, list) or not units or not all(isinstance(u, str) for u in units) or not set(units) <= keys:
             return "\"units\" must list places of this question (%s)" % ", ".join(sorted(k for k in keys if k))
         if value.get("unit_type") not in C.DECLARED_UNIT_TYPES:
             return "the unit type %r is not one of %s" % (value.get("unit_type"), "/".join(C.DECLARED_UNIT_TYPES))

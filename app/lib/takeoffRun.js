@@ -55,8 +55,10 @@ function normal(q, value) {
 
 // items [{qid, value}] answered on the run's questions -> {ok, doc} (the whole answers file) or {ok: false, error, qid}.
 // An answer carries the question's targets, so the takeoff applies it to exactly what was asked.
-function applyAnswers(doc, questions, items) {
+function applyAnswers(doc, questions, items, sha256) {
+  if (sha256 && doc && doc.sha256 && doc.sha256 !== sha256) return { ok: false, error: 'stale-takeoff' };
   const out = { format: FORMAT, answers: Object.assign({}, (doc && doc.format === FORMAT && doc.answers) || {}) };
+  if (sha256 || (doc && doc.sha256)) out.sha256 = sha256 || doc.sha256;
   const byId = new Map((questions || []).map((q) => [q.id, q]));
   for (const it of items || []) {
     const q = byId.get(it && it.qid);
@@ -64,7 +66,12 @@ function applyAnswers(doc, questions, items) {
     const v = normal(q, it.value);
     const bad = checkValue(q, v, out.answers[q.id]);
     if (bad) return { ok: false, error: 'value', qid: q.id, detail: bad };
-    out.answers[q.id] = { value: v, targets: (q.targets || []).slice() };
+    const before = out.answers[q.id];
+    const partial = before && before.value && ((q.kind === 'ambiguous_label' && before.value.per_place) ||
+      (q.kind === 'dead_end' && Array.isArray(before.value.units) && !before.value.rest));
+    // Later rounds can omit resolved targets. Keep their original opaque keys for exact-set validation.
+    const targets = partial ? Array.from(new Set([...(before.targets || []), ...(q.targets || [])])) : (q.targets || []).slice();
+    out.answers[q.id] = { value: v, targets };
   }
   const sorted = {};
   for (const k of Object.keys(out.answers).sort()) sorted[k] = out.answers[k];
@@ -122,12 +129,13 @@ function resultView(tk, questions) {
       // a number only for a judged path; not judged: the words, and the estimate with computed sizes kept apart
       drop: !pressure ? UNKNOWN : !idx || idx.verdict === 'not judged' ? 'not judged' : num(idx.total),
       estimate: pressure && idx && idx.verdict === 'not judged' && typeof idx.total_computed === 'number' ? idx.total_computed : null, limit: pressure ? num(g.limit) : null, unit: pressure ? (g.unit || UNKNOWN) : null,
-      verdict: pressure ? (idx ? idx.verdict : 'not judged') : 'flow only', notJudgedBecause: (g.not_judged_because || []).slice() };
+      pathsOverLimit: Number.isInteger(g.paths_over_limit) ? g.paths_over_limit : null,
+      verdict: pressure ? (g.pressure_verdict || (idx && idx.verdict) || 'not judged') : 'flow only', notJudgedBecause: (g.not_judged_because || []).slice() };
   });
   const sm = calc.summary || {};
   // the workbook's own counts (run.py writes them): questions that still block, rows of the "Items to check" sheet
   const blocking = typeof sm.questions_open === 'number' && sm.items_to_check_rows !== undefined ? sm.questions_open : qs.concat(more).filter((q) => q.blocks && q.blocks.level !== 'none').length;
-  return { ok: true, status: tk.status, result: calc.status, summary: calc.summary || {}, gases,
+  return { ok: true, status: tk.status, result: calc.status, summary: calc.summary || {}, beds: calc.hospital_beds || null, gases,
     blocking, itemsToCheck: num(sm.items_to_check_rows), questions: qs.length, beyondCap: more.length,
     answersNotApplied: ((tk.meta && tk.meta.answers_not_applied_list) || []).length };
 }

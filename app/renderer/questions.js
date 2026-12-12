@@ -109,6 +109,28 @@
     if (card && card.stage === 'legend') return a.text || String(a.value);
     return ANSWER[a.value] || a.text || a.value;
   }
+  // One-round cards carry the Python default, which may differ from a visual proposal.
+  // Older 5.2 bundles lack this field. Name their known pipe behavior without guessing other values.
+  function defaultText(card, rows) {
+    const pending = rows.filter((r) => r.saved === null);
+    if (!pending.length) return '';
+    if (card.kind === 'drawn_pipes') return tr('عند التخطي يتجاهل التطبيق الأنابيب المرسومة ويقترح شبكة جديدة. لحساب الأنابيب الحالية اختر «حساب فقط».');
+    const values = card.one_round_default && card.one_round_default.answers;
+    if (card.one_round_default && values == null && card.kind !== 'sheet_frame') return tr('لا يوجد افتراض مستقل لهذا السؤال. لن يُطبَّق الاقتراح البصري دون موافقتك.');
+    const parts = [];
+    for (const row of pending) {
+      if (!values || !Object.prototype.hasOwnProperty.call(values, row.key)) continue;
+      const value = values[row.key];
+      const option = (card.answers || []).find((a) => a.value === value);
+      const text = card.kind === 'riser' && value === 'g' ? tr('موضع صاعد تقديري يحسبه المحرّك')
+        : option ? answerText(option, card) : String(value);
+      parts.push(rows.length > 1 ? (row.subject.region || row.key) + ' — ' + text : text);
+    }
+    if (parts.length) return tr('الافتراض عند التخطي هو {0}', [parts.join(tr('، '))]);
+    if (card.kind === 'sheet_frame') return LEGEND_DEFAULT.sheet_frame;
+    return tr('إذا تخطّيت السؤال فسيستخدم التطبيق تقديره عند الإمكان ويُدرجه في سجل الافتراضات.');
+  }
+
   const LEGEND_KINDS = Object.keys(LEGEND_ANSWER).concat(['unit_capacity']);
   // engine 5.2: the questions of the one round that are not on the page (Arabic number forms)
   const notAskedText = (n) => trn(n, ['سؤال واحد آخر لن يُسأل: يأخذ اقتراح التطبيق (مفترض).', 'سؤالان آخران لن يُسألا: يأخذان اقتراح التطبيق (مفترض).',
@@ -116,7 +138,7 @@
   // the cards on screen: at most PAGE, never a card without options; the others are counted
   function visibleCards(cards, pageSize) {
     const withOptions = (cards || []).filter((c) => choices(c).length > 0);
-    const n = Math.max(1, Number(pageSize) || PAGE);
+    const n = Math.min(PAGE, Math.max(1, Math.trunc(Number(pageSize)) || PAGE));
     return { shown: withOptions.slice(0, n), rest: withOptions.length - Math.min(n, withOptions.length), withoutOptions: (cards || []).length - withOptions.length };
   }
   // the standard block a legend card is about for one subject (its own picture is shown beside the answers)
@@ -243,7 +265,7 @@
     const h = C.h, api = C.api;
     const { projectId, runId } = arg || {};
     const [p, q] = await Promise.all([api.project(projectId).catch(() => null), api.questions(projectId, runId)]);
-    if (!p || !q || !q.ok) { C.toast(tr('تعذّر فتح الأسئلة: هذا التشغيل لا يحمل ملف أسئلة.'), true); return C.go('project', projectId); }
+    if (!p || !q || !q.ok) { C.toast(q && q.error === 'stale-questions' ? C.errText(q) : tr('تعذّر فتح الأسئلة: هذا التشغيل لا يحمل ملف أسئلة.'), true); return C.go('project', projectId); }
     const legend = q.stage === 'legend' || (q.questions && q.questions.stage === 'legend');
     const vis = legend ? visibleCards(q.questions.cards, q.questions.page_size) : { shown: q.questions.cards || [], rest: 0, withoutOptions: 0 };
     const cards = vis.shown;
@@ -280,6 +302,8 @@
     const sm = q.questions.summary || {};
 
     const one = legend && q.questions.one_round ? q.questions.one_round : null;     // engine 5.2: the one page of questions
+    let saving = Promise.resolve(), continuing = false;
+    const failed = new Set();
     const paintTop = () => {
       const n = counts(cards, state.choices);
       top.replaceChildren(...[
@@ -293,9 +317,9 @@
         vis.rest && !one ? h('span', { class: 'chip warn' }, tr('أسئلة أخرى بعد هذه: {0} (تظهر في الجولة التالية)', [vis.rest])) : null,
         vis.withoutOptions ? h('span', { class: 'chip' }, tr('بلا خيارات (في قائمة البنود): {0}', [vis.withoutOptions])) : null].filter(Boolean));
       foot.replaceChildren(h('div', { class: 'q' }, h('b', {}, n.open || n.notSure ? tr('ما لم تُجب عنه ({0}) يبقى على افتراضه.', [n.open + n.notSure]) : tr('أُجيب عن كل الأسئلة.')),
-        h('span', {}, q.continued ? tr('بدأ الرسم من هذه الأسئلة من قبل. «تابع» يرسم مرة أخرى بأجوبتك الحالية.') : one ? tr('جولة واحدة: «تابع» يرسم كل شيء بأجوبتك، وما لم تُجب عنه يأخذ اقتراح التطبيق (مفترض)، ثم تنتقل إلى مرحلة التعديل. لا أسئلة بعدها.') : legend ? tr('«تابع» يرسم بأجوبتك؛ قد تأتي بعدها أسئلة تعتمد عليها (الصاعد بعد الممرات، والصناديق بعد الوحدات).') : crossing ? tr('«تابع» يعيد الرسم بأجوبتك، ثم يكمل وحده حتى ملف التعديل.') : tr('«تابع» يرسم ويحسب بأجوبتك.'))),
-        one && (n.open || n.notSure) ? h('button', { disabled: C.state.info.busy, onclick: cont }, tr('تخطَّ الباقي: استعمل الاقتراحات')) : null,
-        h('button', { class: 'primary', disabled: C.state.info.busy, onclick: cont }, tr('تابع')));
+        h('span', {}, !one && q.continued ? tr('بدأ الرسم من هذه الأسئلة من قبل. «تابع» يرسم مرة أخرى بأجوبتك الحالية.') : one ? tr('جولة واحدة. يستخدم «تابع» إجاباتك ويُسجّل الافتراضات للأسئلة المتروكة. راجعها في مرحلة التعديل.') : legend ? tr('«تابع» يرسم بأجوبتك؛ قد تأتي بعدها أسئلة تعتمد عليها (الصاعد بعد الممرات، والصناديق بعد الوحدات).') : crossing ? tr('«تابع» يعيد الرسم بأجوبتك، ثم يكمل وحده حتى ملف التعديل.') : tr('«تابع» يرسم ويحسب بأجوبتك.'))),
+        one && (n.open || n.notSure) ? h('button', { disabled: C.state.info.busy || continuing, onclick: cont }, tr('تخطَّ الباقي واستعمل الافتراضات')) : null,
+        h('button', { class: 'primary', disabled: C.state.info.busy || continuing, onclick: cont }, tr('تابع')));
     };
     const paintList = () => {
       list.replaceChildren(...cards.map((c, k) => {
@@ -307,17 +331,46 @@
       const on = list.querySelector('.qs-li.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     };
 
-    async function save(card, choice) {
-      const r = await api.saveAnswer(projectId, runId, card.id, choice);
-      if (!r || !r.ok) { C.toast(tr('تعذّر حفظ الجواب: {0}', [(r && r.error) || '']), true); return false; }
-      state.choices[card.id] = r.choice;
-      paintTop(); paintList(); paintSide(card);
-      return true;
+    // Serialize IPC writes. A delayed reply may update the count, but never a different card's controls.
+    function save(card, choice) {
+      if (continuing) return Promise.resolve(false);
+      const note = choice.action === 'note';
+      const key = card.id + (note ? '/note' : '/choice');
+      const pending = state.pending;
+      saving = saving.then(async () => {
+        const r = await api.saveAnswer(projectId, runId, card.id, choice);
+        if (!r || !r.ok) {
+          failed.add(key);
+          C.toast(r && r.error === 'stale-questions' ? C.errText(r) : tr('تعذّر حفظ الجواب: {0}', [(r && r.error) || '']), true);
+          return false;
+        }
+        failed.delete(key);
+        state.choices[card.id] = r.choice;
+        paintTop(); paintList();
+        if (!note && cards[state.idx] === card) {
+          if (state.pending === pending) state.pending = null;
+          placeMarker(card); paintSide(card);
+        }
+        return true;
+      }).catch(() => { failed.add(key); C.toast(tr('تعذّر حفظ الإجابة. أعد المحاولة قبل المتابعة.'), true); return false; });
+      return saving;
     }
-    async function cont(ev) {
-      const b = ev.currentTarget; b.disabled = true;
-      const r = await api.continueQuestions(projectId, runId);
-      if (!r || !r.ok) { b.disabled = false; return C.toast(C.errText(r), true); }
+    async function cont() {
+      if (continuing) return;
+      continuing = true;
+      side.inert = true; list.inert = true;
+      paintTop();
+      await saving;
+      const unlock = () => { continuing = false; side.inert = false; list.inert = false; paintTop(); };
+      if (failed.size) {
+        unlock();
+        const index = cards.findIndex((c) => failed.has(c.id + '/choice') || failed.has(c.id + '/note'));
+        if (index >= 0 && index !== state.idx) show(index);
+        return C.toast(tr('تعذّر حفظ الإجابة. أعد المحاولة قبل المتابعة.'), true);
+      }
+      let r;
+      try { r = await api.continueQuestions(projectId, runId); } catch (e) { r = null; }
+      if (!r || !r.ok) { unlock(); return C.toast(C.errText(r), true); }
       C.go('run', { projectId, runId: r.runId, kind: 'draw' });
     }
 
@@ -414,7 +467,7 @@
       if (legend && blockOf(card, rows[0])) body.push(blockPicture(blockOf(card, rows[0])));
       if (card.kind === 'room_block' && one) body.push(otherBlock(card, rows[0]));
       const pending = rows.filter((r) => r.saved === null && r.suggested !== null).length;
-      if (pending) body.push(h('p', { class: 'muted small' }, tr('الاقتراحات المعلّمة لم تُعتمد بعد: اعتمدها أو اختر غيرها.')));
+      if (pending && !q.questions.one_round) body.push(h('p', { class: 'muted small' }, tr('الاقتراحات المعلّمة لم تُعتمد بعد: اعتمدها أو اختر غيرها.')));
       const note = h('textarea', { rows: 3, placeholder: card.stage === 'legend' ? tr('اكتب أو صِف بكلماتك إن لم يناسبك خيار (يُحفظ ويُعرض في «ما تعلّمه التطبيق»، ولا يُطبَّق تلقائيًا)') : tr('ملاحظة على هذا السؤال (تُحفظ مع الأجوبة)'), 'aria-label': tr('ملاحظة') });
       note.value = choice.note || '';
       note.addEventListener('change', () => save(card, { action: 'note', text: note.value }));
@@ -427,7 +480,7 @@
           offersAll(card) ? h('button', { class: 'primary', onclick: () => save(card, { action: 'all_as_suggested' }) },
             card.kind === 'corridors' ? tr('أكّد ممرات هذا الطابق كما اقتُرحت') : legend ? tr('اعتمد كما اقترح التطبيق') : tr('اعتمد الكل كما اقترح الوكيل')) : null,
           unsureButton(card, rows)),
-        h('p', { class: 'muted small qs-def' }, (legend ? LEGEND_DEFAULT[card.kind] : '') || DEFAULT[card.default && card.default.answer] || ''),
+        h('p', { class: 'muted small qs-def' }, q.questions.one_round ? defaultText(card, rows) : (legend ? LEGEND_DEFAULT[card.kind] : '') || DEFAULT[card.default && card.default.answer] || ''),
         h('label', { class: 'qs-note' }, h('span', {}, tr('ملاحظة')), note),
         h('div', { class: 'row qs-nav' },
           h('button', { disabled: state.idx === 0, onclick: () => show(state.idx - 1) }, tr('السابق')),
@@ -448,10 +501,10 @@
         pend ? h('p', { class: 'small mono', dir: 'ltr' }, tr('النقطة المختارة (إحداثيات الرسم): {0}', [fmtPoint(pend)])) : null,
         !pend && savedPt ? h('p', { class: 'small mono', dir: 'ltr' }, tr('النقطة المحفوظة (إحداثيات الرسم): {0}', [fmtPoint(savedPt)])) : null,
         h('div', { class: 'row' },
-          h('button', { class: 'primary', disabled: !pend, onclick: async () => { const ok = await save(card, { action: 'point', key: r.key, point: pend }); if (ok) { state.pending = null; placeMarker(card); paintSide(card); } } }, tr('استعمل هذه النقطة')),
+          h('button', { class: 'primary', disabled: !pend, onclick: () => save(card, { action: 'point', key: r.key, point: pend }) }, tr('استعمل هذه النقطة')),
           h('button', { disabled: !pend && !savedPt, onclick: async () => {
             state.pending = null;
-            if (savedPt) await save(card, { action: 'clear', keys: [r.key] });
+            if (savedPt) return save(card, { action: 'clear', keys: [r.key] });
             placeMarker(card); paintSide(card);
           } }, tr('امسح النقطة'))));
     }
@@ -552,6 +605,7 @@
         pic = h('div', { class: 'qs-pic' + (T ? ' pick' : '') });
         state.marker = null;
         const z = zoomer(pic, img, alt, T ? (cx, cy, im) => {
+          if (continuing || my !== token) return;
           const px = clickPixel(im.getBoundingClientRect(), im.naturalWidth || T.width_px, im.naturalHeight || T.height_px, cx, cy);
           if (!px) return;
           state.pending = { card: card.id, point: pixelToDrawing(T, px[0], px[1]) };
@@ -570,7 +624,7 @@
       h('header', { class: 'ph' }, h('div', {}, h('h1', {}, legend ? tr('أسئلة الدليل') : crossing ? tr('أسئلة المرور بعد الرسم الأول') : tr('أسئلة قراءة الرسمة')),
         h('div', { class: 'meta' }, h('span', {}, p.name), h('span', {}, C.fmtDate(q.started)), q.bundle ? h('span', {}, tr('المحرّك {0}', [q.bundle.version])) : null)),
       h('span', { class: 'sp' }), h('button', { class: 'quiet', onclick: () => C.go('project', projectId) }, tr('العودة إلى المشروع'))),
-      h('p', { class: 'sub' }, legend ? tr('هذا ما لم يحسمه التطبيق في وضع الدليل: الممرات، والبلوكات القياسية في الغرف، والصاعد وصناديق الصمامات. لا يُعتمد اقتراح بلا جوابك.') : crossing ? tr('رُسم المسار الأول. هذه غرف بلا اسم يمرّ فيها الأنبوب: قل هل يجوز المرور فيها.') : tr('هذه ما لم يحسمه التطبيق من الرسمة وحدها. كل جواب يُحفظ فورًا، ويمكنك العودة إليه.')),
+      h('p', { class: 'sub' }, one ? tr('راجع الافتراض المعروض قبل تخطي أي سؤال. قد يختلف الافتراض عن الاقتراح المعلّم.') : legend ? tr('هذا ما لم يحسمه التطبيق في وضع الدليل: الممرات، والبلوكات القياسية في الغرف، والصاعد وصناديق الصمامات. لا يُعتمد اقتراح بلا جوابك.') : crossing ? tr('رُسم المسار الأول. هذه غرف بلا اسم يمرّ فيها الأنبوب: قل هل يجوز المرور فيها.') : tr('هذه ما لم يحسمه التطبيق من الرسمة وحدها. كل جواب يُحفظ فورًا، ويمكنك العودة إليه.')),
       top,
       cards.length ? h('div', { class: 'qs' }, list, h('section', { class: 'qs-main' }, stage, side)) : h('section', { class: 'panel' }, h('p', { class: 'calm' }, tr('لا أسئلة في هذا التشغيل.'))),
       foot));

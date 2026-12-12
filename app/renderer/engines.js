@@ -2,7 +2,7 @@
 // process and under `node --test`.
 //  - The update feed may mark an engine entry "experimental" (updates.json). The app keeps those flags from the last feed
 //    it read (flagsFromFeed) and adds them to the installed engines it lists (withFlags).
-//  - The default engine is defined by the app itself (APP_DEFAULT, owner's decision of 2026-12-12: engine 5.2), never by
+//  - The default engine is defined by the app itself (APP_DEFAULT, owner's decision of 2026-12-12: engine 5.2, superseded by 5.2.1), never by
 //    the update feed. A default the engineer saved is kept, unless it is an experimental engine a newer engine of the same
 //    name replaces (5.0, 5.1 -> 5.2). With the app's default not installed: the newest installed engine that is not
 //    experimental, by the feed's flag or by the app's own list (APP_EXPERIMENTAL).
@@ -11,7 +11,10 @@
 'use strict';
 (function (root) {
   const key = (name, version) => `${name}@${version}`;
-  const APP_DEFAULT = { name: 'medgas-architect', version: '5.2' };
+  const APP_DEFAULT = { name: 'medgas-architect', version: '5.2.1' };
+  // Retire the superseded patch from new-project menus only. Existing projects keep their version.
+  const superseded = (b, list) => b.name === APP_DEFAULT.name && b.version === '5.2' &&
+    list.some((x) => x.name === b.name && x.version === APP_DEFAULT.version);
   const APP_EXPERIMENTAL = { 'medgas-architect': ['5.0', '5.1'] };       // known to the app, whatever the feed says
   function flagsFromFeed(feed) {
     const out = {};
@@ -34,10 +37,9 @@
     list = list || [];
     const s = saved && list.find((b) => b.name === saved.name && b.version === saved.version);
     const replaced = (b) => b.experimental && list.some((x) => x.name === b.name && cmp(x.version, b.version) > 0);
-    if (s && !replaced(s)) return s;
+    if (s && !replaced(s) && !superseded(s, list)) return s;
     const app = list.find((b) => b.name === APP_DEFAULT.name && b.version === APP_DEFAULT.version);
     if (app) return app;
-    if (s) return s;
     const stable = list.filter((b) => !b.experimental);
     return stable[stable.length - 1] || list[list.length - 1] || null;
   }
@@ -63,7 +65,7 @@
     list = list || [];
     // 5.2: an experimental engine is also left out when any newer engine of its name is installed (5.2 replaces 5.0, 5.1)
     const newer = (b) => list.some((x) => x.name === b.name && cmp(x.version, b.version) > 0);
-    return list.filter((b) => !b.experimental || !newer(b) || (saved && saved.name === b.name && saved.version === b.version));
+    return list.filter((b) => !superseded(b, list) && (!b.experimental || !newer(b) || (saved && saved.name === b.name && saved.version === b.version)));
   }
   const cmp = (a, b) => {
     const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);

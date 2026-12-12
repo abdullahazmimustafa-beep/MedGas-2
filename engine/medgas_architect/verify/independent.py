@@ -74,6 +74,7 @@ class FloorModel:
             return bid[o] if o else None
 
         walls, structure, doors, windows = [], [], [], []
+        self.solid_walls = set()
         srole = {}
         owner_of = block_owner_reader(d, f)
         for b in d.blocks:
@@ -105,8 +106,11 @@ class FloorModel:
                     r = srole.setdefault(o.family, symbol_role(o.family, conv) or symbol_role(o.layer, conv))
                     if r in ("window", "column", "lift", "stair") or (r is None and layer_role(o.layer, conv) in ("wall", "structure")
                                                                          and not (0.3 <= o.obb[2] * f <= 3.0 and o.obb[3] * f <= 1.5)):
+                        self.solid_walls.add(len(walls))
                         walls.append(LineString([s[:2], s[2:4]]))
                     continue                               # furniture/equipment/door leaves are not walls
+            if role in ("wall", "structure", "window"):
+                self.solid_walls.add(len(walls))
             walls.append(LineString([s[:2], s[2:4]]))
         for h in d.hatches:
             if h[3] is not None or len(h[2]) < 3:
@@ -350,6 +354,19 @@ def attach_roots(G, net, gas, f, cfg):
         G.add_edge(("SOURCE",), ("RISER",))
 
 
+def wall_verdict(model, point, solid, authorized, policy):
+    """A nearby door symbol cannot disprove an intersection with an explicit partition."""
+    if not solid and not model.doors.is_empty and model.doors.contains(point):
+        return PASS, "through a door opening"
+    if any(a.contains(point) for a in authorized):
+        return PASS, "engineer-authorised penetration"
+    if policy == "allowed":
+        return PASS, "partition penetration allowed by project policy"
+    if policy == "hard":
+        return FAIL, "partition penetration forbidden by project policy"
+    return UNV, "partition penetration: needs engineer authorisation (policy conditional)"
+
+
 def verify(out_dxf, d, floors, registry, plan, f, project=None):
     cfg = vcfg(); conv = conventions(); project = project or {}
     vp = project.get("verification", {})
@@ -435,29 +452,21 @@ def verify(out_dxf, d, floors, registry, plan, f, project=None):
                 for i in fm.wall_tree.query(ls, predicate="crosses"):
                     p = ls.intersection(fm.walls[int(i)])
                     if p.geom_type == "Point":
-                        crossings.append((gas, fid, (p.x, p.y)))
-    # wall crossings: merge the two faces of one wall and the parallel gas lines of one bundle into one location
+                        st, why = wall_verdict(fm, p, int(i) in fm.solid_walls, authorized, policy)
+                        crossings.append((gas, fid, (p.x, p.y), st, why))
+    # Group only geometrically nearby hits that agree on permission and evidence.
     merge = cfg["wall_crossing_merge_m"] / f
     locs = []
-    for gas, fid, p in sorted(crossings, key=lambda c: (c[1], c[2])):
+    for gas, fid, p, st, why in sorted(crossings, key=lambda c: (c[1], c[2], c[3], c[4], c[0])):
         for L_ in locs:
-            if L_["floor"] == fid and math.dist(L_["xy"], p) <= merge:
-                L_["gases"].add(gas); break
+            if (L_["floor"] == fid and L_["why"] == why and L_["status"] == st
+                    and math.dist(L_["xy"], p) <= merge):
+                L_["gases"].add(gas)
+                break
         else:
-            locs.append({"floor": fid, "xy": p, "gases": {gas}})
+            locs.append({"floor": fid, "xy": p, "gases": {gas}, "status": st, "why": why})
     for L_ in locs:
-        pt = Point(L_["xy"])
-        fm = models[L_["floor"]]
-        if not fm.doors.is_empty and fm.doors.contains(pt):
-            st, why = PASS, "through a door opening"
-        elif any(a.contains(pt) for a in authorized):
-            st, why = PASS, "engineer-authorised penetration"
-        elif policy == "allowed":
-            st, why = PASS, "partition penetration allowed by project policy"
-        elif policy == "hard":
-            st, why = FAIL, "partition penetration forbidden by project policy"
-        else:
-            st, why = UNV, "partition penetration: needs engineer authorisation (policy conditional)"
+        st, why = L_["status"], L_["why"]
         items["G7_wall_crossing"].append({"status": st, "floor": L_["floor"], "xy": L_["xy"], "gases": sorted(L_["gases"]), "why": why})
 
     # ---------- network checks
@@ -525,6 +534,10 @@ def verify(out_dxf, d, floors, registry, plan, f, project=None):
             G, key = graphs.get(gas, (None, None))
             mine = [dm for dm in zone["demands"] if conn.get((dm, gas))]
             if G is None or not mine:
+                continue
+            if gas in zone.get("gases_past_box", ()):
+                items["N3_avsu_isolation"].append({"status": UNV, "zone": zid, "gas": gas,
+                                                   "why": "The box does not list this gas. Confirm how the service is isolated."})
                 continue
             if (zid, gas) in net["valves"]:
                 vxy = net["valves"][(zid, gas)]                          # explicit valve point exported with the design

@@ -294,18 +294,23 @@ def _slug(s):
 
 
 def _cached_extract(dxf, cache_dir):
-    import hashlib
+    from .. import stagecache as cache
     if not cache_dir:
         return X.extract(dxf)
-    h = hashlib.sha256(Path(dxf).read_bytes()).hexdigest()[:16]
-    p = Path(cache_dir) / f"extract-{h}.pkl"
-    if p.exists():
-        with open(p, "rb") as fh:
-            return pickle.load(fh)
+    key = cache.digest({"format": "extract/2", "engine": cache.engine_identity(), "drawing": cache.file_sha(dxf)})
+    p = Path(cache_dir) / f"extract-{key}.pkl"
+    if p.is_file():
+        try:
+            with p.open("rb") as fh:
+                cached_key, drawing = pickle.load(fh)
+            if cached_key == key:
+                if isinstance(drawing, X.Drawing):
+                    drawing.source = str(dxf)
+                return drawing
+        except (OSError, EOFError, pickle.UnpicklingError, AttributeError, TypeError, ValueError, ImportError, OverflowError):
+            pass  # Rebuild incomplete or incompatible extraction files from the untouched input.
     d = X.extract(dxf)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "wb") as fh:
-        pickle.dump(d, fh)
+    cache.write_pickle(p, (key, d))
     return d
 
 

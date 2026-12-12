@@ -42,6 +42,7 @@ def export(path, model, networks, calc, questions, items, meta):
     for gas, g in calc["gases"].items():
         if g["pressure"]:
             _pressure(wb.create_sheet("Pressure %s" % gas), gas, g, calc)
+    _paths(wb.create_sheet("Terminal paths"), calc)
     _items(wb.create_sheet("Items to check"), model, calc, questions, items, meta)
     _audit(wb.create_sheet("Audit"), calc, meta, model)
     wb.save(path)
@@ -52,25 +53,38 @@ def _summary(ws, calc, questions, meta):
     ws.title = "Summary"
     sm = calc["summary"]
     ws["A1"] = calc["status"]
-    ws["A1"].font = Font(bold=True, size=20, color="006100" if calc["status"] == "COMPLETE" else "9C0006")
+    status = sm["pressure_verdict"]
+    safe = calc["status"] == "COMPLETE" and status in ("within limit", "flow only")
+    ws["A1"].font = Font(bold=True, size=20, color="006100" if safe else "9C0006")
+    ws["B1"] = "Pressure — %s | %d path(s) over limit" % (status, sm["paths_over_limit"])
+    ws["B1"].font = BOLD
+    ws["B1"].fill = GOOD if safe else BAD
+    ws.merge_cells("B1:H1")
+    ws.row_dimensions[1].height = 30
+    beds = calc["hospital_beds"]
+    ws["A4"] = "Hospital beds — %s (%s)" % (beds["value"], beds["basis"])
     ws["A2"] = ("Units excluded (counted per gas): %d | metres of pipe excluded: %.1f m | open questions: %d | terminal symbols without a pipe: %d"
                 % (sm["units_excluded"], sm["metres_excluded"], sm["questions_open"],
                    sm.get("terminal_symbols_without_pipe", 0)))
     ws["A3"] = "Drawing: %s | unit %s m per drawing unit | run status: %s" % (meta["drawing"], meta["unit_m"], meta["status"])
     r = _header(ws, 5, ["Gas", "Status", "Source flow (L/min)", "Source flow partial", "Excluded flow (L/min)", "Units counted",
                         "Units on the network", "Index path (m)", "Index path drop", "Limit", "Unit", "Verdict", "Paths judged", "Paths not judged",
-                        "Not judged because", "Source flow basis"])
+                        "Not judged because", "Source flow basis", "Paths over limit", "Worst terminal", "Worst path drop",
+                        "Index path verdict"])
     for gas, g in calc["gases"].items():
         units = sum(x["n"] for x in calc.get("group_flows", []) if x["gas"] == gas)
         idx = g.get("index_path")
+        worst = g.get("worst_path")
         judged = sum(1 for t in g["terminals"] if t.get("within_limit") is not None)
         row = [gas, g["status"], v(g["source_flow_lpm"]), "yes" if g.get("source_flow_partial") else "no" if g.get("source_flow_partial") is False else UNKNOWN,
                v(g.get("excluded_flow_lpm")), units, g.get("units_on_network", 0),
                v(idx["length_m"]) if idx else UNKNOWN, _drop_cell(idx),
                v(g["limit"]) if g["pressure"] else "no pressure table (flow only)", v(g["unit"]) if g["pressure"] else "-",
-               (idx["verdict"] if idx else "not judged") if g["pressure"] else "flow only",
+               g["pressure_verdict"],
                judged, len(g["terminals"]) - judged, "; ".join(g.get("not_judged_because") or []) or "none",
-               g.get("source_flow_basis") or ("at the source" if g["source_flow_lpm"] is not None else "-")]
+               g.get("source_flow_basis") or ("at the source" if g["source_flow_lpm"] is not None else "-"),
+               g["paths_over_limit"], worst["demand"] if worst else "-", _drop_cell(worst) if g["pressure"] else "-",
+               idx["verdict"] if idx else "-"]
         for c, val in enumerate(row, 1):
             ws.cell(r, c, val)
         verdict = ws.cell(r, 12)
@@ -82,7 +96,8 @@ def _summary(ws, calc, questions, meta):
     for n in calc.get("notes", []):
         ws.cell(r, 1, n["text"])
         r += 1
-    _widths(ws, [10, 12, 18, 18, 20, 14, 18, 14, 16, 22, 8, 14, 13, 16, 60])
+    _widths(ws, [22, 16, 18, 18, 20, 14, 18, 14, 22, 12, 8, 16, 14, 18, 60, 40, 18, 20, 22, 22])
+    ws.freeze_panes = "B6"
 
 
 def _flow(ws, model, calc):
@@ -124,7 +139,12 @@ def _pressure(ws, gas, g, calc):
         gas, v(g["unit"]), v(g["limit"]), v(g["unit"]))
     ws["A1"].font = BOLD
     idx = g.get("index_path")
-    ws["A2"] = ("Index path: %s m, total %s %s, verdict: %s" % (v(idx["length_m"]), v(idx["total"]), v(g["unit"]), idx["verdict"])) if idx else "Index path: unknown"
+    ws["A2"] = "%s — %d path(s) over limit. See Terminal paths for all outlets." % (g["pressure_verdict"], g["paths_over_limit"])
+    ws["A2"].font = BOLD
+    ws.merge_cells("A2:G2")
+    if g["pressure_verdict"] != "within limit":
+        ws["A2"].fill = BAD
+    ws["A3"] = ("Index path — %s m, %s %s, %s" % (v(idx["length_m"]), v(idx["total"]), v(g["unit"]), idx["verdict"])) if idx else "Index path unknown"
     r = _header(ws, 4, ["Section", "From", "To", "Floor", "Drawn m", "Floors crossed", "Design m", "Flow L/min", "Written mm", "Computed mm",
                         "Used mm", "Size source", "Written differs", "Drop (%s)" % v(g["unit"]), "Cumulative drop (%s)" % v(g["unit"]), "Notes"])
     rows = {x["id"]: x for x in g["rows"]}
@@ -138,12 +158,15 @@ def _pressure(ws, gas, g, calc):
             d = x.get("drop_exact", x["drop"])
             cum = None if (cum is None or d is None) else cum + d                # sums of unrounded drops, rounded for display
         differs = x["written_mm"] is not None and x["computed_mm"] is not None and x["written_mm"] != x["computed_mm"]
-        notes = "; ".join(filter(None, [x.get("flow_basis"), x.get("estimated_basis"), "label %s" % x["label_state"] if x["label_state"] in ("ambiguous", "conflict") else "",
+        notes = "; ".join(filter(None, [x.get("flow_basis"), x.get("estimated_basis"), x.get("length_basis"),
+                                        x.get("computed_table_error"), *x.get("table_warnings", []), "label %s" % x["label_state"] if x["label_state"] in ("ambiguous", "conflict") else "",
                                         "provenance %s" % x["provenance"] if x.get("provenance") == "inferred" else ""] + x.get("notes", [])))
-        vals = [rid, x["from"], x["to"], x["floor"], x["drawn_m"], x["floors_crossed"], x["design_m"], v(x["flow_lpm"]),
+        vals = [rid, x["from"], x["to"], x["floor"], round(x["drawn_m"], 12), x["floors_crossed"], x["design_m"], v(x["flow_lpm"]),
                 v(x["written_mm"]), v(x["computed_mm"]), v(x["used_mm"]), x["size_source"],
-                ("written %+d mm" % (x["written_mm"] - x["computed_mm"])) if differs else "no",
+                ("written %+d mm" % (x["written_mm"] - x["computed_mm"])) if differs else ("no" if x["written_mm"] is not None and x["computed_mm"] is not None else UNKNOWN),
                 v(x["drop"]), (round(cum, 4) if cum is not None else UNKNOWN) if on_index else "-", notes]
+        if on_index and i == len(order) - 1:
+            vals[14] = v(idx["total"])
         for c, val in enumerate(vals, 1):
             ws.cell(r, c, val)
         if differs:
@@ -151,6 +174,27 @@ def _pressure(ws, gas, g, calc):
                 ws.cell(r, c).fill = DIFF
         r += 1
     _widths(ws, [10, 26, 26, 20, 9, 8, 9, 10, 10, 11, 9, 11, 14, 10, 14, 70])
+
+
+def _paths(ws, calc):
+    """One verdict per terminal. Failures precede unknowns and passes."""
+    row = _header(ws, 1, ["Gas", "Terminal", "Floor", "Design m", "Drop", "Limit", "Unit", "Verdict",
+                          "Source to terminal sections", "Reason if not judged"])
+    paths = [(gas, g, t) for gas, g in calc["gases"].items() for t in g["terminals"]]
+    order = {"over limit": 0, "not judged": 1, "within limit": 2}
+    floors = {r["id"]: r.get("floor") for g in calc["gases"].values() for r in g["rows"]}
+    for gas, g, path in sorted(paths, key=lambda x: (order[x[2]["verdict"]], x[0], x[2]["demand"])):
+        dest = path["rows"][-1] if path["rows"] else None
+        values = [gas, path["demand"], v(floors.get(dest)), v(path["length_m"]), v(path["total"]),
+                  v(g["limit"]), v(g["unit"]), path["verdict"], " > ".join(path["rows"]),
+                  "; ".join(path["not_judged_because"]) or "-"]
+        for col, value in enumerate(values, 1):
+            ws.cell(row, col, value)
+        ws.cell(row, 8).fill = GOOD if path["within_limit"] is True else BAD
+        row += 1
+    ws.freeze_panes = "C2"
+    ws.auto_filter.ref = ws.dimensions
+    _widths(ws, [10, 24, 26, 14, 19, 12, 10, 18, 60, 75])
 
 
 def _drop_cell(idx):
@@ -190,6 +234,16 @@ def item_rows(model, calc, items, meta=None):
             sheet = _sheet_at(model, at)
         put([x["kind"], x.get("floor") or floor.get(sheet, UNKNOWN), round(at[0] * s, 2) if at else UNKNOWN, round(at[1] * s, 2) if at else UNKNOWN,
              x.get("gas") or "any", x["units"], x["metres"], x["reason"], _action(x["kind"])])
+    for gas, g in calc["gases"].items():
+        sections = {r["id"]: r for r in g["rows"]}
+        for path in g["terminals"]:
+            if path["within_limit"] is not False:
+                continue
+            tail = sections[path["rows"][-1]]
+            x, y = tail["to_xy"]
+            put(["over limit", tail.get("floor") or UNKNOWN, round(x * s, 2), round(y * s, 2), gas, 1, 0.0,
+                 "Terminal %s — %s %s exceeds %s %s" % (path["demand"], path["total"], g["unit"], g["limit"], g["unit"]),
+                 "Review this path and its diameters in Terminal paths"])
     for nj in calc.get("not_judged", []):                 # every gas whose paths are not judged, with the reasons
         pl = nj.get("places") or []               # the first place and the count; every place is in the Audit sheet
         at = pl[0]["at"] if pl else None
@@ -258,8 +312,9 @@ def _audit(ws, calc, meta, model=None):
     ws["A1"] = "Audit"
     ws["A1"].font = BOLD
     rows = [("Drawing file", meta["drawing"]), ("Drawing SHA-256", meta["sha256"]), ("Drawing unit (m per unit)", meta["unit_m"]),
+            ("Hospital beds", calc["hospital_beds"]["value"]), ("Hospital beds basis", calc["hospital_beds"]["basis"]),
             ("Answers file", meta.get("answers_file") or "none"), ("Answers applied", meta.get("answers_applied", 0)),
-            ("Answers not applied (question no longer exists)", meta.get("answers_not_applied", 0)),
+            ("Answers not applied", meta.get("answers_not_applied", 0)),
             ("Bundle version", meta["bundle_version"]), ("Engine version", meta["engine_version"]), ("Engineer rule book", meta["rule_book"]),
             ("Learned symbols", meta.get("learned") or "bundle (empty)"), ("", ""),
             ("Provenance: read from the drawing", "pipe lengths, units, valve boxes, riser marks, written diameters (layer names, size texts)"),

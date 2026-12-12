@@ -37,7 +37,13 @@ def test_no_source_evidence_gives_a_provisional_source_and_a_connected_network()
     assert any(u["id"] == "P-SOURCE" for u in r["plan"]["unresolved"])          # still the engineer's decision
     v = r["validation"]["summary"]
     assert v["correctly_connected"] == v["planned_demands (denominator)"] > 0
-    assert all(x is True for x in v["pressure_within_limit"].values())
+    # The riser-to-terminal calculations remain useful, but the plant feed is absent.
+    assert src["provisional"] and src["scope"] == "riser_reference"
+    assert set(v["pressure_within_limit"].values()) == {"not calculated"}
+    for gas in v["pressure_within_limit"]:
+        gv = r["calculation"]["gases"][gas]
+        assert gv["pressure_scope_only"] and gv["terminals"]
+        assert all(t["total_exact"] > 0 and t["within_limit"] is None for t in gv["terminals"])
 
 
 def test_pressure_not_calculated_is_reported_as_such_not_as_false():

@@ -10,7 +10,9 @@ set -euo pipefail
 REPO=$(cd "$1" && pwd); OUT=$2
 PY=${PYTHON:-python3}
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
-W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+W=$(mktemp -d)
+TEMP_PACK=$(mktemp "$OUT/.medgas-pack.XXXXXXXX")
+trap 'rm -rf "$W"; rm -f "$TEMP_PACK"' EXIT
 mkdir -p "$W/app" "$W/bundles"
 A="$REPO/app"
 cp -R "$A/package.json" "$A/main.js" "$A/preload.js" "$A/lib" "$A/renderer" "$A/runner" "$A/templates" "$A/docs" "$W/app/"
@@ -29,6 +31,8 @@ PY
 cp "$REPO/updates.json" "$A/build/check_pack.py" "$W/"
 cp "$A/build/icon/medgas.icns" "$W/medgas.icns"
 "$PY" -B "$W/check_pack.py" "$W/app" --bundles "$W/bundles" --feed "$W/updates.json"
-tar czf "$OUT/medgas-app-pack.tar.gz" -C "$W" app bundles medgas.icns updates.json check_pack.py
-tar tzf "$OUT/medgas-app-pack.tar.gz" | grep -E '^app/(lib/answers.js|lib/chain.js|renderer/questions.js|runner/questions_job.py|templates/MedGas-Block-Template.dxf)$|^bundles/medgas-(architect-v4.1|recalc-0.3).zip$'
+tar czf "$TEMP_PACK" -C "$W" app bundles medgas.icns updates.json check_pack.py
+gzip -t "$TEMP_PACK"
+tar tzf "$TEMP_PACK" | grep -E '^app/(lib/answers.js|lib/chain.js|renderer/questions.js|runner/questions_job.py|templates/MedGas-Block-Template.dxf)$|^bundles/medgas-(architect-v4.1|recalc-0.3).zip$'
+mv -f "$TEMP_PACK" "$OUT/medgas-app-pack.tar.gz"
 echo "pack written: $OUT/medgas-app-pack.tar.gz"

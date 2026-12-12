@@ -23,7 +23,7 @@ test('the listing shows text, kind, source, date, times applied and ACTIVE / DIS
 });
 test('settling a disputed entry keeps one of its answers, makes it active and rewrites its sentence as the engine does', () => {
   const d = L.settle(store, 'bbb', 1, '2026-12-12');
-  assert.deepStrictEqual(d.entries.bbb.answers, [{ answer: 1, source: 'settled by the engineer', date: '2026-12-12', by: 'engineer' }]);
+  assert.deepStrictEqual(d.entries.bbb.answers, [{ answer: 1, source: 'b.dxf', date: '2026-12-12', by: 'engineer' }]);
   assert.strictEqual(d.entries.bbb.state, 'active');
   assert.strictEqual(d.entries.bbb.text, "One 'ICU Bridge' serves 1 patient(s)");
   assert.strictEqual(store.entries.bbb.state, 'DISPUTED', 'the input is not changed');

@@ -25,6 +25,7 @@ from collections import defaultdict
 
 from .. import config as C
 from . import geom, gread
+from .registration import register
 
 RX_SIZE = re.compile(C.SIZE_TEXT_PATTERN, re.I)
 RX_DIA = re.compile(C.SIZE_TEXT_DIAMETER_ONLY, re.I)
@@ -209,30 +210,54 @@ def _build(model, gas, review):
     for sid in per_sheet:
         if level[sid] is None and per_sheet[sid][0].length(list(per_sheet[sid][0].adj)) * s > C.UNTITLED_SHEET_MIN_PIPE_M:
             review.append("%s: sheet %r has no floor title, so it was not linked to the rest of the building." % (gas, name(sid)))
-    riser_links, riser_layer = [], {}
+    riser_links, riser_layer, unresolved = [], {}, []
     for lo, hi in zip(ordered, ordered[1:]):
+        reg = register(model, lo, hi)
+        def unresolved_link(reason):
+            text = "%s: no riser link between %r and %r: %s" % (gas, name(lo), name(hi), reason)
+            review.append(text)
+            unresolved.append({"lower_sheet": lo, "upper_sheet": hi, "reason": text, "registration": reg})
+        if level[lo] == level[hi]:
+            unresolved_link("two sheets at the same level cannot establish a vertical riser")
+            continue
         if not risers[lo] or not risers[hi]:
-            review.append("%s: no riser read between %r and %r (no circle and no open end on the main); what lies above is not connected to the source." % (gas, name(lo), name(hi)))
+            unresolved_link("no riser mark or open main end")
             continue
-        cx = [(sheets[x]["bbox"][0] + sheets[x]["bbox"][2]) / 2 for x in (lo, hi)]
-        cy = [(sheets[x]["bbox"][1] + sheets[x]["bbox"][3]) / 2 for x in (lo, hi)]
-        axis = 1 if abs(cx[1] - cx[0]) >= abs(cy[1] - cy[0]) else 0          # sheets side by side: compare y; stacked: compare x
-        pairs = sorted((abs(p[axis] - q[axis]) * s, na, nb, ka, kb, la or "", lb or "") for na, p, ka, la in risers[lo] for nb, q, kb, lb in risers[hi])
-        both = [x for x in pairs if x[3] == x[4] == "circle"]
-        miss, a, b, ka, kb, la, lb = both[0] if both and both[0][0] <= C.RISER_MATCH_M else pairs[0]
-        if miss > C.RISER_MATCH_M:
-            review.append("%s: no riser link between %r and %r: the best pair of riser marks is %.1f m apart (limit %g m); what lies above is not connected."
-                          % (gas, name(lo), name(hi), miss, C.RISER_MATCH_M))
+        if reg["offset"] is None:
+            unresolved_link(reg["basis"])
             continue
+        dx, dy = reg["offset"]
+        # A drawn circle takes precedence. An unrelated open end may never rescue
+        # misaligned circles. Reject multiple candidate pairings instead of choosing one.
+        def candidates_on(sid):
+            marks = [r for r in risers[sid] if r[2] == "circle"]
+            return sorted(set(marks or risers[sid]))
+        pairs = sorted((math.hypot(p[0] + dx - q[0], p[1] + dy - q[1]) * s, na, nb, ka, kb, la or "", lb or "")
+                       for na, p, ka, la in candidates_on(lo) for nb, q, kb, lb in candidates_on(hi))
+        eligible = [pair for pair in pairs if pair[0] <= C.RISER_MATCH_M]
+        if not eligible:
+            unresolved_link("best XY residual %.3f m exceeds %g m (%s)" % (pairs[0][0], C.RISER_MATCH_M, reg["basis"]))
+            continue
+        if len(eligible) != 1:
+            unresolved_link("%d possible pairs after registration; engineer pairing required" % len(eligible))
+            continue
+        miss, a, b, ka, kb, la, lb = eligible[0]
         floors = max(1, level[hi] - level[lo]) if level[hi] < C.FLOOR_ROOF_LEVEL else 1
-        inferred = "open" in (ka, kb)
-        link((lo, a), (hi, b), 0.0, floors=floors, kind="riser",
-             note=("riser inferred from an open end of the main; the two floors agree within %.1f m" % miss) if inferred else "")
+        reasons = []
+        if "open" in (ka, kb):
+            reasons.append("open end of the main")
+        if reg["inferred"]:
+            reasons.append(reg["basis"])
+        if not sheets[lo].get("floors") or not sheets[hi].get("floors") or level[hi] >= C.FLOOR_ROOF_LEVEL:
+            reasons.append("unverified floor count")
+        reason = "riser inferred from " + ", ".join(reasons) if reasons else ""
+        link((lo, a), (hi, b), 0.0, floors=floors, kind="riser", note=reason)
         riser_layer[((lo, a), (hi, b))] = riser_layer[((hi, b), (lo, a))] = (la if la == lb else None) or None
-        riser_links.append({"lower_sheet": lo, "upper_sheet": hi, "a": (lo, a), "b": (hi, b), "floors": floors, "layer": riser_layer[((lo, a), (hi, b))],
-                            "marks": [ka, kb], "miss_m": round(miss, 2), "provenance": "inferred" if inferred else "read"})
-        if inferred:
-            review.append("%s: the riser between %r and %r was inferred from an open end on the main (%.1f m apart on the two sheets); paths through it are not judged." % (gas, name(lo), name(hi), miss))
+        riser_links.append({"lower_sheet": lo, "upper_sheet": hi, "a": (lo, a), "b": (hi, b), "floors": floors,
+                            "layer": riser_layer[((lo, a), (hi, b))], "marks": [ka, kb], "registration": reg,
+                            "miss_m": round(miss, 4), "provenance": "inferred" if reasons else "read"})
+        if reasons:
+            review.append("%s: %s between %r and %r; paths through it are not judged." % (gas, reason, name(lo), name(hi)))
 
     source, source_name, candidates, choice = None, None, [], []
     for sid in ordered:                              # the lowest sheet where a pipe end touches a plant symbol
@@ -267,7 +292,7 @@ def _build(model, gas, review):
         for c in candidates:
             c.pop("rank")
     return {"adj": adj, "per_sheet": per_sheet, "ordered": ordered, "source": source, "source_name": source_name, "why": why,
-            "level": level, "riser_links": riser_links, "candidates": candidates, "riser_layer": riser_layer, "choice": choice}
+            "level": level, "unresolved_risers": unresolved, "riser_links": riser_links, "candidates": candidates, "riser_layer": riser_layer, "choice": choice}
 
 
 def _key(node_id):
@@ -435,6 +460,10 @@ def networks(model, answers=None):
             text = sorted(reads[key])
             if len(lay) > 1:
                 st = (None, "ambiguous", None)
+            elif key in doubtful and lay and not text:
+                # A nearby unassigned size text could contradict the layer. Keep the layer
+                # evidence in the model and withhold the affected paths until resolved.
+                st = (None, "ambiguous", None)
             elif lay and text and text != lay:
                 over = sorted({mm for mm, h, u in reads_h[key] if u == "text"})
                 xy0 = per_sheet[ch[0][0][0]][0].nodes[ch[0][0][1]]
@@ -484,6 +513,7 @@ def networks(model, answers=None):
             for e in ch:
                 state[e] = st
 
+        unresolved_size = {edge for ck in doubtful if ck[0] == gas for edge in chains[ck]}
         source = B["source"]
         src_answer = (answers.get("sources") or {}).get(gas)
         source_choice = B["choice"]
@@ -544,6 +574,8 @@ def networks(model, answers=None):
                 c = grp["unit_at"][h]
                 reach = C.NEAR_UNIT_M if h in model.get("_attach", ()) else C.TOUCH_M
                 touching = [n for n in g.adj if (gread.bdist(g.nodes[n], bb) * s <= reach if bb else math.hypot(g.nodes[n][0] - c[0], g.nodes[n][1] - c[1]) * s <= C.UNIT_REACH_M)]
+                if h in model.get("declared_units", {}):
+                    touching = [n for n in touching if tuple(g.nodes[n]) == tuple(c)]
                 near = [n for n in touching if (sid, n) in dist]
                 if not near:
                     unconnected.append({"unit": h, "group": grp["id"], "item": item, "sheet": sid,
@@ -579,11 +611,11 @@ def networks(model, answers=None):
                 w, floors, kind = adj[u][v]
                 mm, st, frm = state.get((u, v), (None, "none", None))
                 layer = lf(u, v)
-                edges.append({"id": "%s-E%05d" % (gas, len(edges) + 1), "a": nid(u), "b": nid(v), "drawn_m": round(w, 4), "sheet": u[0] if u[0] == v[0] else v[0],
+                edges.append({"id": "%s-E%05d" % (gas, len(edges) + 1), "a": nid(u), "b": nid(v), "drawn_m": w, "sheet": u[0] if u[0] == v[0] else v[0],
                               "kind": kind, "floors": floors, "layer": layer,
                               "provenance": "inferred" if (kind == "riser" and B["why"].get((u, v))) else "read",
                               "note": B["why"].get((u, v), ""), "handle": _handle(model, B, u, v), "reached": u in reached and v in reached,
-                              "written_mm": mm, "label_state": st, "size_from": frm})
+                              "written_mm": mm, "label_state": st, "size_from": frm, "ambiguous_size_text": (u, v) in unresolved_size})
         edge_id = {(e["a"], e["b"]): e["id"] for e in edges}
         seen = set()
         for u in sorted(adj):                           # pieces of pipe the source does not reach
@@ -610,6 +642,7 @@ def networks(model, answers=None):
             "source": nid(source) if source is not None else None, "source_name": B["source_name"],
             "source_candidates": B["candidates"], "source_choice": source_choice, "source_outside": bool(outside and source is None),
             "parent": {nid(k): nid(v) for k, v in sorted(parent.items())},
+            "unresolved_risers": B["unresolved_risers"],
             "risers": [dict(r, a=nid(r["a"]), b=nid(r["b"])) for r in B["riser_links"]],
             "labels": [dict({k: v for k, v in r.items() if k != "chains"},
                             edges=sorted(edge_id[(nid(a), nid(b))] for ck in r["chains"] if ck[0] == gas for a, b in chains[ck]),

@@ -111,7 +111,14 @@ def _check(spec, out):
 
 
 def _project(spec):
-    return {"hospital_beds": int(spec["beds"])} if spec.get("beds") else {}
+    beds = spec.get("beds")
+    if beds is None or beds == "":
+        return {}
+    if isinstance(beds, str) and beds.isascii() and beds.isdigit():
+        beds = int(beds)
+    if type(beds) is not int or not 1 <= beds <= 9007199254740991:
+        raise ValueError("Hospital capacity must be a positive integer or left unspecified.")
+    return {"hospital_beds": beds}
 
 
 def _repair(spec, out):
@@ -165,7 +172,8 @@ def _takeoff(spec, out):
     """Calculation only (outside the five steps): the takeoff bundle reads a drawing whose pipes are drawn and writes the
     workbook, takeoff.json, questions.json and pictures/ to out. The engine bundle is on the path (bundle_dir)."""
     from medgas_takeoff.api import run_takeoff
-    r = run_takeoff(spec["drawing"], str(out), takeoff_unit(spec["unit"]), answers_file=spec.get("answers") or None, log=lambda *a: None)
+    r = run_takeoff(spec["drawing"], str(out), takeoff_unit(spec["unit"]), answers_file=spec.get("answers") or None,
+                    log=lambda *a: None, **_project(spec))
     xlsx = out / ("%s - calculation.xlsx" % Path(spec["drawing"]).stem)
     files = {k: str(v) for k, v in (("xlsx", xlsx), ("takeoff", out / "takeoff.json"), ("questions", out / "questions.json")) if v.is_file()}
     info = {k: r.get(k) for k in ("result", "summary", "questions", "beyond_cap", "answers_not_applied")}
@@ -257,6 +265,8 @@ def main(argv):
         sys.path.insert(0, str(spec["helper_dir"]))
     sys.path.insert(0, str(bundle_dir))
     try:
+        capacity = _project(spec)
+        spec["beds"] = capacity.get("hospital_beds")
         res = {"check": _check, "draw": _draw, "questions": _questions, "repair": _repair, "edit": _edit, "recalc": _recalc,
                "takeoff": _takeoff}[kind](spec, out)
     except Exception as ex:                       # the stage itself could not be loaded or called
@@ -285,7 +295,7 @@ def main(argv):
         "run_id": spec.get("run_id"),
         "date_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "drawing_unit": spec.get("unit"),
-        "hospital_beds": spec.get("beds") or "not given",
+        "hospital_beds": spec.get("beds") if res.get("status") != "error" and spec.get("beds") else "not given",
         "agent": "used" if agent.get("used") else "not used",
         "agent_model": os.environ.get("MEDGAS_AGENT_MODEL") if agent.get("used") else None,
         "outlets_routed": outlets.get("routed"),

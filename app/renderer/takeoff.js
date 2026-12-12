@@ -156,7 +156,14 @@
     const d = { drawing: null, unit: null };
     const fileName = h('span', { class: 'mono np-file' }, tr('لم يُختر ملف'));
     const run = h('button', { class: 'primary', disabled: true }, tr('احسب'));
-    const paint = () => setOff(run, !(d.drawing && d.unit) || (C.state.info && C.state.info.busy));
+    const beds = h('input', { id: 'tkBeds', type: 'text', dir: 'ltr', inputmode: 'numeric', placeholder: tr('اختياري'), 'aria-describedby': 'tkBedError' });
+    const bedError = h('span', { id: 'tkBedError', class: 'small warnv', role: 'alert', hidden: true }, tr('أدخل عددًا صحيحًا موجبًا للأسرّة، أو اترك الحقل فارغًا.'));
+    const paint = () => {
+      bedError.hidden = root.MGInputs.bedCount(beds.value) !== undefined;
+      beds.setAttribute('aria-invalid', String(!bedError.hidden));
+      setOff(run, !(d.drawing && d.unit && bedError.hidden) || (C.state.info && C.state.info.busy));
+    };
+    beds.addEventListener('input', paint);
     // "other": metres per drawing unit as a number (a drawing in decimetres is 0.1); only here, not in the five steps
     const other = h('input', { type: 'number', min: '0', step: 'any', placeholder: '0.1', hidden: true, 'aria-label': tr('أمتار لكل وحدة رسم'), dir: 'ltr' });
     const otherHint = h('span', { class: 'muted np-hint', hidden: true }, tr('أمتار لكل وحدة رسم (مثلًا 0.1 لرسمة بالديسيمتر)'));
@@ -169,8 +176,10 @@
     };
     const units = ((C.state.info && C.state.info.units) || ['mm', 'cm', 'm']).concat('other').map((u) => h('button', { class: 'np-unit', 'data-u': u, 'aria-pressed': 'false', onclick: () => pick(u) }, u === 'other' ? tr('أخرى') : u));
     run.addEventListener('click', async () => {
+      const count = root.MGInputs.bedCount(beds.value);
+      if (count === undefined) { paint(); beds.focus(); return; }
       setOff(run, true);
-      const j = await C.api.startJob({ kind: 'takeoff', drawingPath: d.drawing, unit: d.unit });
+      const j = await C.api.startJob({ kind: 'takeoff', drawingPath: d.drawing, unit: d.unit, ...(count === null ? {} : { beds: count }) });
       if (!j || !j.ok) { paint(); return C.toast(C.errText(j), true); }
       C.go('takeoffRun', { runId: j.runId });
     });
@@ -188,6 +197,8 @@
           h('button', { onclick: async () => { const p = await C.api.pickDxf(); if (p) { d.drawing = p; fileName.textContent = p.split(/[\\/]/).pop(); paint(); } } }, tr('اختر ملف DXF'))),
         h('div', { class: 'row' }, h('label', {}, tr('وحدة الرسم '), h('span', { class: 'np-must' }, tr('(إلزامية)'))), h('div', { class: 'np-units' }, units), other, otherHint,
           h('span', { class: 'muted np-hint' }, tr('وحدة خاطئة تُفسد كل الأطوال وهبوط الضغط'))),
+        h('div', { class: 'row' }, h('label', { for: 'tkBeds' }, tr('عدد أسرّة المستشفى')), beds, bedError,
+          h('span', { class: 'muted np-hint' }, tr('يؤثر في تحديد أقطار الخطوط الرئيسية. إذا تركته فارغًا يقدّره المحرّك.'))),
         h('p', { class: 'muted' }, tr('تُحفظ النتائج في مجلد التطبيق؛ لا يُكتب شيء بجانب الرسمة.'))),
       h('div', { class: 'next' }, run)),
       past));
@@ -235,7 +246,7 @@
 
     async function save(items) {
       const res = await C.api.takeoffAnswer(runId, items);
-      if (!res || !res.ok) { toastErr(res); return false; }
+      if (!res || !res.ok) { if (res && res.error === 'stale-takeoff') C.toast(C.errText(res), true); else toastErr(res); return false; }
       doc = res.doc; paintTop(); paintLayers(); paintOthers();
       C.toast(trn(items.length, ['حُفظ جواب واحد.', 'حُفظ جوابان.', 'حُفظت {0} أجوبة.', 'حُفظ {0} جوابًا.']));
       return true;
@@ -380,6 +391,7 @@
       const n = (q.places || []).length;
       const pi = placeOf(q);
       const place = (q.places || [])[pi] || {};
+      put(stage, h('p', { class: 'muted pv-wait' }, tr('جارٍ تحميل الصورة…')));
       const [pic, thumb] = await Promise.all([picture(place.picture), picture(place.thumbnail)]);
       if (my !== token) return;
       const turn = (d) => { state.place[q.id] = pi + d; show(state.idx); };
@@ -422,6 +434,11 @@
     if (!r) return;
     const v = r.view || {};
     const ok = v.result === 'COMPLETE';
+    const pressure = v.summary && v.summary.pressure_verdict;
+    const over = v.summary && v.summary.paths_over_limit;
+    const exceeds = pressure === 'over limit' || over > 0 || (v.gases || []).some((g) => g.verdict === 'over limit');
+    const count = v.beds && v.beds.value != null ? v.beds.value : r.meta && r.meta.beds;
+    const estimated = v.beds && /^ESTIMATE/i.test(v.beds.basis || '');
     const rows = (v.gases || []).map((g) => h('tr', {},
       h('td', { class: 'mono' }, g.gas), h('td', { class: 'num' }, typeof g.sourceFlowAtLeast === 'number'
         ? [tr('على الأقل {0}', [g.sourceFlowAtLeast]), ' ', h('small', { class: 'muted' }, '(' + trn(g.sourceFlowUnknownGroups, ['مجموعة واحدة بلا معادلة', 'مجموعتان بلا معادلة', '{0} مجموعات بلا معادلة', '{0} مجموعة بلا معادلة']) + ')')]
@@ -430,14 +447,19 @@
       h('td', { class: 'num' }, g.limit === null ? tr('جريان فقط') : g.drop === 'not judged'
         ? [tr('لم يُحكم'), typeof g.limit === 'number' ? [' · ', tr('الحد'), ' ', lr(fmt(g.limit) + ' ' + fmt(g.unit))] : null, g.estimate !== null && g.estimate !== undefined ? h('small', { class: 'muted' }, ' (' + tr('تقدير {0} بالأقطار المحسوبة', [g.estimate]) + ')') : null]
         : lr(fmt(g.drop) + ' / ' + fmt(g.limit) + ' ' + fmt(g.unit))),
-      h('td', {}, h('span', { class: 'badge ' + (g.verdict === 'within limit' ? 'ok' : 'warn') }, VERDICT[g.verdict] || g.verdict)),
+      h('td', {}, h('span', { class: 'badge ' + (g.verdict === 'within limit' ? 'ok' : 'warn') }, VERDICT[g.verdict] || g.verdict),
+        g.pathsOverLimit > 0 ? h('small', { class: 'warnv' }, ' · ', tr('عدد المسارات المتجاوزة للحدّ {0}', [g.pathsOverLimit])) : null),
       h('td', { class: 'muted', dir: 'ltr' }, (g.notJudgedBecause || []).join('; '))));
     C.view.append(h('div', { class: 'wrap' },
       header(tr('نتيجة الحساب فقط'), [h('span', { class: 'mono', dir: 'ltr' }, String((r.meta && r.meta.drawing) || '').split(/[\\/]/).pop()), h('span', {}, tr('الوحدة'), ' ', lr(unitText(r.meta && r.meta.unit)))]),
       v.ok ? [
         h('section', { class: 'panel' }, h('div', { class: 'pbody' },
-          h('h2', { class: ok ? 'ok' : 'warn', dir: 'ltr' }, v.result),
-          h('p', {}, ok ? tr('حُسب كل ما في الرسمة وحُكم عليه.') : tr('لم يكتمل: بعض الأنابيب أو الوحدات لم تدخل الحساب أو الحكم. التفاصيل في ورقة «Items to check».')),
+          h('h2', { class: ok && !exceeds && pressure !== 'not judged' ? 'ok' : 'warn', dir: 'ltr' }, v.result),
+          exceeds ? h('p', { class: 'warnv', role: 'alert' }, tr('تجاوز هبوط الضغط الحد المسموح. راجع المسارات في ملف الحساب.'),
+            typeof over === 'number' ? ' ' + tr('عدد المسارات المتجاوزة للحدّ {0}', [over]) : '') : null,
+          pressure && !exceeds ? h('p', { class: 'small' }, tr('حكم الضغط الإجمالي {0}', [VERDICT[pressure] || pressure])) : null,
+          count != null ? h('p', { class: 'small' }, estimated ? tr('عدد الأسرّة المقدّر {0}', [count]) : tr('عدد الأسرّة المدخل {0}', [count])) : null,
+          h('p', {}, ok && pressure === 'not judged' ? tr('اكتمل الحساب مع بقاء مسارات لم يُحكم على ضغطها.') : ok ? tr('حُسب كل ما في الرسمة وحُكم عليه.') : tr('لم يكتمل: بعض الأنابيب أو الوحدات لم تدخل الحساب أو الحكم. التفاصيل في ورقة «Items to check».')),
           h('table', { class: 'calc-t' }, h('tr', {}, [tr('الغاز'), tr('جريان المصدر (L/min)'), tr('هبوط مسار المؤشر / الحد'), tr('الحكم'), tr('لماذا لم يُحكم')].map((t) => h('th', {}, t))), rows),
           h('div', { class: 'row' },
             h('span', { class: 'chip' }, tr('بنود للتحقق: {0}', [v.itemsToCheck])),

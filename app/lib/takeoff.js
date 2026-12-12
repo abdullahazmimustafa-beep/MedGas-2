@@ -2,9 +2,11 @@
 // engine and helper bundles it runs with, and the spec the runner reads (runner/job.py, _takeoff). No project needed.
 'use strict';
 const path = require('path');
+const { bedCount } = require('../renderer/inputs');
 const { compare } = require('./version');
 
 const UNITS = ['mm', 'cm', 'm'];
+const supportsBeds = (helper) => !!helper && compare(helper.version, '0.1.1') >= 0;
 const MIN_ENGINE = '4.1';                 // the takeoff imports the engine's approved rules, tables and sizing (4.1)
 
 // The unit of a takeoff: one of the unit words, or "other" = metres per drawing unit as a number (a drawing in
@@ -16,9 +18,10 @@ const unitLabel = (u) => (typeof u === 'number' ? String(u) + ' m' : String(u));
 const unitChoices = (list) => (list || []).filter((x) => okUnit(x)).map((x) => (WORD[x] ? { unit: WORD[x], label: WORD[x] } : { unit: x, label: unitLabel(x) }));
 
 // {ok: true} or {ok: false, error: 'dxf' | 'unit' | 'answers'}; exists(path) -> boolean (fs.existsSync in the app)
-function checkRequest({ drawing, unit, answers }, exists) {
+function checkRequest({ drawing, unit, answers, beds }, exists) {
   if (typeof drawing !== 'string' || path.extname(drawing).toLowerCase() !== '.dxf' || !exists(drawing)) return { ok: false, error: 'dxf' };
   if (!okUnit(unit)) return { ok: false, error: 'unit' };
+  if (bedCount(beds) === undefined) return { ok: false, error: 'beds' };
   if (answers !== undefined && answers !== null && answers !== '') {
     if (typeof answers !== 'string' || path.extname(answers).toLowerCase() !== '.json' || !exists(answers)) return { ok: false, error: 'answers' };
   }
@@ -36,9 +39,9 @@ function pickEngine(bundles, name, version) {
 
 const pickHelper = (bundles) => newest((bundles || []).filter((b) => b.name === 'medgas-takeoff'));
 
-function spec({ drawing, unit, answers, engine, helper, out, runId, appVersion }) {
+function spec({ drawing, unit, beds, answers, engine, helper, out, runId, appVersion }) {
   return { kind: 'takeoff', bundle_dir: engine.dir, helper_dir: helper.dir, drawing, out, unit, answers: answers || null,
-    app_version: appVersion, run_id: runId };
+    ...(beds === undefined ? {} : { beds: bedCount(beds) }), app_version: appVersion, run_id: runId };
 }
 
-module.exports = { UNITS, MIN_ENGINE, okUnit, unitLabel, unitChoices, checkRequest, pickEngine, pickHelper, spec };
+module.exports = { supportsBeds, UNITS, MIN_ENGINE, okUnit, unitLabel, unitChoices, checkRequest, pickEngine, pickHelper, spec };

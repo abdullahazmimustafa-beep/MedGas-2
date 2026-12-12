@@ -109,7 +109,13 @@ class Store:
     def settle(self, sid, answer, date, by="engineer"):
         """The engineer settles a disputed entry (or edits an active one): one answer stays."""
         e = self.entries[sid]
-        e["answers"] = [{"answer": answer, "source": "settled by the engineer", "date": date, "by": by}]
+        if e["kind"] == "description":
+            e["state"] = "described"
+            e["answers"] = [dict(e["answers"][0], answer=answer, date=date, by=by)]
+            e["text"] = f"Engineer's description, not applied automatically ({e['evidence']['question']}: {e['subject']}): {answer}"
+            return
+        source = next((a["source"] for a in e["answers"] if a["answer"] == answer), "settled by the engineer")
+        e["answers"] = [{"answer": answer, "source": source, "date": date, "by": by}]
         e["state"] = "active"
         e["text"] = _text(e["kind"], dict(e["evidence"], first_name=e["subject"]), answer)
 

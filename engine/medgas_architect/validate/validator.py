@@ -24,6 +24,15 @@ BUNDLE_M = 0.6
 SAMPLE_M = 0.05
 
 
+def _snap_m(xy, f, shift_m=0.0):
+    """One integer millimetre grid for exported points, demand points and displaced labels.
+
+    Round away sub-nanometre serialization noise before applying the same nearest-even
+    tie rule. Subtract the text displacement in millimetres before quantization.
+    """
+    return tuple(round(round(x * f * 1000 - shift_m * 1000, 6)) / 1000 for x in xy)
+
+
 def _attach_markers(G, risers, sources, f):
     """Risers and sources as virtual nodes. v2.1: a source standing at a riser marker (the provisional source at
     the riser foot) feeds the riser directly, even when that floor carries no pipe of the gas."""
@@ -65,9 +74,9 @@ def validate(out_dxf, out_xlsx, state, plan, calc, net=None):
     texts = [(e.dxf.text, (e.dxf.insert.x, e.dxf.insert.y)) for e in msp.query("TEXT") if e.dxf.layer == "MGA-TERMINAL"]
     terminals = {}
     # the exporter writes each terminal label at circle centre + (0.15 m, 0.15 m): pair them exactly (1 mm)
-    by_anchor = {(round(t[1][0] * f - 0.15, 3), round(t[1][1] * f - 0.15, 3)): t[0] for t in texts}
+    by_anchor = {_snap_m(t[1], f, 0.15): t[0] for t in texts}
     for c in circles["MGA-TERMINAL"]:
-        lab = by_anchor.get((round(c[0] * f, 3), round(c[1] * f, 3)))
+        lab = by_anchor.get(_snap_m(c, f))
         if lab:
             terminals[lab.split()[0]] = (c, lab.split()[1].split("/") if len(lab.split()) > 1 else [])
     risers = [(floor_of(c), c) for c in circles["MGA-RISER"]]
@@ -78,7 +87,7 @@ def validate(out_dxf, out_xlsx, state, plan, calc, net=None):
     violations = []
     for gas, ls in lines.items():
         G = nx.Graph()
-        snap = lambda p: (round(p[0] * f, 3), round(p[1] * f, 3))
+        snap = lambda p: _snap_m(p, f)
         for a, b in ls:
             G.add_edge(snap(a), snap(b))
         _split_tees(G, tol=1e-4)
@@ -102,6 +111,7 @@ def validate(out_dxf, out_xlsx, state, plan, calc, net=None):
                 if x.get("demand"):
                     fails[x["demand"]] = x["reason"]
     res = []
+    target = "riser reference (plant connection unverified)" if (plan.get("source") or {}).get("provisional") else "source"
     for x in state["demands"]:
         if x.id not in planned:
             res.append({"demand": x.id, "final": "awaiting engineering clarification", "detail": x.status})
@@ -116,7 +126,7 @@ def validate(out_dxf, out_xlsx, state, plan, calc, net=None):
         bad_g, inval = [], []
         for gas in x.gases:
             G, comp = reach.get(gas, (None, set()))
-            n = (round(x.xy[0] * f, 3), round(x.xy[1] * f, 3))
+            n = _snap_m(x.xy, f)
             if G is None or n not in comp:
                 bad_g.append(gas)
                 continue
@@ -124,11 +134,11 @@ def validate(out_dxf, out_xlsx, state, plan, calc, net=None):
             if any(frozenset((a, b)) in viol_edges[gas] for a, b in zip(path, path[1:])):
                 inval.append(gas)
         if bad_g:
-            res.append({"demand": x.id, "final": "unconnected", "detail": f"no path to the source for {','.join(bad_g)}"})
+            res.append({"demand": x.id, "final": "unconnected", "detail": f"no path to the {target} for {','.join(bad_g)}"})
         elif inval:
             res.append({"demand": x.id, "final": "invalid connection", "detail": f"path crosses a constraint for {','.join(inval)}"})
         else:
-            res.append({"demand": x.id, "final": "correctly connected", "detail": "all gases reach the source" + ("" if x.status == "confirmed_required" else " (demand itself is PROPOSED)")})
+            res.append({"demand": x.id, "final": "correctly connected", "detail": f"all gases reach the {target}" + ("" if x.status == "confirmed_required" else " (demand itself is PROPOSED)")})
     excel = _excel_checks(out_xlsx, calc, doc)
     from collections import Counter
     fin = Counter(r["final"] for r in res)
@@ -150,7 +160,12 @@ def validate(out_dxf, out_xlsx, state, plan, calc, net=None):
 
 def _pressure_status(gv):
     """True / False against the limit, or 'not calculated' when no path was calculated (never reported as False)."""
-    total = (gv.get("worst_path") or {}).get("total")
+    if any(t.get("within_limit") is False for t in gv.get("terminals", [])):
+        return False
+    if gv.get("pressure_state") == "incomplete":
+        return "not calculated"
+    wp = gv.get("worst_path") or {}
+    total = wp.get("total_exact", wp.get("total"))
     if total is None or gv.get("limit") is None:
         return "not calculated"
     return total <= gv["limit"] + 1e-9
@@ -187,7 +202,7 @@ def _flow_monotonic(calc):
         by_to = {r["to"]: r for r in gv["rows"]}
         for r in gv["rows"]:
             up = by_to.get(r["from"])
-            if up and up["flow_lpm"] + 1e-9 < r["flow_lpm"]:
+            if up and up.get("flow_lpm") is not None and r.get("flow_lpm") is not None and up["flow_lpm"] + 1e-9 < r["flow_lpm"]:
                 bad += 1
     return {"sections_with_more_flow_than_their_upstream": bad}
 
@@ -218,7 +233,13 @@ def _excel_checks(xlsx, calc, doc):
         if gv["pressure"] and gv.get("index_path") and f"Pressure-{g}" in wb.sheetnames:
             ws = wb[f"Pressure-{g}"]
             vals = [r[10] for r in ws.iter_rows(min_row=2, values_only=True) if isinstance(r[0], str) and r[0].startswith(g)]
-            tot = round(sum(v or 0 for v in vals), 4)
-            if abs(tot - (gv["index_path"]["total"] or 0)) > 1e-3:
+            if gv["index_path"].get("total") is None:
+                continue
+            if any(not isinstance(v, (float, int)) for v in vals):
+                ok = False
+                notes.append(f"{g}: missing Excel pressure losses for a calculated index path")
+                continue
+            tot = round(sum(vals), 4)
+            if abs(tot - gv["index_path"]["total"]) > 1e-3:
                 ok = False; notes.append(f"{g}: Excel index loss {tot} vs calculated {gv['index_path']['total']}")
     return {"ok": ok, "notes": notes}
