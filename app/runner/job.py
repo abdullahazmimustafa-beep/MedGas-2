@@ -179,13 +179,32 @@ def _takeoff(spec, out):
     return {"status": r["status"], "files": files, "takeoff": info, "message": msg, "agent": {"used": False, "calls": 0, "pending_requests": 0}}
 
 
+# engine 5.2 (integration 10): what the edit stage shows under "needs your attention": the units without a pipe, the rules
+# broken (validator, independent check, ASSUMED-DIRECT pieces) and the wall crossings of assumed routes, from the draw
+LEGEND_ATTENTION = ("C-UNIT", "L-RULE-BROKEN", "V-PROHIBITED", "V-STRUCTURE", "V-OUTSIDE", "L-WALL-CROSSING")
+
+
+def legend_attention(from_out):
+    try:
+        r = json.loads((Path(from_out) / "job-result.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    lg = r.get("legend") or {}
+    items = [i for i in lg.get("items") or [] if i.get("code") in LEGEND_ATTENTION and (i.get("code") != "C-UNIT" or i.get("level") == "fix")]
+    return {"items": items[:400], "violations": lg.get("violations"), "count": len(items)} if lg else None
+
+
 def _edit(spec, out):
     from medgas_recalc.api import export_edit
     name = spec.get("edit_name") or "MedGas-EDIT.dxf"
     dest = out / name
     counts = export_edit(spec["from_out"], spec["drawing"], dest, project=_project(spec))
-    return {"status": "edit-ready", "files": {"edit": str(dest)}, "edit": counts,
-            "message": f"Edit file written: {counts.get('route_lines')} route lines, {counts.get('outlets')} outlets, {counts.get('todo')} still without a pipe."}
+    res = {"status": "edit-ready", "files": {"edit": str(dest)}, "edit": counts,
+           "message": f"Edit file written: {counts.get('route_lines')} route lines, {counts.get('outlets')} outlets, {counts.get('todo')} still without a pipe."}
+    la = legend_attention(spec["from_out"])
+    if la is not None:
+        res["legend_attention"] = la
+    return res
 
 
 def _recalc(spec, out):

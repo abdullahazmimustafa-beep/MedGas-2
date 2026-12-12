@@ -110,6 +110,9 @@
     return ANSWER[a.value] || a.text || a.value;
   }
   const LEGEND_KINDS = Object.keys(LEGEND_ANSWER).concat(['unit_capacity']);
+  // engine 5.2: the questions of the one round that are not on the page (Arabic number forms)
+  const notAskedText = (n) => trn(n, ['سؤال واحد آخر لن يُسأل: يأخذ اقتراح التطبيق (مفترض).', 'سؤالان آخران لن يُسألا: يأخذان اقتراح التطبيق (مفترض).',
+    '{0} أسئلة أخرى لن تُسأل: تأخذ اقتراح التطبيق (مفترض).', '{0} سؤالًا آخر لن يُسأل: يأخذ اقتراح التطبيق (مفترض).']);
   // the cards on screen: at most PAGE, never a card without options; the others are counted
   function visibleCards(cards, pageSize) {
     const withOptions = (cards || []).filter((c) => choices(c).length > 0);
@@ -281,7 +284,7 @@
       const n = counts(cards, state.choices);
       top.replaceChildren(...[
         one ? h('span', { class: 'chip ok' }, tr('أُجيب {0} من {1}', [n.answered, n.cards])) : null,
-        one && Number(one.assumed) > 0 ? h('span', { class: 'chip' }, tr('{0} سؤالًا آخر لن يُسأل: يأخذ اقتراح التطبيق (مفترض).', [one.assumed])) : null,
+        one && Number(one.assumed) > 0 ? h('span', { class: 'chip' }, notAskedText(Number(one.assumed))) : null,
         h('span', { class: 'chip' }, trn(n.cards, ['سؤال واحد', 'سؤالان', '{0} أسئلة', '{0} سؤالًا'])),
         h('span', { class: 'chip ok' }, tr('أُجيب: {0}', [n.answered])),
         h('span', { class: 'chip' + (n.open ? ' warn' : '') }, tr('بلا جواب: {0}', [n.open])),
@@ -576,7 +579,7 @@
   }
 
   const sugName = (card) => { const by = card && card.suggestion && card.suggestion.by; return by === 'engine' ? tr('اقتراح التطبيق') : by === 'engine and visual reading' ? tr('اقتراح التطبيق والقراءة البصرية') : by === 'visual reading' ? tr('اقتراح القراءة البصرية') : tr('اقتراح الوكيل'); };
-  const api = { KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf, pixelToDrawing, drawingToPixel, clickPixel, pickHint,
+  const api = { notAskedText, KIND_TITLE, KIND_SHORT, ANSWER, LEGEND_DEFAULT, PAGE, cardState, subjectRows, counts, choices, offersAll, answerText, visibleCards, blockOf, pixelToDrawing, drawingToPixel, clickPixel, pickHint,
     sugName, causeText, stopCauses, visualNote, warningText, previousText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MGQuestions = Object.assign(api, { init(ctx) { C = ctx; }, view });
