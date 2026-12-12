@@ -148,7 +148,7 @@ def test_the_52_bundle_ships_the_budget_and_the_version(tmp_path):
     sys.path.insert(0, os.path.join(engine, "tools"))
     from build_bundle import build_bundle
     v = open(os.path.join(engine, "VERSION")).read().strip()
-    assert v in ("5.2", "5.3")                     # 5.3 keeps the one round of 5.2 (page order and speed only)
+    assert v in ("5.2", "5.3", "5.4")                     # 5.3 keeps the one round of 5.2 (page order and speed only)
     build_bundle(engine, tmp_path / "b.zip")
     names = zipfile.ZipFile(tmp_path / "b.zip").namelist()
     assert f"medgas-architect-v{v}/medgas_architect/plan/budget.py" in names
@@ -196,3 +196,36 @@ def test_a_drawn_unit_on_a_wall_line_belongs_to_the_room_beside_it_in_one_round_
     assert not any(i["code"] == "L-UNIT-NO-ROOM" for i in R["items"])
     assert any(i["code"] == "L-ASSUMED-UNIT-ROOM" for i in R["items"])
     assert any(u.get("drawn") and u["room_label"] == "WARD 1" for u in R["units"])
+
+
+# ---- engine 5.4 (owner, 2026-12-13): an unclear block is suggested from its own name; room words
+def test_an_unclear_block_is_suggested_from_its_name_never_from_its_shape():
+    from medgas_architect.legend import library
+    from medgas_architect.plan.proposals import unit_suggestion as S
+    lib = library.load()
+    blk = lambda *a: (S(*a, lib) or {}).get("block")
+    # the name says the kind of unit; the room most inserts stand in chooses among the bed head units
+    assert blk("BHU", [None] * 100 + ["ward"] * 20 + ["ot_recovery"] * 10) == "Patient BHU 3 GASES"
+    assert blk("BHU", ["ot_recovery"] * 3) == "Recovery BHU 6 GASES"
+    assert blk("B.H.U", [None]) == "Patient BHU 3 GASES"                 # nothing decides: the unit for daily patient use
+    assert "daily patient use" in S("BHU", [None], lib)["basis"]
+    # gases and counts written in the name
+    assert blk("BHU 3 GASES O2 MA4 VAC", [None]) == "Patient BHU 3 GASES"
+    assert blk("LDRP BHU 4 GASES", [None]) == "LDR BHU 4 GASES"
+    assert blk("ICU SERVICE BRIDGE 3 GASES O2 MA4 VAC", [None]) == "Bridge 12 GASES O2. MA4. VAC"
+    assert blk("WALL OUTLET 5 GASES.", [None]) == "Wall trunk 5 Gaeses O2. N2O. MA4. VAC. AGSS"
+    assert blk("WALLOUTLET 6 GASES CO2", [None]) == "Wall trunk 6 gases O2. N2O. MA4. VAC. CO2. AGSS"
+    assert blk("pendant-2", ["theatre"]) == "Pendant"
+    # a name that says nothing, or a kind with several blocks and nothing to choose by: no suggestion
+    for name in ("ZZ MODULE 2 GAS", "chair", "BHUTAN", "AVSU ZONE VALVE BOX", "2 GASES", "BRIDGE"):
+        assert S(name, [None], lib) is None, name
+    assert S("BHU", [None] * 5, lib) == S("BHU", [None] * 5, lib)          # deterministic
+
+
+def test_room_words_of_54():
+    from medgas_architect.legend.library import kind_of_text as K
+    assert K("Surgery") == K("surgery 2") == K("Surgical Room") == "theatre"
+    assert K("Minor Surgery") == "special_procedures" and K("Lasik eye surgery") is None and K("Day Surgery Unit") is None
+    assert K("Single Bed") == K("Double bed") == K("Isolated Room") == "ward"
+    assert K("Mamograph") == K("Mammography") == "imaging"
+    assert K("Patient") is None and K("Out Patient") is None            # too general to name a ward room

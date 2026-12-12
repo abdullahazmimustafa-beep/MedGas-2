@@ -1,5 +1,27 @@
 # Changelog
 
+## 5.4
+Engine 5.4 is a new bundle beside 5.3 (kept as released). From the study of a seven-floor hospital drawing with every
+medical-gas layer and block removed (project note of 2026-12-13): the run proposed 34 units where the engineer's own
+design has 175, and reported itself complete. Owner's decisions of 2026-12-13.
+
+- **An unclear block is suggested from its own name, and the suggestion is used when the card is not answered**
+  (`plan/proposals.py` `unit_suggestion`; words in `legend/rooms.json` `unit_type_words`). The name must say what kind of
+  unit it is (bed head, bridge, pendant, column, wall trunk); gases or a gas count written in the name, then the kind of
+  room most inserts stand in, choose among the standard blocks of that kind; a bed head unit nothing else decides is the
+  one for daily patient use. Shape is not used. The card shows the basis (`suggested_by_name`); the units are ASSUMED and
+  listed like every default. A block whose name says nothing keeps neutral options and its old default. On the study
+  drawing an architectural symbol named `BHU` (130 inserts, at the bed heads) is now read as the patient bed head unit:
+  175 units proposed with no answer at all.
+- **Room words** (`legend/rooms.json`, general vocabulary): a room labelled just "Surgery" (also "surgical room",
+  "الجراحة") is a theatre; "single/double/twin/triple bed" and "isolated room" are ward rooms; "mamograph" (one m) is
+  imaging. "Minor surgery" stays a special-procedures room; a longer label that only contains "surgery" is not read.
+- **One compiled pattern per word list** (`understand/rooms.py` `_rx`): the same regular expression was compiled for
+  every line and block (14 million times in the independent verification of the study drawing). Same patterns, same
+  results; that verification 222 s to 192 s. It is still most of the draw after the page (its wall-buffer unions).
+- Generalisation: the suggestion rule was shaped on two drawings (the study drawing and a generated test drawing whose
+  blocks are named with their gases); not yet run on a drawing that took no part.
+
 ## 5.3
 Engine 5.3 is a new bundle beside 5.2 (kept as released). Owner, 2026-12-12 23:20 and 23:45: the app must start by proposing the
 blocks; the check and the reading took too long.

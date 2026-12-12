@@ -42,7 +42,7 @@ test('the feed lists 5.2 as a normal (not experimental) engine for app 2.0.0-alp
   assert.notStrictEqual(e.experimental, true);
   assert.strictEqual(e.file, 'bundles/medgas-architect-v5.2.zip');
   assert.strictEqual(e.min_app, '2.0.0-alpha.9');
-  assert.strictEqual(feed.app.latest, '2.0.0-alpha.13');
+  assert.strictEqual(feed.app.latest, '2.0.0-alpha.14');
   assert.ok(fs.existsSync(path.join(__dirname, '..', '..', e.file)));
   for (const v of ['5.0', '5.1']) assert.ok(fs.existsSync(path.join(__dirname, '..', '..', `bundles/medgas-architect-v${v}.zip`)), v);
 });
@@ -199,18 +199,18 @@ test('integ10 item 5: plural forms of the one-round counts', () => {
 });
 
 // engine 5.3 (owner, 2026-12-12 23:20): the question page starts with the blocks; the app's default for a new project
-test('engine 5.3 is the default for a new project and replaces a default saved on 5.2 or 5.2.1; projects keep their engine', () => {
-  const five = four.concat([eng('5.2.1', true), eng('5.3', true)]);
+test('engine 5.4 is the default for a new project and replaces a default saved on 5.2, 5.2.1 or 5.3; projects keep their engine', () => {
+  const five = four.concat([eng('5.2.1', true), eng('5.3', true), eng('5.4', true)]);
   for (const flags of [{}, E.flagsFromFeed(feed)]) {
     const list = E.withFlags(five, flags);
-    assert.strictEqual(E.pickDefault(list, null).version, '5.3');
-    for (const v of ['5.0', '5.1', '5.2', '5.2.1']) assert.strictEqual(E.pickDefault(list, { name: 'medgas-architect', version: v }).version, '5.3', v);
+    assert.strictEqual(E.pickDefault(list, null).version, '5.4');
+    for (const v of ['5.0', '5.1', '5.2', '5.2.1', '5.3']) assert.strictEqual(E.pickDefault(list, { name: 'medgas-architect', version: v }).version, '5.4', v);
     assert.strictEqual(E.pickDefault(list, { name: 'medgas-architect', version: '4.1' }).version, '4.1');
     assert.strictEqual(E.engineFor({ bundle: { name: 'medgas-architect', version: '5.2' }, mode: 'legend' }, list, null).version, '5.2');
   }
-  // without 5.3 installed a default saved on 5.2 stays
+  // without 5.4 installed a default saved on 5.2 stays
   assert.strictEqual(E.pickDefault(E.withFlags(four, {}), { name: 'medgas-architect', version: '5.2' }).version, '5.2');
-  const e = feed.bundles.find((b) => b.name === 'medgas-architect' && b.version === '5.3');
+  const e = feed.bundles.find((b) => b.name === 'medgas-architect' && b.version === '5.4');
   assert.ok(e && e.experimental !== true && fs.existsSync(path.join(__dirname, '..', '..', e.file)));
   const zip = fs.readFileSync(path.join(__dirname, '..', '..', e.file));
   assert.strictEqual(zip.length, e.bytes);

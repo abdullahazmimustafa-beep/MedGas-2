@@ -104,6 +104,69 @@ def _card(kind, floor, subjects, picture, answers, suggestion, default, evidence
             "signature": {"kind": kind, "evidence": evidence, "reusable": kind in REUSABLE}}
 
 
+def _room_kind_at(state, fid, at):
+    """The legend room kind of the room a point stands in (its labels read by legend/rooms.json), or None."""
+    sp = state["spaces"].get(fid) if fid else None
+    reg = sp.region_at(at[0], at[1]) if sp is not None else None
+    if reg is None:
+        return None
+    return next((k for k in (library.kind_of_text(t) for _, t in reg.labels) if k), None)
+
+
+def unit_suggestion(name, room_kinds, lib):
+    """5.3 (owner, 2026-12-13): the standard block an unclear block most likely is, read from the block's own NAME, or
+    None. {"block", "basis"}. Shape is not used (an unclear block is one whose shape matched no standard block).
+
+    1. The name must say what kind of unit it is (legend/rooms.json ``unit_type_words``: bed head, bridge, pendant,
+       column, wall trunk): the candidates are the standard terminal units of that kind. No such word: no suggestion.
+    2. Gases written in the name keep the candidates with exactly those gases (else those that have them all); a count
+       written in the name ("3 GASES") keeps those whose own name carries the same count (else those with that many
+       gases). A step that would leave no candidate is skipped.
+    3. Among several, the candidate the legend places in the kind of room most of the inserts stand in.
+    4. Still several: the bed head unit of a ward (the legend's unit for daily patient use); any other kind: none.
+    Deterministic: ties go to the legend's own order."""
+    import re
+    cfg = library.rooms_config().get("unit_type_words") or {}
+    text = library.fold(re.sub(r"[_\-]+", " ", str(name or "")))
+    utype = next((t for t, words in cfg.items() if any(re.search(library._plain(w), text, re.I) for w in words)), None)
+    if utype is None:
+        return None
+    cands = [b for b in lib.blocks if b["role"] == "terminal_unit" and b.get("unit_type") == utype]
+    if not cands:
+        return None
+    basis = [f"its name says {utype.replace('_', ' ')}"]
+    tokens = set(re.findall(r"[A-Z0-9]+", text))
+    gases = {"SA7" if g == "MA7" else g for g in tokens & {"O2", "N2O", "MA4", "MA7", "SA7", "VAC", "AGSS", "CO2"}}
+    if gases:
+        same = [b for b in cands if set(b["gases"]) == gases]
+        part = [b for b in cands if gases < set(b["gases"])]
+        if same:
+            cands, _ = same, basis.append("the same gases as written in its name")
+        elif part and len(part) < len(cands):          # the name writes only some of its gases (e.g. "6 GASES CO2")
+            cands, _ = part, basis.append("it has the gases written in its name")
+    m = re.search(r"(\d+)\s*GAS", text)
+    if m and len(cands) > 1:
+        same = [b for b in cands if re.search(rf"(?<!\d){m.group(1)}\s*GAS", library.fold(b["name"]))]
+        same = same or [b for b in cands if len(b["gases"]) == int(m.group(1))]     # the legend's own name may not carry the count
+        if same:
+            cands, _ = same, basis.append(f"{m.group(1)} gases as written in its name")
+    if len(cands) > 1:
+        seen = [k for k in room_kinds if k]
+        for kind, n in sorted({k: seen.count(k) for k in set(seen)}.items(), key=lambda kv: (-kv[1], kv[0])):
+            same = [b for b in cands if kind in (b.get("room_kinds") or [])]
+            if same:
+                cands, _ = same, basis.append(f"{n} of {len(room_kinds)} stand in a room read as {kind.replace('_', ' ')}")
+                break
+    if len(cands) > 1:
+        if utype != "bed_head":
+            return None
+        ward = [b for b in cands if "ward" in (b.get("room_kinds") or [])]
+        if not ward:
+            return None
+        cands, _ = ward, basis.append("no room kind decides: the bed head unit for daily patient use")
+    return {"block": cands[0]["name"], "basis": "; ".join(basis)}
+
+
 def _bbox_of(boxes, pad):
     return [round(min(b[0] for b in boxes) - pad, 3), round(min(b[1] for b in boxes) - pad, 3),
             round(max(b[2] for b in boxes) + pad, 3), round(max(b[3] for b in boxes) + pad, 3)]
@@ -442,6 +505,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
     for name in sorted(unknown):
         rs = unknown[name]
         fid = first_floor(rs)
+        by_name = unit_suggestion(name, [_room_kind_at(state, floor_of(r["at"]), r["at"]) for r in rs], lib)
         here, marks = marks_of(rs, fid, name)
         clues = sorted({c for r in rs for c in r["gas_clues"]}, key=["layer", "name", "outlet symbols", "gas texts"].index)
         role = rs[0].get("role_by_name")
@@ -457,9 +521,11 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                              "similarity": n["similarity"], "reason": n["reason"]} for n in near]
                            + [{"value": b["name"], "text": b["name"], "description": b["description"]} for b in lib.blocks if b["name"] not in ranked]
                            + [{"value": "none", "text": "not a medical-gas item"}, {"value": "plant", "text": "plant or source equipment"}],
-                           {name: "plant"} if role == "plant" else None,
+                           {name: "plant"} if role == "plant" else ({name: by_name["block"]} if by_name else None),
                            {"answer": "none", "note": "not read as a unit; listed as not answered"},
                            {"fingerprint": fpid} if fpid else {"block_name": library.norm_name(name), "fingerprint": None}, len(rs)))
+        if by_name and role != "plant":
+            cards[-1]["subjects"][0]["suggested_by_name"] = by_name
         # learned by the block's content (its fingerprint): the same content on another drawing is not asked again, another
         # content under the same name is; a block too large to fingerprint is asked on every drawing
         cards[-1]["signature"]["reusable"] = bool(fpid)

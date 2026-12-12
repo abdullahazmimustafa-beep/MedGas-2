@@ -88,7 +88,10 @@
     "AMELİYAT",
     "AMELIYAT",
     "BLOC\\s*OPERATOIRE",
-    "SALLE\\s*D.?OPERATION"
+    "SALLE\\s*D.?OPERATION",
+    "^\\s*SURGERY(\\s*ROOM)?\\s*[-#.]?\\s*\\d*\\s*$",
+    "SURGICAL\\s*(ROOM|THEAT)",
+    "الجراحة"
    ]
   },
   {
@@ -210,7 +213,8 @@
     "RÖNTGEN",
     "RONTGEN",
     "RADIOLOGIE",
-    "ECHOGRAPH"
+    "ECHOGRAPH",
+    "MAMOGRA"
    ]
   },
   {
@@ -253,8 +257,33 @@
     "رقود",
     "غرفة\\s*مريض",
     "HASTA\\s*ODASI",
-    "CHAMBRE"
+    "CHAMBRE",
+    "(SINGLE|DOUBLE|TWIN|TRIPLE)\\s*BED",
+    "ISOLATED\\s*ROOM"
    ]
   }
- ]
+ ],
+ "unit_type_words_note": "5.3: the words by which a block's own name says what kind of terminal unit it is (the legend's unit_type). Used only to suggest the standard block of an unclear block (plan/proposals.py unit_suggestion); general words, no hospital's names.",
+ "unit_type_words": {
+  "bed_head": [
+   "\\bB\\.?H\\.?U\\b",
+   "BED\\s*HEAD",
+   "HEAD\\s*WALL"
+  ],
+  "bridge": [
+   "BRIDGE"
+  ],
+  "pendant": [
+   "PENDANT"
+  ],
+  "column": [
+   "COLUMN",
+   "COLOMN"
+  ],
+  "wall_trunk": [
+   "WALL\\s*(TRUNK|OUTLET)",
+   "WALLOUTLET",
+   "WALL\\s*UNIT"
+  ]
+ }
 }

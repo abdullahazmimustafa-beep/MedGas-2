@@ -28,6 +28,8 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from functools import lru_cache
+
 import numpy as np
 
 from .extract import conventions
@@ -100,6 +102,12 @@ class _Folded:
 
 
 def _rx(words):
+    return _rx_of(tuple(words))
+
+
+@lru_cache(maxsize=None)
+def _rx_of(words):
+    # 5.3: one compiled pattern per word list (the same pattern was built again for every line and block read)
     return _Folded(re.compile("|".join(f"(?:{fold(w)})" for w in words), re.I))
 
 
