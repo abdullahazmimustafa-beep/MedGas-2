@@ -1283,7 +1283,7 @@
  "شُغّلت القراءة البصرية للطوابق.": "The visual reading of floors is on.",
  "أُطفئت القراءة البصرية للطوابق.": "The visual reading of floors is off.",
  "القراءة البصرية للطوابق (تجريبية، مطفأة افتراضيًا)": "Visual reading of floors (experimental, off by default)",
- "عند تشغيلها يرسل «الرسم والحساب» صورة كل طابق وبياناته إلى الـ AI agent قبل صفحة الأسئلة. بطيئة (دقائق لكل طابق) وتستهلك رصيد API كبيرًا. وهي مطفأة، تأتي الأسئلة من قراءة التطبيق نفسه دون إنترنت.": "When on, Draw and calculate sends each floor's picture and data to the AI agent before the question page. It is slow (minutes per floor) and uses a lot of API credit. When off, the questions come from the app's own reading, with no internet.",
+ "عند تشغيلها يرسل «الرسم والحساب» صورة كل طابق وبياناته إلى الـ AI agent قبل صفحة الأسئلة. بطيئة (دقائق لكل طابق) وتستهلك رصيد API كبيرًا. وهي مطفأة، تأتي الأسئلة من قراءة التطبيق نفسه ولا تُرسَل صور الطوابق.": "When on, Draw and calculate sends each floor's picture and data to the AI agent before the question page. It is slow (minutes per floor) and uses a lot of API credit. When off, the questions come from the app's own reading and no floor picture is sent.",
  "شُغّلت القراءة البصرية: اقتراحاتها معلَّمة في الأسئلة ولا يُستعمل منها شيء بلا جوابك.": "The visual reading ran: its suggestions are marked in the questions and nothing of it is used without your answer.",
  "وضع الدليل (المحرّك {0})": "Legend mode (engine {0})",
  "انقله {0} م إلى أقرب نقطة من شبكة الممرات التي تصل إلى الصاعد (مبيّنة في الصورة)": "Move it {0} m to the nearest point of the corridor network that reaches the riser (shown on the picture)",
