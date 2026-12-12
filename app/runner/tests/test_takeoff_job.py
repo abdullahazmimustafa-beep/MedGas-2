@@ -37,10 +37,10 @@ def test_the_bundle_zip_is_reproducible_and_matches_the_feed(tmp_path):
     build_bundle = _load("takeoff_build_bundle", TAKEOFF / "tools" / "build_bundle.py").build_bundle
     a, b = tmp_path / "a.zip", tmp_path / "b.zip"
     assert build_bundle(TAKEOFF, a) == build_bundle(TAKEOFF, b) == hashlib.sha256(a.read_bytes()).hexdigest()
-    shipped = REPO / "bundles" / "medgas-takeoff-0.1.zip"
+    shipped = REPO / "bundles" / "medgas-takeoff-0.1.1.zip"
     feed = json.loads((REPO / "updates.json").read_text(encoding="utf-8"))
-    entry = next(x for x in feed["more_bundles"] if x["name"] == "medgas-takeoff" and x["version"] == "0.1")
-    assert entry["file"] == "bundles/medgas-takeoff-0.1.zip" and entry["needs"] == "medgas-architect 4.1" and entry["min_app"] == "2.0.0-alpha.6"
+    entry = next(x for x in feed["more_bundles"] if x["name"] == "medgas-takeoff" and x["version"] == "0.1.1")
+    assert entry["file"] == "bundles/medgas-takeoff-0.1.1.zip" and entry["needs"] == "medgas-architect 4.1" and entry["min_app"] == "2.0.0-alpha.10"
     assert entry["sha256"] == hashlib.sha256(shipped.read_bytes()).hexdigest() == hashlib.sha256(a.read_bytes()).hexdigest()
     assert entry["bytes"] == shipped.stat().st_size
 
@@ -54,12 +54,12 @@ def installed(tmp_path_factory):
     ez = root / ("medgas-architect-v%s.zip" % v)
     build_engine(ENGINE, ez)
     assert B.install(ez, root / "installed")["ok"]
-    tz = root / "medgas-takeoff-0.1.zip"
+    tz = root / "medgas-takeoff-0.1.1.zip"
     _load("takeoff_build_bundle", TAKEOFF / "tools" / "build_bundle.py").build_bundle(TAKEOFF, tz)
     res = B.install(tz, root / "installed")
     assert res["ok"], res
-    assert res["bundle"]["name"] == "medgas-takeoff" and res["bundle"]["version"] == "0.1"
-    return root / "installed" / "medgas-architect" / v, root / "installed" / "medgas-takeoff" / "0.1"
+    assert res["bundle"]["name"] == "medgas-takeoff" and res["bundle"]["version"] == "0.1.1"
+    return root / "installed" / "medgas-architect" / v, root / "installed" / "medgas-takeoff" / "0.1.1"
 
 
 def run_job(tmp, engine, helper, drawing, answers=None, tag="a", unit="cm"):
@@ -100,11 +100,11 @@ def test_a_takeoff_job_end_to_end_with_the_stamped_workbook(installed, tmp_path)
     res, out = run_job(tmp_path, engine, helper, drawing, af, tag="done")
     assert res["status"] == "done" and res["takeoff"]["result"] == "COMPLETE"
     stamp = res["stamp"]
-    assert stamp["stage"] == "Calculation only" and stamp["helper"] == "medgas-takeoff 0.1" and stamp["bundle"] == "medgas-architect " + (ENGINE / "VERSION").read_text().strip()
+    assert stamp["stage"] == "Calculation only" and stamp["helper"] == "medgas-takeoff 0.1.1" and stamp["bundle"] == "medgas-architect " + (ENGINE / "VERSION").read_text().strip()
     assert stamp["input_sha256"] == before and stamp["drawing_unit"] == "cm" and stamp["written"] == {"xlsx": "ok", "dxf": None}
     wb = openpyxl.load_workbook(res["files"]["xlsx"])
     info = {r[0]: r[1] for r in wb["MedGas Info"].iter_rows(values_only=True)}
-    assert info["stage"] == "Calculation only" and info["helper"] == "medgas-takeoff 0.1"
+    assert info["stage"] == "Calculation only" and info["helper"] == "medgas-takeoff 0.1.1"
     sm = wb["Summary"]
     assert sm["A1"].value == "COMPLETE"
     head = next(r for r in range(1, sm.max_row + 1) if sm.cell(r, 1).value == "Gas")

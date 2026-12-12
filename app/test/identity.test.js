@@ -38,7 +38,11 @@ test('the Windows build does not start by itself', () => {
 test('update feed offers no installer of the first application', () => {
   const u = JSON.parse(read('../updates.json'));
   assert.match(u.app.latest, /^2\./);
-  assert.equal(u.app.installers, undefined);
+  for (const installer of Object.values(u.app.installers || {})) {
+    assert.match(installer.asset, /^MedGas2[-.]/);
+    assert.match(installer.sha256, /^[0-9a-f]{64}$/);
+    assert.equal(installer.version, u.app.latest);
+  }
 });
 test('build scripts quote every path that holds the spaced name "MedGas 2"', () => {
   for (const f of ['build/assemble-mac.sh', 'build/build-mac.command', 'build/update-mac.command']) {

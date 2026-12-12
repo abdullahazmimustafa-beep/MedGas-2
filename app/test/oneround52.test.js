@@ -42,7 +42,10 @@ test('the feed lists 5.2 as a normal (not experimental) engine for app 2.0.0-alp
   assert.notStrictEqual(e.experimental, true);
   assert.strictEqual(e.file, 'bundles/medgas-architect-v5.2.zip');
   assert.strictEqual(e.min_app, '2.0.0-alpha.9');
-  assert.strictEqual(feed.app.latest, '2.0.0-alpha.9');
+  assert.strictEqual(feed.app.latest, '2.0.0-alpha.11');
+  const patch = feed.bundles.find((b) => b.name === 'medgas-architect' && b.version === '5.2.1');
+  assert.ok(patch && patch.min_app === '2.0.0-alpha.10');
+  assert.ok(fs.existsSync(path.join(__dirname, '..', '..', patch.file)));
   assert.ok(fs.existsSync(path.join(__dirname, '..', '..', e.file)));
   for (const v of ['5.0', '5.1']) assert.ok(fs.existsSync(path.join(__dirname, '..', '..', `bundles/medgas-architect-v${v}.zip`)), v);
 });
@@ -53,8 +56,7 @@ test('Continue on a one-round page marks the round over; the marker is valid and
   assert.deepStrictEqual(AN.validateShape(a), []);
   assert.strictEqual(AN.forEngine(a).legend._round_done, true);
   assert.ok(AN.validateShape({ format: AN.FORMAT, legend: { _round_done: 'yes' } }).length);
-  const main = src('main.js');
-  assert.match(main, /one_round[\s\S]{0,200}AN\.roundDone\(readAnswers\(projectId\), /);
+  // The IPC handoff, busy failure and revision isolation are exercised in revision.test.js.
 });
 
 test('after the one round the draw goes straight to the edit file; it never stops for recovery questions', () => {
@@ -127,7 +129,7 @@ test('integ10 item 2: the round record of the page reaches the result: asked, an
   assert.deepStrictEqual(a.legend._round_cards, ['c1', 'c2']);
   assert.deepStrictEqual(AN.validateShape(a), []);
   assert.deepStrictEqual(AN.forEngine(a).legend._round_cards, ['c1', 'c2']);
-  assert.match(src('main.js'), /AN\.roundDone\(readAnswers\(projectId\), \(qdoc\.cards \|\| \[\]\)\.map\(\(c\) => c\.id\)\)/);
+  // revision.test.js verifies that the per-run answers snapshot holds the page IDs.
   const L = { status: 'COMPLETE-WITH-ASSUMPTIONS', headline: '', items: [], one_round: { asked: 25, answered: 12, skipped: 13, not_asked: 4, assumed: 17, round_done: true } };
   for (const lang of ['ar', 'en']) {
     const p = page(lang);
@@ -196,4 +198,16 @@ test('integ10 item 5: plural forms of the one-round counts', () => {
     for (const f of ['i18n.js', 'questions.js']) p.load(f);
     assert.match(p.win.MGQuestions.notAskedText(n), re);
   }
+});
+
+test('new edit jobs have the unique-line helper and existing runs retain their earlier bundle', () => {
+  const recalc = feed.more_bundles.filter((b) => b.name === 'medgas-recalc');
+  for (const version of ['0.3.1', '0.3.2']) {
+    const item = recalc.find((b) => b.version === version);
+    assert.ok(item && item.file === 'bundles/medgas-recalc-' + version + '.zip');
+    const bytes = fs.readFileSync(path.join(__dirname, '..', '..', item.file));
+    assert.strictEqual(bytes.length, item.bytes);
+    assert.strictEqual(require('node:crypto').createHash('sha256').update(bytes).digest('hex'), item.sha256);
+  }
+  assert.strictEqual(recalc.find((b) => b.version === '0.3.2').min_app, feed.app.latest);
 });

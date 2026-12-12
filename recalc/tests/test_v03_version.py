@@ -1,4 +1,4 @@
-"""0.3: the package says its own version in one way everywhere, and the release ZIP is built the same way every time."""
+"""0.3.2: the package says its own version in one way everywhere, and the release ZIP is built the same way every time."""
 import importlib.util
 import zipfile
 from pathlib import Path
@@ -11,9 +11,9 @@ BUILDER = ROOT / "tools" / "build_bundle.py"
 
 def test_version_is_0_3_everywhere():
     import medgas_recalc
-    assert (ROOT / "VERSION").read_text().strip() == "0.3"
-    assert medgas_recalc.VERSION.startswith("MedGas-Recalc 0.3")
-    assert (ROOT / "README.md").read_text().startswith("# MedGas-Recalc 0.3")
+    assert (ROOT / "VERSION").read_text().strip() == "0.3.2"
+    assert medgas_recalc.VERSION.startswith("MedGas-Recalc 0.3.2")
+    assert (ROOT / "README.md").read_text().startswith("# MedGas-Recalc 0.3.2")
 
 
 def _builder():
@@ -38,9 +38,9 @@ def test_the_release_zip_is_reproducible_and_has_the_layout_of_0_2(tmp_path):
     names = zipfile.ZipFile(a1).namelist()
     assert names == sorted(names)
     top = {n.split("/")[0] for n in names}
-    assert top == {"MedGas-Recalc-0.3"}
+    assert top == {"MedGas-Recalc-0.3.2"}
     for must in ("README.md", "VERSION", "medgas_recalc/api.py", "medgas_recalc/project.py", "medgas_recalc/ENGINEER_RULES_AR.md",
                  "tests/conftest.py", "tests/test_v03_auto_planned.py", "docs/2026-12-06-recalc-design-and-plan.md"):
-        assert f"MedGas-Recalc-0.3/{must}" in names, must
+        assert f"MedGas-Recalc-0.3.2/{must}" in names, must
     assert not any("__pycache__" in n or n.endswith(".pyc") for n in names)
     assert not any("/tools/" in n for n in names)

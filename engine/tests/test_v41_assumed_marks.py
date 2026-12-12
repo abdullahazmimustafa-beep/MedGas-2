@@ -216,7 +216,8 @@ def test_a_clean_marked_drawing_has_no_assumption_and_the_same_calculation(tmp_p
     r = run_job(SAMPLE, tmp_path / "job", unit="m", mode="auto")
     assert r["outlets"]["routed"] == r["outlets"]["marked"] == 8
     assert not [x for x in r["for_engineer"] if x.get("code") == "I-ASSUMED"]
-    assert _sha(tmp_path / "job" / "calculation.json") == "5afadf958220a67f"
+    from test_corrected_calcs_sample import assert_marked_calculation
+    assert_marked_calculation(tmp_path / "job" / "calculation.json")
     assert _sha(tmp_path / "job" / "network.json") == "46c4d4a6104ca62a"
     assert "MG-CHECK-ASSUMED" not in ezdxf.readfile(r["files"]["dxf"]).layers
     assert json.loads((tmp_path / "job" / "equipment.json").read_text())["assumed"] == []

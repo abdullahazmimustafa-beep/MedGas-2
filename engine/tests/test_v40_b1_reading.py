@@ -244,18 +244,19 @@ def _sha(p):
 
 
 def test_marked_sample_gives_the_same_engineering_results_as_before_b1(tmp_path):
-    """Pinned before the B1 change (engine 4.0 at 06ced95): network and calculation of the CI sample's equipment run."""
+    """Keep the original network and check sizing and outlet drops against the current calculation contract."""
     from medgas_architect.api import run_job
     r = run_job(SAMPLE, tmp_path / "job", unit="m", mode="auto")
     assert r["mode"] == "equipment" and r["outlets"]["routed"] == r["outlets"]["marked"] == 8
     assert _sha(tmp_path / "job" / "network.json") == "46c4d4a6104ca62a"
-    assert _sha(tmp_path / "job" / "calculation.json") == "5afadf958220a67f"
+    from test_corrected_calcs_sample import assert_marked_calculation
+    assert_marked_calculation(tmp_path / "job" / "calculation.json")
 
 
 def test_marked_drawing_with_unknown_room_names_gives_the_same_results_as_before_b1(tmp_path):
     """The CI sample with its bed rooms renamed to words no vocabulary reads, pinned before the B1 change (engine 4.0
     at 06ced95). In equipment mode the units are the engineer's marks; an unknown room name must not change the
-    network or the calculation that equipment mode gave before."""
+    network. Verify the documented ward fallback and the corrected terminal drops."""
     from medgas_architect.api import run_job
     doc = ezdxf.readfile(str(SAMPLE))
     for e in doc.modelspace().query("TEXT"):
@@ -266,4 +267,5 @@ def test_marked_drawing_with_unknown_room_names_gives_the_same_results_as_before
     r = run_job(renamed, tmp_path / "job", unit="m", mode="auto")
     assert r["mode"] == "equipment" and r["outlets"]["routed"] == r["outlets"]["marked"] == 8
     assert _sha(tmp_path / "job" / "network.json") == "46c4d4a6104ca62a"
-    assert _sha(tmp_path / "job" / "calculation.json") == "02546517c40e407f"
+    from test_corrected_calcs_sample import assert_marked_calculation
+    assert_marked_calculation(tmp_path / "job" / "calculation.json", renamed=True)

@@ -1,7 +1,8 @@
-"""Intensive tests on a real finished run (Al-Warith by default): what an engineer does to the edit file, done by
-code, and what the package must answer. Skipped when the run is not on this machine.
+"""Edit a finished run and verify the network response.
 
-    MEDGAS_RUN=<run folder> MEDGAS_ARCH=<architect dxf> pytest tests/test_real_run.py
+A source checkout generates synthetic wards unless the engineer provides both
+MEDGAS_RUN and MEDGAS_ARCH for a trusted, locally created run and its input DXF.
+The same test assertions apply to both inputs.
 """
 import copy
 import json
@@ -13,20 +14,33 @@ from pathlib import Path
 
 import pytest
 
-RUN = Path(os.environ.get("MEDGAS_RUN", "/home/claude/rx/work/warith/run1"))
-ARCH = Path(os.environ.get("MEDGAS_ARCH", "/home/claude/rx/work/warith/warith_input.dxf"))
-pytestmark = pytest.mark.skipif(not (RUN / "state.pkl").exists() or not ARCH.exists(), reason="real run not available")
+def _input_pair(tmp_path_factory):
+    run = os.environ.get("MEDGAS_RUN")
+    drawing = os.environ.get("MEDGAS_ARCH")
+    if run is not None or drawing is not None:
+        if not run or not drawing:
+            pytest.fail("Provide both MEDGAS_RUN and MEDGAS_ARCH.")
+        if not (Path(run) / "state.pkl").is_file() or not Path(drawing).is_file():
+            pytest.fail("The selected finished run or its input drawing is missing.")
+        return Path(run), Path(drawing)
+    import runpy
+    helper = Path(__file__).resolve().parents[1] / "tools" / "run_synthetic_control.py"
+    if not helper.is_file():
+        pytest.skip("Use a source checkout or provide MEDGAS_RUN and MEDGAS_ARCH.")
+    prepare = runpy.run_path(str(helper))["prepare"]
+    return prepare(tmp_path_factory.mktemp("generated-wards"))
 
 
 @pytest.fixture(scope="module")
 def ctx(tmp_path_factory):
     from medgas_recalc import run, project as PJ, dxf_io
-    loaded = PJ.load_run(RUN)
+    run_dir, drawing = _input_pair(tmp_path_factory)
+    loaded = PJ.load_run(run_dir)
     d = tmp_path_factory.mktemp("edit")
     edit = d / "EDIT.dxf"
     state, P, N, book = loaded
     anchors = PJ.anchors_by_floor(state, P, N)
-    info = dxf_io.export_edit(ARCH, edit, state["f"], N, anchors)
+    info = dxf_io.export_edit(drawing, edit, state["f"], N, anchors)
     routes, marks = dxf_io.read_edit_file(edit)
     base = run.analyse(loaded, routes, marks)[0]
     return {"loaded": loaded, "edit": edit, "routes": routes, "marks": marks, "base": base, "anchors": anchors, "info": info, "dir": d, "f": state["f"]}

@@ -33,20 +33,30 @@ def export_excel(path, state, plan, net, calc, validation, meta):
     from ..legacy.medgas import approved as AP
     wb = Workbook(); wb.remove(wb.active)
     dem = {x.id: x for x in state["demands"]}
-    provisional = meta.get("provisional_reasons", [])
+    provisional = list(meta.get("provisional_reasons") or [])
+    source = plan.get("source") or {}
+    if source.get("provisional"):
+        provisional.append("Provisional source. Plant-to-riser loss is not established.")
+    incomplete = [g for g, gv in calc["gases"].items() if gv.get("pressure_state") == "incomplete"]
+    if incomplete:
+        provisional.append("Incomplete pressure checks for " + ", ".join(incomplete) + ". See Audit.")
     # Summary
     rows = [["Package", meta.get("package")], ["Input drawing", meta.get("input")], ["Run", meta.get("run")],
             ["Status", "PROVISIONAL — engineer approval required" if provisional else "calculated"],
             ["Why provisional", "; ".join(provisional) or "-"], [], ["Gas", "Index path length (m)", "Index path loss", "Worst path loss", "Limit", "Unit", "Within limit", "Sections", "Connected terminals"]]
-    ws = _sheet(wb, "Summary", ["Item", "Value", "", "", "", "", "", "", ""], rows, [22, 24, 16, 16, 10, 8, 14, 10, 14])
+    ws = _sheet(wb, "Summary", ["Item", "Value", "", "", "", "", "", "", ""], rows, [22, 46, 18, 18, 10, 8, 20, 10, 22])
     for g, gv in calc["gases"].items():
         ip, wp = gv.get("index_path") or {}, gv.get("worst_path") or {}
-        within = (wp.get("total") is not None and gv["limit"] is not None and wp["total"] <= gv["limit"]) if gv["pressure"] else None
+        within = wp.get("within_limit")
+        if within is not False and gv.get("pressure_state") == "incomplete":
+            within = None
+        verdict = "n/a (flow only, Q12)" if not gv["pressure"] else {True: "YES", False: "NO", None: "NOT JUDGED"}[within]
         ws.append([g, ip.get("length_m"), ip.get("total"), wp.get("total"), gv["limit"], gv["unit"],
-                   "n/a (flow only, Q12)" if not gv["pressure"] else ("YES" if within else "NO"), len(gv["rows"]),
-                   len(gv.get("terminals", [])) if gv["pressure"] else "-"])
+                   verdict, len(gv["rows"]), len(gv.get("terminals", [])) if gv["pressure"] else "-"])
         if gv["pressure"]:
-            ws.cell(ws.max_row, 7).fill = GOOD if within else BAD
+            ws.cell(ws.max_row, 7).fill = {True: GOOD, False: BAD, None: WARN}[within]
+    if source.get("provisional"):
+        ws.append(["Provisional source", source.get("basis") or "Plant-to-riser section not established"])
     ws.append([])
     iv = validation.get("independent")
     if iv:
@@ -65,6 +75,7 @@ def export_excel(path, state, plan, net, calc, validation, meta):
     # Flow
     frows = []
     totals = {}
+    missing = {}
     for z in plan["zones"]:
         for g in z["gases"]:
             n = _zone_n(z, g, dem)
@@ -75,7 +86,11 @@ def export_excel(path, state, plan, net, calc, validation, meta):
                 prov = "provisional formula" if rule.get("status") == "provisional" else ""
             except KeyError as e:
                 q, formula, prov = None, "no approved formula", str(e)
-            totals[g] = totals.get(g, 0) + (q or 0)
+            totals.setdefault(g, 0.0)
+            if q is None:
+                missing.setdefault(g, []).append(z["id"])
+            else:
+                totals[g] += q
             frows.append([z["floor_name"], z["id"], z["department"], g, n, formula, q,
                           "; ".join(x for x in [prov, "demands proposed, not confirmed" if any(dem[d_].status != "confirmed_required" for d_ in z["demands"]) else ""] if x)])
     ws = _sheet(wb, "Flow", ["Floor", "Zone (AVSU)", "Department", "Gas", "n (units the gas reaches)", "Formula (L/min)", "Design flow (L/min)", "Note"],
@@ -85,7 +100,12 @@ def export_excel(path, state, plan, net, calc, validation, meta):
             row[7].fill = WARN
     ws.append([]); ws.append(["", "", "", "Plant total per gas = sum of zone flows (Mohammed's method)"])
     for g, t in sorted(totals.items()):
-        ws.append(["", "", "", g, "", "", round(t, 2)])
+        reason = ""
+        if g in missing:
+            reason = f"Known subtotal {t:g} L/min. Missing formula for " + ", ".join(missing[g])
+        ws.append(["", "", "", g, "", "", "UNKNOWN" if reason else round(t, 2), reason])
+        if reason:
+            ws.cell(ws.max_row, 7).fill = WARN
     # Pressure per gas (index path) and Sections
     for g, gv in calc["gases"].items():
         if not gv["pressure"] or not gv.get("index_path"):
@@ -93,15 +113,22 @@ def export_excel(path, state, plan, net, calc, validation, meta):
         ids = gv["index_path"]["rows"]
         byid = {r["id"]: r for r in gv["rows"]}
         prow = [[byid[i]["id"], byid[i]["from"], byid[i]["to"], byid[i]["floor"], byid[i]["drawn_m"], byid[i]["floors_crossed"],
-                 byid[i]["unit_kind"] or ("NOT INCLUDED" if byid[i].get("terminal") else ""), byid[i]["design_m"], byid[i]["flow_lpm"], byid[i]["diameter_mm"], byid[i]["drop"]] for i in ids]
+                 byid[i]["unit_kind"] or ("NOT INCLUDED" if byid[i].get("terminal") else ""), byid[i]["design_m"], byid[i]["flow_lpm"], byid[i].get("diameter_mm"), byid[i].get("drop_exact", byid[i]["drop"])] for i in ids]
         ws = _sheet(wb, f"Pressure-{g}", ["Section", "From", "To", "Floor", "Drawn length (m)", "Floors crossed", "Unit drop", "Design length (m)",
-                                          "Flow (L/min)", "Diameter (mm)", f"Loss ({gv['unit']})"], prow, [10, 22, 22, 6, 12, 9, 10, 12, 11, 11, 11])
+                                          "Flow (L/min)", "Diameter (mm)", f"Loss ({gv['unit']})"], prow, [18, 32, 22, 8, 16, 12, 18, 14, 14, 14, 18])
         n = ws.max_row
-        ws.append(["TOTAL", f"index path to {gv['index_path']['demand']}", "", "", "", "", "", f"=SUM(H2:H{n})", "", "", f"=SUM(K2:K{n})"])
+        loss = (f'=IF(COUNT(K2:K{n})={len(ids)},SUM(K2:K{n}),"UNKNOWN")'
+                if ids and gv["index_path"]["total"] is not None else "UNKNOWN")
+        ws.append(["TOTAL", f"index path to {gv['index_path']['demand']}", "", "", "", "", "", f"=SUM(H2:H{n})", "", "", loss])
         ws.append(["LIMIT", "", "", "", "", "", "", "", "", "", gv["limit"]])
         ws.append(["WORST PATH", gv["worst_path"]["demand"], "", "", "", "", "", gv["worst_path"]["length_m"], "", "", gv["worst_path"]["total"]])
         for c in ws[n + 1]:
             c.font = Font(bold=True)
+        for cells in ws.iter_rows(min_row=2, max_row=n+1, min_col=11, max_col=11):
+            cells[0].number_format = "0.0000######"
+        if gv.get("pressure_state") == "incomplete":
+            ws.append(["NOT JUDGED", "Some pressure checks are incomplete. See Audit."])
+            ws.cell(ws.max_row, 1).fill = WARN
     srows = []
     for g, gv in calc["gases"].items():
         for r in gv["rows"]:
@@ -124,11 +151,14 @@ def export_excel(path, state, plan, net, calc, validation, meta):
         row[7].fill = GOOD if st == "correctly connected" else (BAD if st in ("unconnected", "invalid connection", "blocked by a constraint") else WARN)
     # Audit
     arows = [[k, v] for k, v in meta.get("audit", [])]
+    for g, gv in calc["gases"].items():
+        arows.extend([f"{g} pressure", reason] for reason in gv.get("not_judged_because", ()))
+        arows.extend([f"{g} sizing", reason] for reason in gv.get("sizing_failures", ()))
     if any(r.get("terminal") and not r.get("unit_kind") for gv in calc["gases"].values() for r in gv["rows"]):
         # v3.2: an unknown drop is said, not shown as an empty cell that reads like zero
         arows.append(["Drop to the outlets", "NOT INCLUDED in the design lengths of the sections that end at a unit marked 'NOT INCLUDED' "
-                      "(Pressure sheets, column 'Unit drop'): the pipe level and the outlet level of this project are not set. "
-                      "The pressure margin shown is therefore larger than the real one; the engineer adds the drop or sets the levels."])
+                      "(Pressure sheets, column 'Unit drop'). The terminal type is unknown or conflicting. "
+                      "Design lengths are lower bounds. Confirm the terminal type before judging these paths."])
     _sheet(wb, "Audit", ["Item", "Detail"], arows, [32, 120])
     from .dxf_out import _plan_code
     chk = meta.get("check")

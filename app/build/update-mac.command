@@ -11,8 +11,8 @@ FIRST_STAGE="../MedGas-Desktop/MedGas-mac-arm64-stage.tar.gz"
 [ -f "$STAGE_TGZ" ] || { [ -f "$FIRST_STAGE" ] && STAGE_TGZ="$FIRST_STAGE"; }
 [ -f "$STAGE_TGZ" ] || stop "Missing MedGas2-mac-arm64-stage.tar.gz beside this script (or $FIRST_STAGE)."
 [ -f "$PACK" ] || stop "Missing $PACK beside this script."
-WORK="$HOME/Library/Caches/MedGas2Build"
-rm -rf "$WORK"; mkdir -p "$WORK/dmg" "$WORK/pack" || stop "Cannot create the work folder."
+WORK=$(mktemp -d "$HOME/Library/Caches/MedGas2Build.XXXXXXXX") || stop "Cannot stage the update."
+mkdir -p "$WORK/dmg" "$WORK/pack" || stop "Cannot create the work folder."
 echo "1/5 Unpacking…"
 tar xzf "$STAGE_TGZ" -C "$WORK/dmg" || stop "Unpack failed."
 tar xzf "$PACK" -C "$WORK/pack" || stop "Update pack could not be unpacked."
@@ -35,18 +35,27 @@ $PB -c "Set :CFBundleIconFile medgas.icns" "$PL" 2>/dev/null || $PB -c "Add :CFB
 xattr -cr "$APP" 2>/dev/null; touch "$APP"
 echo "3/5 Signing (ad hoc)…"
 find "$R/python" -type f \( -name "*.so" -o -name "*.dylib" -o -path "*/bin/python3*" \) -exec codesign --force --sign - {} \; >/dev/null 2>&1
-if codesign --force --deep --sign - "$APP" 2> "$WORK/codesign.log"; then echo "   signed."; else echo "   WARNING: signing reported a problem:"; cat "$WORK/codesign.log"; fi
+codesign --force --deep --sign - "$APP" 2> "$WORK/codesign.log" || { cat "$WORK/codesign.log"; stop "Application signing failed."; }
+codesign --verify --deep --strict "$APP" || stop "Application signature verification failed."
 echo "4/5 Start-up test of the embedded Python and the three packages…"
-"$R/python/bin/python3" -B -c "import ezdxf, shapely, networkx, numpy, scipy, openpyxl, anthropic; print('   libraries OK')" || echo "   WARNING: a library failed to load. Send this window's text to the developer."
+"$R/python/bin/python3" -B -c "import ezdxf, shapely, networkx, numpy, scipy, openpyxl, anthropic; print('   libraries OK')" || stop "A library failed to load. The current installation was not changed."
 [ -f "$WORK/pack/check_pack.py" ] || stop "The update pack has no check_pack.py: make it with app/build/make-pack.sh."
 "$R/python/bin/python3" -B "$WORK/pack/check_pack.py" "$R/app" --bundles "$R/bundles" --feed "$WORK/pack/updates.json" || stop "The application is incomplete (files listed above): not building."
 ls "$R/bundles" | sed 's/^/   package: /'
 echo "5/5 Building the DMG…"
 ln -s /Applications "$WORK/dmg/Applications"
-DMG="MedGas2-$VERSION-mac-arm64.dmg"; rm -f "$DMG"
-if hdiutil create -volname "MedGas 2" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG" >/dev/null; then
-  echo; echo "DONE: $(pwd)/$DMG"; echo "Quit MedGas 2 if it is open, open the DMG, drag MedGas 2 to Applications and choose Replace."; open "$DMG"
-else echo "DMG creation failed."; fi
-rm -rf "$WORK/pack"
-rm -f "$WORK/dmg/Applications"; (cd "$WORK/dmg" && tar czf "$OLDPWD/MedGas2-mac-arm64-stage.tar.gz" "MedGas 2.app") && echo "Saved MedGas2-mac-arm64-stage.tar.gz for the next build."
+DMG="MedGas2-$VERSION-mac-arm64.dmg"
+TEMP_DIR=$(mktemp -d "$PWD/.medgas-release.XXXXXXXX") || stop "Cannot prepare an atomic update."
+trap 'rm -rf "$TEMP_DIR"' EXIT
+hdiutil create -volname "MedGas 2" -srcfolder "$WORK/dmg" -ov -format UDZO "$TEMP_DIR/$DMG" >/dev/null || stop "DMG creation failed."
+hdiutil verify "$TEMP_DIR/$DMG" >/dev/null || stop "DMG verification failed."
+rm -f "$WORK/dmg/Applications"
+tar czf "$TEMP_DIR/stage.tar.gz" -C "$WORK/dmg" "MedGas 2.app" || stop "Stage creation failed."
+gzip -t "$TEMP_DIR/stage.tar.gz" || stop "Stage integrity check failed."
+tar tzf "$TEMP_DIR/stage.tar.gz" >/dev/null || stop "Stage archive cannot be read."
+mv -f "$TEMP_DIR/stage.tar.gz" "MedGas2-mac-arm64-stage.tar.gz" || stop "Could not save the new stage."
+mv -f "$TEMP_DIR/$DMG" "$DMG" || stop "Could not publish the DMG."
+rm -rf "$WORK"
+echo "DONE: $(pwd)/$DMG"
+open "$DMG"
 read -r -p "Press Return to close."

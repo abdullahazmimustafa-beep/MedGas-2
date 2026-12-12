@@ -114,8 +114,16 @@ def export_edit(arch, out, f, N, anchors):
         segs = [(tuple(a), tuple(b)) for e in N.floors[fid]["edges"] for a, b in zip(e["pts"], e["pts"][1:])]
         r = build(segs, anchors.get(fid, []), f, C.HEAL_M, C.NEAR_M, C.MIN_PIECE_M)
         joined += sum(1 for x in r["notices"] if x["code"] == "GAP_JOINED")
+        # An inline outlet has a terminal record and a through-run record
+        # for the same pipe. Keep both in the reader, but draw it only once.
+        drawn = set()
         for e in r["edges"]:
-            msp.add_line(e["pts"][0], e["pts"][1], dxfattribs={"layer": C.ROUTE_LAYER, "color": C.EXISTING_ROUTE_COLOUR})
+            a, b = map(tuple, e["pts"])
+            key = (a, b) if a <= b else (b, a)
+            if key in drawn:
+                continue
+            drawn.add(key)
+            msp.add_line(a, b, dxfattribs={"layer": C.ROUTE_LAYER, "color": C.EXISTING_ROUTE_COLOUR})
             n_lines += 1
     piped = {e["demand"] for fn in N.floors.values() for e in fn["edges"] if e["level"] == "terminal" and e.get("demand")}
     layer_of = {"outlet": C.OUTLET_LAYER, "box": C.BOX_LAYER, "riser": C.RISER_LAYER, "source": C.SOURCE_LAYER}

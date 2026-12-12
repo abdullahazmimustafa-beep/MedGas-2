@@ -7,4 +7,4 @@ drawing export, validation and workbook by import, so there is one copy of every
 It never changes a route. It joins only gaps smaller than a stated tolerance, says where, and stops with a list
 of problems when the drawing cannot be read without guessing.
 """
-VERSION = "MedGas-Recalc 0.3-experiment"
+VERSION = "MedGas-Recalc 0.3.2-experiment"

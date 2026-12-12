@@ -184,7 +184,7 @@ def check_rules(book, state, plan, net, iv=None, calc=None):
                 else:
                     gov = [x for x in rows if x.get("min_rule") == r.id]
                     small = [x["id"] for x in gov if x.get("diameter_mm") and x["diameter_mm"] < r.params["diameter_mm"]]
-                    over = [x["id"] for x in rows if x.get("expected_max_rule") == r.id and x.get("diameter_mm", 0) > x["expected_max_mm"]]
+                    over = [x["id"] for x in rows if x.get("expected_max_rule") == r.id and x.get("diameter_mm") is not None and x.get("expected_max_mm") is not None and x["diameter_mm"] > x["expected_max_mm"]]
                     st = "FAIL" if small else ("REVIEW" if over else ("PASS" if gov else "NOT CHECKED"))
                     note = ""
                     hb = calc.get("hospital_beds") or {}
@@ -194,6 +194,9 @@ def check_rules(book, state, plan, net, iv=None, calc=None):
                             st = "UNVERIFIED"
                     res.update(status=st, measured=(f"sets the minimum of {len(gov)} sections" if gov else "no section meets the rule's conditions")
                                + (f"; {len(over)} sections larger than the expected {r.params['expected_max_mm']} mm (pressure sizing)" if over else "") + note)
+                unavailable = sum(x.get("diameter_mm") is None for x in rows)
+                if unavailable and res["status"] != "FAIL":
+                    res.update(status="UNVERIFIED", measured=f"{unavailable} of {len(rows)} sections have no verified diameter")
         elif r.type == "terminal.theatre_pendants":
             pt = plan.get("pendant_table") or {}
             if not pt.get("applied"):

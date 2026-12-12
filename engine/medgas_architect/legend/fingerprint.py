@@ -39,16 +39,7 @@ def _ring(e):
     """The outline points of a hatch in the drawing's coordinates. A hatch stores its outline in its own plane (OCS):
     with the extrusion (0, 0, -1) that plane is mirrored, and the stored x is the negative of the drawn x."""
     from ..understand.extract import _hatch_ring
-    ring = _hatch_ring(e)
-    if not ring:
-        return []
-    try:
-        if e.dxf.extrusion.z < 0:
-            ocs = e.ocs()
-            return [(w.x, w.y) for w in (ocs.to_wcs((p[0], p[1], 0.0)) for p in ring)]
-    except Exception:
-        pass
-    return list(ring)
+    return _hatch_ring(e) or []
 
 
 def _walk(entities, depth, state, limit):
@@ -60,13 +51,18 @@ def _walk(entities, depth, state, limit):
         if t == "INSERT":
             state["nested"].add(e.dxf.name)
             if depth >= MAX_DEPTH:
-                continue
-            try:
-                children = list(e.virtual_entities())
-            except Exception:
                 state["unreadable"] += 1
                 continue
-            yield from _walk(children, depth + 1, state, limit)
+            from ..understand.extract import child_entities, insert_occurrences
+            for instance, _ in insert_occurrences(e):
+                try:
+                    children = [child for child, _ in child_entities(instance)]
+                except Exception:
+                    state["unreadable"] += 1
+                    continue
+                yield from _walk(children, depth + 1, state, limit)
+                if state["over"]:
+                    return
             continue
         state["n"] += 1
         if limit is not None and state["n"] > limit:
@@ -79,6 +75,7 @@ def of_entities(entities, limit=None):
     from ..understand.extract import _entity_points_segments, obb_of
     state = {"n": 0, "over": False, "nested": set(), "unreadable": 0}
     types, texts, pts, n_geo = {}, [], [], 0
+    geometry = []
     for e in _walk(entities, 0, state, limit):
         t = e.dxftype()
         types[t] = types.get(t, 0) + 1
@@ -94,6 +91,7 @@ def of_entities(entities, limit=None):
         if p:
             n_geo += 1
             pts += p
+            geometry.append((t, p))
     if state["over"]:
         return None
     if len(pts) >= 2:
@@ -102,7 +100,23 @@ def of_entities(entities, limit=None):
         lo = sh = 0.0
     return {"types": dict(sorted(types.items())), "texts": sorted(texts), "nested": sorted(state["nested"]),
             "size": [round(float(lo), 4), round(float(sh), 4)], "aspect": round(lo / sh, 4) if sh > 1e-12 else None,
-            "n_geometry": n_geo}
+            "n_geometry": n_geo, "incomplete": bool(state["unreadable"]),
+            "layout": _layout_digest(geometry, pts, lo) if pts and lo > 0 else None}
+
+
+def _layout_digest(geometry, points, length):
+    """Keep internal geometry for conservative cross-drawing reuse, separate from product matching.
+
+    Normalize translation and uniform scale. Round to one millionth of the long side so
+    conversion noise does not split an identical definition. Preserve primitive boundaries.
+    A changed orientation inside the definition may require a new confirmation.
+    """
+    import hashlib
+    import json
+    x0, y0 = min(x for x, y in points), min(y for x, y in points)
+    rows = sorted((kind, [(round((x - x0) * 1e6 / length), round((y - y0) * 1e6 / length))
+                          for x, y in ps]) for kind, ps in geometry)
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
 
 
 def of_block(doc, name, limit=None):

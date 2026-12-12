@@ -69,20 +69,16 @@ def _gas_layers(doc, gases, style):
     return out
 
 
-_OUT = {}
-
-
 def _clear(sp, x, y):
     """True where a pipe may be drawn: a cell of the building (a room region or other inside space) that is not a
     wall, not structure and not a region read as outside. Same reading as the routing grid's."""
     c = int((x - sp.origin[0]) // sp.cell); r = int((y - sp.origin[1]) // sp.cell)
     if not (0 <= r < sp.inside.shape[0] and 0 <= c < sp.inside.shape[1]):
         return False
-    if id(sp) not in _OUT:
-        _OUT[id(sp)] = {int(k[1:]) for k, v in sp.regions.items() if getattr(v, "kind", None) in ("outside", "exterior")}
     lab = int(sp.labels[r, c])
-    occupied = bool(sp.inside[r, c]) or lab > 0
-    return occupied and lab not in _OUT[id(sp)] and not bool(sp.barrier[r, c]) and not bool(sp.structure[r, c])
+    region = sp.regions.get(f"R{lab}")
+    inside = (bool(sp.inside[r, c]) or lab > 0) and getattr(region, "kind", None) not in ("outside", "exterior")
+    return inside and not bool(sp.barrier[r, c]) and not bool(sp.structure[r, c])
 
 
 def fitted_offset(sp, xy, off, scales=(1.0, 0.5, 0.25, 0.0)):
@@ -199,6 +195,34 @@ def tail_length(riser):
     return math.dist(riser["xy"], (sum(p[0] for p in c) / len(c), sum(p[1] for p in c) / len(c)))
 
 
+def drawing_offsets(state, net):
+    """Resolve drawing offsets once per node, using identical rules for inspection and export."""
+    f = state["f"]
+    spaces = state.get("spaces") or {}
+
+    from ..generate.router import _node
+
+    _fit = resolve_offsets({fid: fn["edges"] for fid, fn in net.floors.items()}, net.gas_offsets,
+                           fit=lambda fid, p, g: fitted_offset(spaces.get(fid), p, net.gas_offsets[g]), tol=0.005 / f, node=_node)
+
+    def goff(fid, p, g):
+        """v3.2: one offset per (floor, network node, gas), used for lines, valve points, ports and riser tails alike.
+        The point is first brought to the network's own node rounding: the riser and AVSU points are stored
+        unrounded, and two spellings of one node must not get two offsets."""
+        k = (fid, _node(p), g)
+        if k not in _fit:
+            _fit[k] = fitted_offset(spaces.get(fid), k[1], net.gas_offsets[g])
+        return _fit[k]
+    return goff
+
+
+def pipe_points(edge, fid, gas, goff):
+    """Actual gas-line vertices, including the final unshifted point of a terminal."""
+    if edge["level"] == "terminal":
+        return terminal_gas_points(edge["pts"], goff(fid, edge["pts"][0], gas))
+    return [(p[0] + off[0], p[1] + off[1]) for p in edge["pts"] for off in (goff(fid, p, gas),)]
+
+
 def export_engineer(arch_path, out_path, state, plan, net, calc, style=None, lineweight_by_diameter=True,
                     label_offset_m=(-0.8, -0.6)):
     import ezdxf
@@ -227,31 +251,14 @@ def export_engineer(arch_path, out_path, state, plan, net, calc, style=None, lin
     if lineweight_by_diameter:
         doc.header["$LWDISPLAY"] = 1
     dia = _segment_diameters(calc, net)
+    goff = drawing_offsets(state, net)
     spaces = state.get("spaces") or {}
-    _fit = {}
-
-    from ..generate.router import _node
-
-    _fit = resolve_offsets({fid: fn["edges"] for fid, fn in net.floors.items()}, net.gas_offsets,
-                           fit=lambda fid, p, g: fitted_offset(spaces.get(fid), p, net.gas_offsets[g]), tol=0.005 / f, node=_node)
-
-    def goff(fid, p, g):
-        """v3.2: one offset per (floor, network node, gas), used for lines, valve points, ports and riser tails alike.
-        The point is first brought to the network's own node rounding: the riser and AVSU points are stored
-        unrounded, and two spellings of one node must not get two offsets."""
-        k = (fid, _node(p), g)
-        if k not in _fit:
-            _fit[k] = fitted_offset(spaces.get(fid), k[1], net.gas_offsets[g])
-        return _fit[k]
     for fid, fn in net.floors.items():
         for e in fn["edges"]:
             for g in e["gases"]:
-                if e["level"] == "terminal":
-                    pts = terminal_gas_points(e["pts"], goff(fid, e["pts"][0], g))
-                    d = dia.get((g, fid, "T", e["demand"]))
-                else:
-                    pts = [(p[0] + o[0], p[1] + o[1]) for p in e["pts"] for o in (goff(fid, p, g),)]
-                    d = dia.get((g, fid, _key(e["pts"])))
+                pts = pipe_points(e, fid, g, goff)
+                key = (g, fid, "T", e["demand"]) if e["level"] == "terminal" else (g, fid, _key(e["pts"]))
+                d = dia.get(key)
                 for p, q in zip(pts, pts[1:]):
                     if math.dist(p, q) > 1e-9:
                         ln = msp.add_line(p, q, dxfattribs={"layer": gl[g]})
@@ -279,7 +286,8 @@ def export_engineer(arch_path, out_path, state, plan, net, calc, style=None, lin
                            close=True, dxfattribs={"layer": "MGA-AVSU"})
         msp.add_text(f"AVSU {z['id']} {z['department']} {'/'.join(z['gases'])}", height=th, dxfattribs={"layer": "MGA-AVSU"}).set_placement((x - 0.3 / f, y + 0.3 / f))
         for g in z["gases"]:
-            if g in net.gas_offsets:
+            # The pipe can pass the box without an installed valve for that gas.
+            if g in net.gas_offsets and g not in z.get("gases_past_box", ()):
                 dx, dy = goff(z["floor"], (x, y), g)
                 msp.add_point((x + dx, y + dy), dxfattribs={"layer": "MGA-VALVE"})
                 msp.add_text(f"V {z['id']} {g}", height=th, dxfattribs={"layer": "MGA-VALVE"}).set_placement((x + dx, y + dy))

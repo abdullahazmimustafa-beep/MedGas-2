@@ -565,7 +565,7 @@
       code: i.code || '', where: Array.isArray(i.where_m) ? i.where_m.slice() : null }));
     const vr = L.visual_reading || null;
     const visual = vr && vr.status === 'not run' ? (/no API key|no engineering provider/i.test(String(vr.reason || '')) ? tr('القراءة البصرية لم تُشغَّل: لا مفتاح API.') : tr('القراءة البصرية لم تُشغَّل.'))
-      : vr && vr.status === 'run' ? tr('شُغّلت القراءة البصرية: اقتراحاتها معلَّمة في الأسئلة ولا يُستعمل منها شيء بلا جوابك.') : '';
+      : vr && vr.status === 'run' ? (L.one_round ? tr('اقتراحات القراءة البصرية معلّمة للمراجعة. راجع الافتراضات المستخدمة في النتيجة.') : tr('شُغّلت القراءة البصرية: اقتراحاتها معلَّمة في الأسئلة ولا يُستعمل منها شيء بلا جوابك.')) : '';
     // engine 5.2: the units by route level (strict rules, through rooms, through a wall, direct line, no pipe) and the one round
     const rl = L.route_levels && typeof L.route_levels === 'object' ? L.route_levels : null;
     const routes = rl ? Object.assign({}, ...['strict', 'room', 'wall', 'direct', 'none', 'no gas'].map((k) => ({ [k]: num(rl[k]) || 0 })), { crossings: num(L.wall_crossings) || 0 }) : null;

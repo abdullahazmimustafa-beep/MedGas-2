@@ -1,4 +1,4 @@
-# MedGas-Recalc 0.3 (experiment)
+# MedGas-Recalc 0.3.2 (experiment)
 
 Recalculates a medical-gas network whose routes the engineer completed or changed by hand. Python only, no agent.
 Independent package: MedGas-Architect (3.1 to 4.0) is imported, never edited or copied; one copy of every table,
@@ -61,3 +61,19 @@ the rule book's sizing for `equipment`, none for `auto-planned` (and no rule boo
 - 0.2 (2026-12-07): edit file colours. Current routes in cyan on MG-ROUTE; new lines ByLayer (magenta); magenta layers
   and entities of the architect's drawing greyed in the copy only. Reading and calculation unchanged.
 - 0.1 (2026-12-06): first release.
+
+## Running the edit tests
+
+In a full checkout, run `python -m pytest recalc/tests`. The 31 edit cases build
+a separate synthetic five-zone network by default. For an audited field run,
+set both MEDGAS_RUN and MEDGAS_ARCH to a trusted local run folder and its
+matching architectural DXF. State files can contain executable Python data.
+Use only locally generated, trusted inputs. Missing selected files fail the
+fixture. A usable input needs long terminal branches on the same valve zone,
+more than one zone on a floor and enough independent segments for overlap tests.
+Do not treat fixture preconditions as engineering verdicts.
+
+Release 0.3.2 writes coincident endpoint pairs only once per floor in the edit
+DXF, even if a terminal and through-run share the segment. It retains both
+logical records in the reader. Re-export an older edit file from its source run
+before beginning new edits. Retain a separate copy of manual changes.

@@ -207,7 +207,10 @@ def test_cards_about_unanswered_subjects_give_no_item():
 def _job(tmp_path, spec, monkeypatch=None, limits=None, **kw):
     from medgas_architect.api import run_job
     p = tmp_path / "floor.dxf"
-    make_floor(str(p), spec)
+    truth = make_floor(str(p), spec)
+    # These tests isolate wall markers and a forced pressure failure. Supply
+    # the fixture's real source so a missing plant is not another open check.
+    kw.setdefault("project", {"source": {"floor": "F1", "xy": list(truth["source"])}})
     if limits is not None:
         from medgas_architect.calc import calculate as CC
         real = CC.AP.approved_project
@@ -299,9 +302,10 @@ def test_a_clean_marked_drawing_keeps_its_calculation_and_lists_only_its_wall_cr
     assert SAMPLE.read_bytes() == before
     assert r["mode"] == "equipment" and r["outlets"]["routed"] == r["outlets"]["marked"] == 8
     assert _sha(tmp_path / "job" / "network.json") == "46c4d4a6104ca62a"
-    assert _sha(tmp_path / "job" / "calculation.json") == "5afadf958220a67f"
+    from test_corrected_calcs_sample import assert_marked_calculation
+    assert_marked_calculation(tmp_path / "job" / "calculation.json")
     # fix wave (Task 7t F2): the sample's partition crossings needing authorisation are now one item and one marker
-    # each; network and calculation above are unchanged
+    # each; the network hash remains fixed and terminal drops are checked per path
     assert [x["code"] for x in r["for_engineer"] if str(x["id"]).startswith("I-")] == ["I-WALLS"]
     assert r["outlets"]["states"] == {"settled": 8, "assumed": 0, "unknown": 0, "failed": 0}
     circles, texts, layer = _markers(r["files"]["dxf"])

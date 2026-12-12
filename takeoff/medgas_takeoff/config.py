@@ -173,7 +173,6 @@ SOURCE_OPEN_ENDS_MAX = 40    # with no candidate: open pipe ends offered, trunk 
 PICTURE_PLACES_MAX = 30      # pictures per question: every place up to this many; the places beyond are listed with a note
 DECLARED_UNIT_NAME = "engineer-declared unit"   # an open pipe end the engineer answered is a unit without a symbol (provenance: engineer)
 DECLARED_UNIT_TYPES = ("bedhead", "wall_outlet", "pendant")   # asked with the answer: the unit's design length depends on it
-DECLARED_END_M = 0.05       # an answered place is the open end within this distance of it
 UNMARKED_UNIT_NAME = "unmarked pipe ends"   # the name the reader gives a unit drawn as bare pipe ends
 
 
@@ -242,7 +241,6 @@ EVIDENCE = {
     "BED_TOUCH_M": _INHERITED,
     "ATTACH_NOTE_MAX_M": "coordinator decision 2026-12-10, provisional: one aggregated item per gas and floor between 0.08 and 0.30 m (= TOUCH_M); beyond, the per-unit attach question",
     "OPEN_END_IS_UNIT": "coordinator decision 2026-12-11, provisional: integration test of abb69af, a tails layer answered not-gas left four open zone-main ends that were counted as units and gave a false COMPLETE; an open end is a unit only where a terminal symbol stands",
-    "DECLARED_END_M": "coordinator decision 2026-12-11: the answered place is the open end's own coordinate as the question gave it; 0.05 m only absorbs node merging (NODE_TOL_M) and rounding to a drawing unit; no drawing-based spread",
     "SOURCE_OPTIONS_MAX": "a question a person can read at once (the cap that was 10 in the code); not measured on drawings",
     "SOURCE_OPEN_ENDS_MAX": "round 8, provisional: numbered tags a whole-floor picture can still show apart; not measured on drawings",
     "PICTURE_PLACES_MAX": "round 9, provisional: integration test of 1785163 on Al-Warith, the largest questions had 27 places (O2 12 mm size texts) and 22 (MA4 12 mm), 19 dead ends on one floor; 30 covers each with every place pictured; not measured on other drawings",

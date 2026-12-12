@@ -22,8 +22,10 @@ LAYER = "MG-LABEL"
 PAPER_MM = 2.0
 RELATIVE = 0.8
 DEFAULT_M = 0.09
-CHAR_W, LINE_H, GAP = 0.6, 1.4, 0.5          # of the text height: mean character width, line pitch, clear gap to the pipe
-SHIFTS = (0.5, 0.35, 0.65, 0.2, 0.8)         # places along the section, in this order
+# MTEXT exact width keeps each diameter on one line. The height guard covers
+# the default 5/3-height baseline spacing plus descenders for the generated font.
+CHAR_W, LINE_H, GAP = 1.0, 1.75, 0.5
+SHIFTS = (0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9)         # places along the section, in this order
 _SCALE = re.compile(r"\b(?:SCALE|SC\.?|ECHELLE|ÖLÇEK|مقياس)\s*[:=]?\s*1\s*[:/]\s*(\d{2,4})\b", re.I)
 
 
@@ -62,6 +64,7 @@ class _Index:
 
     def __init__(self, cell):
         self.cell, self.grid = max(cell, 1e-9), {}
+        self.large = []
 
     def _keys(self, b):
         c = self.cell
@@ -70,19 +73,27 @@ class _Index:
                 yield (i, j)
 
     def add(self, b):
+        # Keep an oversize insert as one obstacle, independent of its scale.
+        c = self.cell
+        if (b[2] // c - b[0] // c + 1) * (b[3] // c - b[1] // c + 1) > 4096:
+            self.large.append(b)
+            return
         for k in self._keys(b):
             self.grid.setdefault(k, []).append(b)
 
     def hits(self, b):
-        return any(_overlap(b, o) for k in self._keys(b) for o in self.grid.get(k, ()))
+        return (any(_overlap(b, o) for o in self.large) or
+                any(_overlap(b, o) for k in self._keys(b) for o in self.grid.get(k, ())))
 
 
-def place_labels(sections, blocks, th, f):
+def place_labels(sections, blocks, th, f, obstacles=()):
     """sections: [{"key", "a", "b", "text", "half_width"}] (one straight piece per section, drawing units);
     blocks: [(x0, y0, x1, y1)]. Returns placed [{"key", "xy" (lower-left of the text box), "box", "text"}], omitted
     [{"key", "text", "reason"}] and the counts."""
     idx = _Index(8 * th)
     for b in blocks:
+        idx.add(tuple(b))
+    for b in obstacles:
         idx.add(tuple(b))
     for s in sections:
         idx.add(pipe_box(s))
@@ -122,6 +133,7 @@ def draw(msp, doc, res, th, font=None):
         doc.layers.add(LAYER, color=7)
     for p in res["placed"]:
         m = msp.add_mtext(p["text"].replace("\n", "\\P"), dxfattribs={"layer": LAYER, "char_height": th, "attachment_point": 1,
+                                                                        "width": p["box"][2] - p["box"][0],
                                                                         **({"style": font} if font else {})})
         m.set_location((p["box"][0], p["box"][3]))
         m.set_xdata("MEDGAS", [(1000, "label"), (1000, str(p["key"]))])

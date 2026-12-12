@@ -1,8 +1,8 @@
 {
   "format": "medgas-updates/1",
   "app": {
-    "latest": "2.0.0-alpha.9",
-    "notes": "MedGas 2, ninth alpha, with engine 5.2, now the default engine for a new project (4.1 can still be chosen; your existing projects keep their engine). One round of questions: at most 25 picture questions on one page, with \"x of N answered\" and a button \"Skip the rest: use the suggestions\". Then the app draws everything and goes straight to the edit stage. What you did not answer takes the app's suggestion and is marked assumed. Pipes that could not follow the rules are drawn anyway, through rooms, through a wall or as a straight line, on their own layers, so you can move them with the magenta line. The result shows how many units are on each kind of route and how many walls are crossed. No more rounds of questions after a stop. Earlier in 2.0.0-alpha.8: MedGas 2, eighth alpha, with engine 5.1 for a drawing as you received it. Engine 5.1 replaces 5.0 as the experimental choice on New project; projects made with 5.0 keep it. What is new in 5.1: when an API key is set, an AI reading looks at each floor picture, zooms in where it needs, and proposes which areas are corridors (also corridor areas the drawing does not close as rooms, outlined on the picture), where the riser stands, and what an unclear block is. These are only suggestions: each one is marked \"suggested by visual reading\" with what it saw, and nothing is used until you confirm it. Doors are still read by the app itself. Without a key the app works as before and says the visual reading was not run. When a run cannot reach a riser point, a valve box, or a room with no door onto a corridor, it no longer just stops: it asks you new picture questions (move the box to the corridor point shown or keep it for the edit stage; for a room, the door on one of the sides shown, through the next room, a click, or decide at the edit stage), and the stopped page offers to answer them. Stop reasons are shown in Arabic. Grid axis lines are no longer read as walls. Engine 5.1 is not yet proven on a drawing prepared with your legend: check its results. Earlier in 2.0.0-alpha.7: MedGas 2, seventh alpha. Engine 5.0 for a drawing as you received it: pick engine 5.0 when you start a new project (the default engine is unchanged). The app finds your 38 standard blocks in the drawing, or proposes them in the rooms from the room names; it runs the pipes in corridors only and enters each room by its door; it sets sheet frames aside and asks you when it is not sure an outline is one. What it cannot settle it asks as picture questions: the corridors of each floor, the standard block of each kind of room (with the block's own picture), how many patients a bridge or column serves, where the riser serves each floor, and the valve boxes. Nothing it proposes is used until you answer. The results say COMPLETE or INCOMPLETE first and list every unit that misses a gas, with the reason. Pipe sizes are written as readable labels on their own layer, MG-LABEL, that you can turn off. A new page, \"What the app learned\", lists the answers the app keeps for exactly the same case on the next drawing; there you settle a disputed answer or delete one. Engine 5.0 is not yet proven on a real drawing prepared with your legend: check its results. Also in this version: the \"Calculation only\" button on the home page. Load a drawing whose medical-gas pipes are already drawn, confirm the gas and diameter of each pipe layer, answer the picture questions, and get a workbook with the flow and pressure drop of each gas. It stays outside the five project steps."
+    "latest": "2.0.0-alpha.11",
+    "notes": "MedGas 2 alpha.11, engine 5.2.1. Recalc 0.3.2 exports each editable pipe segment once per floor. Export a fresh edit file to use this fix. One round of questions with at most 25 picture questions, then the edit stage. Review every assumed choice and flagged crossing. The \"Calculation only\" button reads pipes already drawn. You confirm the gas and diameter of each pipe layer and review flow and pressure drop per path. \"What the app learned\" lists reusable decisions. Start a new project to test the patch. Existing projects retain their engine. The standard blocks and sheet frames introduced with engine 5.0 continue to be recognised. The goal is corridors only, with exceptions flagged. MG-LABEL carries diameter tags. COMPLETE or INCOMPLETE describe coverage, not approval. Performance on unseen hospitals is not yet proven."
   },
   "bundles": [
     {
@@ -75,6 +75,15 @@
       "bytes": 859705,
       "notes": "5.2 (answered in the application from 2.0.0-alpha.9): the legend mode in one round. The app asks at most 25 picture questions on one page, the ones that decide the most units first. Everything it does not ask takes its suggestion, or its best guess, and is marked ASSUMED and listed. Then it draws a pipe to every unit that has a gas: first by the rules (corridors, rooms by their doors); where that is not possible, through rooms, then through as few walls as possible, then as a straight line from the nearest pipe. These assumed pipes are drawn again on their own layers (MG-ASSUMED-ROOM, MG-ASSUMED-WALL, MG-ASSUMED-DIRECT), every wall crossing is marked and listed, and the run goes straight to the edit stage, where you move them with the magenta line. A riser with no clear place is guessed (a shaft, else a stair or lift core, else the middle of the floor). The result says COMPLETE-WITH-ASSUMPTIONS when every unit is connected but something was assumed. No questions are asked after the round. Earlier versions stay installed beside it.",
       "min_app": "2.0.0-alpha.9"
+    },
+    {
+      "name": "medgas-architect",
+      "version": "5.2.1",
+      "file": "bundles/medgas-architect-v5.2.1.zip",
+      "sha256": "c56c30ed20575bf1fc78084b3af2e1a2d6f3fec620379795f3f017aa2db23a9a",
+      "bytes": 781706,
+      "notes": "Corrected engineering checks, geometry, learning and one-round workflow.",
+      "min_app": "2.0.0-alpha.10"
     }
   ],
   "more_bundles": [
@@ -127,6 +136,36 @@
       "min_app": "2.0.0-alpha.6",
       "needs": "medgas-architect 4.1",
       "notes": "Calculation only (outside the five steps): reads a drawing whose medical-gas pipes are already drawn, one layer per gas and diameter, and calculates flow and pressure drop with the engine's approved formulas and tables. Draws nothing; asks the engineer what it cannot settle (layer table, conflicts, sources, units beside pipe ends) and says COMPLETE or INCOMPLETE. Experiment."
+    },
+    {
+      "name": "medgas-takeoff",
+      "version": "0.1.1",
+      "file": "bundles/medgas-takeoff-0.1.1.zip",
+      "sha256": "80ae054c7390a2cd4577699ca715071016801d46ca0fac5e0820e4a7b4fb4ef8",
+      "bytes": 147387,
+      "min_app": "2.0.0-alpha.10",
+      "needs": "medgas-architect 4.1",
+      "notes": "Pressure verdicts include all paths. Capacity, labels, risers and dimensions are checked."
+    },
+    {
+      "name": "medgas-recalc",
+      "version": "0.3.1",
+      "file": "bundles/medgas-recalc-0.3.1.zip",
+      "sha256": "ae33a603af1a6eaadc301eb9f5f77e9d04f8445ab07f02cd151b9641212418ed",
+      "bytes": 58898,
+      "min_app": "2.0.0-alpha.10",
+      "needs": "medgas-architect 3.1 (marked drawings) or 4.0 (automatically planned runs)",
+      "notes": "Refresh the edited network review and preserve assumptions in the workbook."
+    },
+    {
+      "name": "medgas-recalc",
+      "version": "0.3.2",
+      "file": "bundles/medgas-recalc-0.3.2.zip",
+      "sha256": "cb5d651239cff4cc0e7a864cbbd12697b93d4269047feba91d9ec1129a5b02bb",
+      "bytes": 60808,
+      "min_app": "2.0.0-alpha.11",
+      "needs": "medgas-architect 3.1 (marked drawings) or 4.0 (automatically planned runs)",
+      "notes": "Export one editable line per coincident segment on each floor. Re-export before making new edits."
     }
   ],
   "more_bundles_note": "Helper packages used by application 0.3.0 and later; application 0.2.0 reads only 'bundles' and ignores this list."

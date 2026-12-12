@@ -1,7 +1,7 @@
 """Build the release ZIP of MedGas-Recalc as a reproducible file.
 
 Same input tree -> byte-identical zip: entries sorted by path, fixed timestamp (1980-01-01 00:00:00), fixed permissions,
-fixed compression, no dependence on directory order. Layout as 0.2: one top folder MedGas-Recalc-<version>/ holding
+BZip2 level 9 compression, no dependence on directory order. Layout as 0.2: one top folder MedGas-Recalc-<version>/ holding
 README.md, VERSION, medgas_recalc/, tests/ and docs/. This tools/ folder and any cache are not part of the ZIP.
 
 Usage: python3 build_bundle.py <recalc_src_dir> <out_zip>     (prints the sha256 of the zip)
@@ -33,13 +33,13 @@ def build_bundle(src, out_zip) -> str:
     version = (src / "VERSION").read_text(encoding="utf-8").strip()
     top = f"MedGas-Recalc-{version}"
     out_zip.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_BZIP2, compresslevel=9) as z:
         for rel in _files(src):
             info = zipfile.ZipInfo(f"{top}/{rel.as_posix()}", FIXED_DATE)
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_BZIP2
             info.external_attr = FILE_MODE
             info.create_system = 3
-            z.writestr(info, (src / rel).read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+            z.writestr(info, (src / rel).read_bytes(), compress_type=zipfile.ZIP_BZIP2, compresslevel=9)
     return hashlib.sha256(out_zip.read_bytes()).hexdigest()
 
 

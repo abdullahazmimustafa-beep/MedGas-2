@@ -2,8 +2,9 @@
 
     found = recognise(doc, unit_m)        # doc: an ezdxf document; unit_m: metres per drawing unit
 
-One record per INSERT of model space, and per INSERT nested in a block that is not itself a legend block (plans drawn
-as blocks), and per GROUP object whose entities match a legend block ("exploded and regrouped"):
+One record per physical INSERT occurrence, including nested equipment and distinct
+MINSERT array positions. Container blocks are not counted again. A GROUP with a
+matching set of exploded entities is checked against the same physical size limit.
 
     {"handle", "name", "layer", "xy", "rotation", "mirrored", "bbox", "depth",
      "block": legend block name or None,
@@ -22,14 +23,22 @@ legend name (or old name) on other content, an old name that stands for several 
 than the legend's (SIZE_TOL) is a question for the engineer listing only its candidates: never decided here, never dropped. Loose entities of an exploded block
 that were not regrouped are not recognised (stated limit).
 
-Thresholds (provisional: no drawing prepared with the legend exists yet):
+Provisional recognition thresholds, to be checked on independent drawings
   ASPECT_TOL 0.02   proportions of an exact fingerprint match
   SIZE_TOL   0.05   drawn size against the legend's, in metres
   NEAR       0.90   share of common primitives that makes a look-alike a question
+  NEAR_ASPECT 0.10  proportional tolerance for a look-alike
+  NEAREST    5      maximum ranked options with at least 10% primitive overlap
 The result is sorted by position and does not depend on entity order.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+import json
+import math
+import re
+
+from ..understand.extract import insert_occurrences
 from . import fingerprint as FP
 from . import library
 
@@ -37,7 +46,9 @@ ASPECT_TOL = 0.02
 SIZE_TOL = 0.05
 NEAR = 0.90
 NEAR_ASPECT = 0.10
-MAX_DEPTH = 4
+# A traversal safeguard, not a distance or a geometric threshold. Cyclic definitions
+# are checked separately. Truncation is reported and cannot produce a learned identity.
+MAX_DEPTH = 32
 
 
 def _aspect_close(a, b, tol):
@@ -48,7 +59,7 @@ def _aspect_close(a, b, tol):
 
 def match_fingerprint(fp, lib):
     """(exact names, near names) of the legend blocks a fingerprint matches."""
-    if fp is None:
+    if fp is None or fp.get("incomplete"):
         return [], []
     exact, near = [], []
     for b in lib.blocks:
@@ -91,8 +102,7 @@ class _Defs:
                        question={"kind": "legend_block", "candidates": sorted(b["name"] for b in normed),
                                  "reason": "the name fits more than one legend block"})
         elif len(alias) == 1:
-            # an old name of one standard block (the legend file holds that definition): two clues, the name and the
-            # content; the content may be an older drawing of the block (close), never another block
+            # Retain older variants as candidates. Reconcile any conflicting exact content below.
             b = alias[0]["name"]
             if b in exact:
                 res.update(block=b, evidence="alias name", fingerprint_agrees=True, content="same")
@@ -116,6 +126,16 @@ class _Defs:
             res.update(candidates=c, question={"kind": "legend_block", "candidates": c,
                                                "reason": "the content equals more than one legend block" if exact
                                                else "the content is close to a legend block but not the same"})
+        if res["question"]:
+            # A conflicting name does not erase a different exact content match. Keep
+            # both for review, and put the content evidence first for the fallback.
+            q = res["question"]
+            added = [n for n in exact if n not in q["candidates"]]
+            if added:
+                q["reason"] = "the name conflicts with the exact content match for " + ", ".join(added)
+                q["candidates"] = added + q["candidates"]
+                res.update(content="conflict", suggested=None, fingerprint_agrees=False)
+            res.update(block=None, candidates=list(q["candidates"]))
         if res["block"] is None and res["question"] is None:
             res["gas_clues"] = gas_clues(name, fp or {"nested": [], "texts": []})
         if res["block"] is None and fp is not None:
@@ -125,19 +145,25 @@ class _Defs:
         return res
 
     def holds_legend(self, name, seen=()):
-        """True when the definition holds, at any depth, an INSERT that is or may be a legend block."""
+        """Find descendants with independent evidence, even if no standard block is present."""
+        if name in seen or len(seen) >= MAX_DEPTH:
+            return True  # traverse to emit a diagnostic
         if name in self.holds:
             return self.holds[name]
         blk = self.doc.blocks.get(name)
         out = False
-        if blk is not None and name not in seen:
-            for e in blk:
-                if e.dxftype() != "INSERT":
-                    continue
-                m = self.match(e.dxf.name)
-                if m["block"] or m["question"] or self.holds_legend(e.dxf.name, seen + (name,)):
-                    out = True
-                    break
+        for e in blk or ():
+            if e.dxftype() != "INSERT":
+                continue
+            # The outlet symbol itself is evidence for the assembly. Descend for
+            # independent units, valve boxes and unknown equipment instead.
+            if _outlet_symbol(e.dxf.name):
+                continue
+            m = self.match(e.dxf.name)
+            if (m["block"] or m["question"] or m["gas_clues"] or _equipment_layer(e.dxf.layer)
+                    or self.holds_legend(e.dxf.name, seen + (name,))):
+                out = True
+                break
         self.holds[name] = out
         return out
 
@@ -145,13 +171,30 @@ class _Defs:
 NEAREST = 5
 
 
-def fingerprint_id(fp):
-    """The case signature of a block's content: its primitives by type, its texts and its proportions (the size in
-    drawing units is left out: the same block inserted at another scale is the same case)."""
+def fingerprint_id(fp, service=None):
+    """Case signature for learning. Never reuse a partial or geometry-free reading."""
     import hashlib
-    import json
-    blob = json.dumps([fp["types"], fp["texts"], round(fp["aspect"], 2) if fp["aspect"] else None], sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+    if not fp or not fp.get("layout") or fp.get("incomplete"):
+        return None
+    blob = json.dumps(["layout/2", fp["layout"], fp["types"], fp["texts"], service],
+                      sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def _aliases():
+    return json.loads((library.DIR / "aliases.json").read_text(encoding="utf-8"))
+
+
+def _outlet_symbol(name):
+    aliases = _aliases()
+    return (name.upper() in aliases["generic_outlet_blocks"]
+            or any(re.search(rx, name, re.I) for rx, _ in aliases["outlet_block_gases"]))
+
+
+def _equipment_layer(layer):
+    from ..equipment import vocab
+    return vocab.is_equipment_layer(layer) or any(re.search(rx, layer, re.I) for rx in _aliases()["equipment_layer_patterns"])
 
 
 def nearest(fp, lib):
@@ -174,21 +217,23 @@ def gas_clues(name, fp):
     """What says a block that is no legend block may still be medical-gas equipment, strongest first: its name reads
     as a unit, a valve box, a line valve or plant in the equipment vocabulary ("name"); it holds outlet symbols
     ("outlet symbols"); texts inside it are gas names ("gas texts"). The layer is added per insert ("layer")."""
-    import json
-    import re
     from ..equipment import vocab
-    al = json.loads((library.DIR / "aliases.json").read_text(encoding="utf-8"))
+    al = _aliases()
     clues = []
     if vocab.role_of_block(name) in ("terminal", "avsu", "line_valve", "plant"):
         clues.append("name")
-    if any(re.search(rx, n, re.I) for n in fp["nested"] for rx, _ in al["outlet_block_gases"]):
+    if any(_outlet_symbol(n) for n in fp["nested"]):
         clues.append("outlet symbols")
-    if sum(1 for t in fp["texts"] if re.sub(r"[^A-Z0-9]", "", t) in al["gas_tokens"]) >= 2:      # one such text may be anything
+    # A single whole gas token warrants review, never automatic identification.
+    if any(re.sub(r"[^A-Z0-9]", "", t) in al["gas_tokens"] for t in fp["texts"]):
         clues.append("gas texts")
     return clues
 
 
-def _record(e, m, lib, unit_m, depth):
+def _record(e, m, lib, unit_m, depth, handle, layer, parent):
+    """Keep the entire parent affine transform. A rotated child of a nonuniform
+    INSERT may be sheared and cannot be represented by another DXF INSERT."""
+    from ..equipment import vocab
     from ..understand.extract import obb_of
     try:
         pts = FP.geometry_points([e])
@@ -200,11 +245,20 @@ def _record(e, m, lib, unit_m, depth):
         xy = (float(w.x), float(w.y))
     except Exception:
         xy = (float(ins.x), float(ins.y))
+    if parent is not None:
+        w = parent.transform((*xy, 0.))
+        xy = (w.x, w.y)
+        pts = [(v.x, v.y) for v in parent.transform_vertices((x, y, 0.) for x, y in pts)]
     xs = [p[0] for p in pts] or [xy[0]]; ys = [p[1] for p in pts] or [xy[1]]
-    sx, sy = float(e.dxf.get("xscale", 1.0)), float(e.dxf.get("yscale", 1.0))
-    mirrored = (sx * sy < 0) != (e.dxf.extrusion.z < 0)
-    rec = {"handle": e.dxf.handle or "", "name": e.dxf.name, "layer": e.dxf.get("layer", "0"),
-           "xy": (round(xy[0], 6), round(xy[1], 6)), "rotation": round(float(e.dxf.get("rotation", 0.0)), 4),
+    matrix = e.matrix44()
+    if parent is not None:
+        matrix = matrix @ parent
+    ux, uy = matrix.transform_direction((1, 0, 0)), matrix.transform_direction((0, 1, 0))
+    sx, sy = ux.magnitude, uy.magnitude
+    mirrored = ux.x * uy.y - ux.y * uy.x < 0
+    rotation = float(e.dxf.rotation) if parent is None else math.degrees(math.atan2(ux.y, ux.x))
+    rec = {"handle": handle, "name": e.dxf.name, "layer": layer,
+           "xy": (round(xy[0], 6), round(xy[1], 6)), "rotation": round(rotation, 4),
            "mirrored": bool(mirrored), "bbox": (min(xs), min(ys), max(xs), max(ys)),
            "obb": obb_of(pts) if len(pts) >= 3 else None, "depth": depth,
            "block": m["block"], "evidence": m["evidence"], "fingerprint_agrees": m["fingerprint_agrees"],
@@ -226,15 +280,20 @@ def _record(e, m, lib, unit_m, depth):
                                                f"the legend's is {legend_long:.2f} m"})
     if rec["block"] is None and rec["question"] is None:
         clues = list(m.get("gas_clues") or [])
-        from ..equipment import vocab
-        if vocab.is_equipment_layer(rec["layer"]):
+        if _equipment_layer(layer):
             clues.insert(0, "layer")
         if clues:
             rec["gas_clues"] = clues
             rec["role_by_name"] = vocab.role_of_block(rec["name"])
-    if abs(abs(sx) - abs(sy)) > 1e-6 * max(abs(sx), abs(sy), 1e-12) and (m["block"] or m["question"]):
-        rec["question"] = {"kind": "legend_block", "candidates": [m["block"]] if m["block"] else list(m["candidates"]),
-                           "reason": "the block is inserted with different scales along its two axes"}
+    if rec["fingerprint_id"] and _equipment_layer(layer):
+        # Reuse across renamed copies only when the service evidence also agrees.
+        rec["fingerprint_id"] = fingerprint_id(m["fp"], vocab.gas_of_layer(layer) or layer.upper())
+    # Relative numerical tolerance on the unit basis vectors, not an engineering allowance.
+    if (abs(sx - sy) > 1e-6 * max(sx, sy) or abs(ux.dot(uy)) > 1e-6 * sx * sy) and m["block"]:
+        candidates = [m["block"]]
+        rec.update(block=None, candidates=candidates, size_agrees=False, size_ratio=None,
+                   question={"kind": "legend_block", "candidates": candidates,
+                             "reason": "the block is inserted with different scales along its two axes or a shear"})
     return rec
 
 
@@ -243,33 +302,39 @@ def recognise(doc, unit_m, legend=None):
     defs = _Defs(doc, lib)
     out = []
 
-    def visit(e, depth):
-        m = defs.match(e.dxf.name)
-        if m["block"] or m["question"]:
-            out.append(_record(e, m, lib, unit_m, depth))
+    def visit(e, path, parent=None, inherited_layer="0", ancestors=()):
+        name = e.dxf.name
+        layer = e.dxf.layer if e.dxf.layer != "0" else inherited_layer
+        depth = len(ancestors)
+        m = defs.match(name)
+        if name in ancestors or depth >= MAX_DEPTH:
+            r = _record(e, m, lib, unit_m, depth, path, layer, parent)
+            r.update(block=None, question=None, fingerprint_id=None,
+                     reading_issue="cyclic or excessively deep block nesting")
+            out.append(r)
             return
-        if depth == 0 and (_small(e, defs) or _named_equipment(e)):
-            out.append(_record(e, m, lib, unit_m, depth))
-        if depth >= MAX_DEPTH or not defs.holds_legend(e.dxf.name):
-            return
-        blk = doc.blocks.get(e.dxf.name)
-        try:
-            mat = e.matrix44()
-        except Exception:
-            return
-        for c in blk:
-            if c.dxftype() != "INSERT":
-                continue
-            try:
-                w = c.copy()
-                w.transform(mat)
-            except Exception:
-                continue                      # a nested insert that cannot be placed (non-uniform scaling) is not read
-            visit(w, depth + 1)
+        # A plan can inherit gas labels and symbols from an entire unit. Prefer
+        # its independently identifiable occurrences over counting the plan too.
+        if not (m["block"] or m["question"]) and defs.holds_legend(name):
+            before = len(out)
+            matrix = e.matrix44()
+            if parent is not None:
+                matrix = matrix @ parent
+            for c in doc.blocks.get(name) or ():
+                if c.dxftype() != "INSERT":
+                    continue
+                for child, suffix in insert_occurrences(c):
+                    visit(child, f"{path}/{c.dxf.handle}{suffix}", matrix, layer, ancestors + (name,))
+            if len(out) > before:
+                return
+        if (m["block"] or m["question"] or m["gas_clues"] or _equipment_layer(layer)
+                or (depth == 0 and m["fp"] is not None)):
+            out.append(_record(e, m, lib, unit_m, depth, path, layer, parent))
 
     for e in doc.modelspace():
         if e.dxftype() == "INSERT":
-            visit(e, 0)
+            for instance, suffix in insert_occurrences(e):
+                visit(instance, (e.dxf.handle or "") + suffix)
     for g in getattr(doc, "groups", []) or []:
         try:
             name, grp = g
@@ -289,30 +354,21 @@ def recognise(doc, unit_m, legend=None):
         xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
         one = len(exact) == 1
         ratio = fp["size"][0] * unit_m / lib.by_name[exact[0]]["fingerprint"]["size_m"][0] if one else None
+        wrong_size = one and ratio is not None and abs(ratio - 1.0) > SIZE_TOL
+        settled = one and not wrong_size
         out.append({"handle": f"group:{name}", "name": f"group {name}", "layer": ents[0].dxf.get("layer", "0"),
                     "xy": (round((min(xs) + max(xs)) / 2, 6), round((min(ys) + max(ys)) / 2, 6)), "rotation": None, "mirrored": None,
                     "bbox": (min(xs), min(ys), max(xs), max(ys)), "obb": obb_of(pts) if len(pts) >= 3 else None, "depth": 0,
-                    "block": exact[0] if one else None, "evidence": "fingerprint" if one else "none", "fingerprint_agrees": one or None,
-                    "candidates": [] if one else (exact or near),
-                    "question": None if one else {"kind": "legend_block", "candidates": exact or near,
-                                                  "reason": "a group of entities is close to a legend block"},
+                    "block": exact[0] if settled else None, "evidence": "fingerprint" if one else "none", "fingerprint_agrees": one or None,
+                    "candidates": [] if settled else (exact or near), "suggested": exact[0] if wrong_size else None,
+                    "fingerprint_id": fingerprint_id(fp, sorted({e.dxf.layer for e in ents if _equipment_layer(e.dxf.layer)})),
+                    "question": None if settled else {"kind": "legend_block", "candidates": exact or near,
+                              "reason": "the group has a different size from the legend block" if wrong_size
+                                        else "a group of entities is close to a legend block"},
                     "size_ratio": round(ratio, 4) if ratio else None,
                     "size_agrees": abs(ratio - 1.0) <= SIZE_TOL if ratio else None})
     out.sort(key=lambda r: (r["xy"][0], r["xy"][1], r["name"], r["handle"]))
     return out
-
-
-def _named_equipment(e):
-    """A top-level insert too large to compare (a plant drawn in full detail) is still listed when its name reads as
-    medical-gas equipment or it stands on a gas layer: asked about or listed, never dropped."""
-    from ..equipment import vocab
-    return vocab.role_of_block(e.dxf.name) in ("terminal", "avsu", "line_valve", "plant") or vocab.is_equipment_layer(e.dxf.get("layer", "0"))
-
-
-def _small(e, defs):
-    """A top-level insert that is not a legend block is listed only when its definition is small enough to have been
-    compared (a plan inserted as a block is not a candidate)."""
-    return defs.match(e.dxf.name)["fp"] is not None
 
 
 def summary(found):

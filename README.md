@@ -1,5 +1,33 @@
 # MedGas 2
 
+## Review build 2.0.0-alpha.11
+
+The default engine for new projects is Architect 5.2.1. Calculation-only jobs use Takeoff 0.1.1.
+Recalc 0.3.2 writes each coincident, undirected edit segment once per floor. The network reader
+retains both logical roles at inline outlets. Existing projects retain their engine. To try the new
+exporter, create a new edit file and keep previous hand edits in a separate copy.
+
+The first application and its data folder remain separate. This build is for engineering review.
+No project drawing, workbook, saved run, agent key or local profile is required to reproduce the
+synthetic checks. Run from a full checkout with the engine and test dependencies installed.
+
+```sh
+node --test app/test/*.test.js
+python -m pytest -q recalc/tests
+python recalc/tools/run_synthetic_control.py
+```
+
+The 31 edit cases now generate a multi-zone control in a source checkout by default. To run them on
+a trusted local project, set both MEDGAS_RUN and MEDGAS_ARCH to the completed run directory and its
+corresponding DXF. Never load serialized state from untrusted sources. The real drawing needs a
+sufficiently large network, an eligible terminal leg and separate branches on the same valve group.
+The tests exercise reading and editing, not clinical design approval. On a separate densely spaced
+stress case, endpoint perturbations produced blocking loop diagnostics. Review close junctions in CAD.
+A connected terminal count alone cannot resolve an independent routing violation.
+
+The [Normalizer evaluation](experiments/normalizer/CHALLENGE.md) remains outside the routing engine.
+No classification, room schedule or door candidate from this experiment can authorize a route.
+
 The second, independent MedGas application. It started as an unmodified copy of MedGas Desktop 0.3.8 (first commit)
 and is installed beside it under its own name, identifiers, data folder and update feed. The first application
 lives in its own repository and is not changed from here.

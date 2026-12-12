@@ -144,6 +144,40 @@ def label_align(ref, pts, f, q_m=0.25):
     return res[0], res[1], (min(sup) if sup else 0)
 
 
+def _refine_wall_shift(ref, other, coarse, pitch, fixed):
+    """Refine a unique coarse peak by exact wall overlap at the native raster pitch.
+
+    Search one coarse cell in either direction to remove the tolerance of binary
+    dilation. Prefer the smallest move from the coarse result, then row and column.
+    Preserve a grid-label constraint exactly in drawing units.
+    """
+    if not math.isclose(ref.cell, other.cell, abs_tol=1e-12):
+        return tuple(v if v is not None else x for v, x in zip(fixed, coarse))
+    cell = ref.cell
+    delta = [a - b for a, b in zip(ref.origin, other.origin)]
+    radius = int(round(pitch / cell))
+    shift = [int(round(((v if v is not None else x) - d) / cell)) for v, x, d in zip(fixed, coarse, delta)]
+    left = ref.barrier | ref.structure
+    right = other.barrier | other.structure
+    # Iterate occupied samples instead of constructing another full-resolution FFT.
+    rows, cols = np.nonzero(right)
+    best = None
+    for dy in ([0] if fixed[1] is not None else range(-radius, radius + 1)):
+        y = rows + shift[1] + dy
+        mask = (0 <= y) & (y < left.shape[0])
+        yy, xx = y[mask], cols[mask] + shift[0]
+        for dx in ([0] if fixed[0] is not None else range(-radius, radius + 1)):
+            x = xx + dx
+            good = (0 <= x) & (x < left.shape[1])
+            count = np.count_nonzero(left[yy[good], x[good]])
+            candidate = (-count, dy * dy + dx * dx, dy, dx)
+            if best is None or candidate < best:
+                best = candidate
+    _, _, dy, dx = best
+    return tuple(float(v if v is not None else d + (s + k) * cell)
+                 for v, d, s, k in zip(fixed, delta, shift, (dx, dy)))
+
+
 def wall_align(ref_space, space, f, fix_dx=None, fix_dy=None, res_m=0.5, max_ratio=0.9, min_match=0.5, sep_m=3.0):
     """v2.1: shift (dx, dy, match) overlaying the wall and structure pattern of two floors (FFT cross-correlation).
     A filled footprint is nearly a rectangle and slides; walls do not. Accepted only when the best overlay is
@@ -162,7 +196,8 @@ def wall_align(ref_space, space, f, fix_dx=None, fix_dy=None, res_m=0.5, max_rat
     if not A.any() or not B.any() or abs(ca - cb) > 1e-9:
         return None, None, 0.0
     c = fftconvolve(ndimage.binary_dilation(A).astype(float), B[::-1, ::-1].astype(float), mode="full")
-    c = np.where(c > 0.5, c, 0.0)
+    # Binary correlations count cells. Remove FFT round-off before ranking ties.
+    c = np.maximum(np.rint(c), 0.0)
     to_dx = lambda ix: ref_space.origin[0] + (ix - (B.shape[1] - 1)) * ca - space.origin[0]
     to_dy = lambda iy: ref_space.origin[1] + (iy - (B.shape[0] - 1)) * ca - space.origin[1]
     keep = np.ones_like(c, dtype=bool)
@@ -174,14 +209,16 @@ def wall_align(ref_space, space, f, fix_dx=None, fix_dy=None, res_m=0.5, max_rat
         keep &= rows[:, None]
     c = np.where(keep, c, 0.0)
     iy, ix = np.unravel_index(int(np.argmax(c)), c.shape)
-    best = float(c[iy, ix]); match = best / float(min(A.sum(), B.sum()))
+    # A was dilated. Every counted hit represents a cell of B, never more than B.
+    best = float(c[iy, ix]); match = best / float(B.sum())
     if best <= 0 or match < min_match:
         return None, None, round(match, 3)
-    r = int(np.ceil(sep_m / ca))
+    r = int(np.ceil(sep_m / (ca * f)))
     rest = c.copy(); rest[max(0, iy - r):iy + r + 1, max(0, ix - r):ix + r + 1] = 0
     if rest.max() >= max_ratio * best:
         return None, None, round(match, 3)
-    return to_dx(ix), to_dy(iy), round(match, 3)
+    dx, dy = _refine_wall_shift(ref_space, space, (to_dx(ix), to_dy(iy)), ca, (fix_dx, fix_dy))
+    return dx, dy, round(match, 3)
 
 
 def footprint_align(ref_space, space, f, res_m=0.5, min_overlap=0.6, unique=True):
@@ -456,7 +493,8 @@ def plan(state, project, *, zone_link_m=30.0, max_zone_positions=16):
         present = set(need)
     else:
         rp, basis, present = None, "no riser", set()
-    if sxy is None and rp is not None and need:
+    provisional_source = sxy is None and rp is not None and bool(need)
+    if provisional_source:
         # v2.1: no source evidence: PROVISIONAL source at the riser foot on the lowest served floor; P-SOURCE stays open
         src_floor = need[0]
         sxy = from_ref(src_floor, rp)
@@ -526,7 +564,8 @@ def plan(state, project, *, zone_link_m=30.0, max_zone_positions=16):
             unresolved.append({"id": f"P-ZONE-{z['id']}", "decision": "department of zone", "proposal": "unknown"})
     from ..understand.rooms import shaft_label_items
     unresolved += shaft_label_items(state["spaces"], state["f"])          # engine 4.0: shaft labels overruled by size and evidence
-    return {"version": "architect-2.1", "alignment": align_basis, "source": {"floor": src_floor, "xy": sxy, "basis": src_basis},
+    return {"version": "architect-2.1", "alignment": align_basis, "source": {"floor": src_floor, "xy": sxy, "basis": src_basis,
+            **({"provisional": True, "scope": "riser_reference"} if provisional_source else {})},
             "floor_alignment": {k: {"dx": v[0], "dy": v[1], "column_votes": v[2]} for k, v in offsets.items()},
             "risers": riser_by_floor, "zones": zones, "circuits": circuits, "served_floors": served,
             "not_planned": not_planned, "unresolved": unresolved, "zone_link_m": zone_link_m, "max_zone_positions": max_zone_positions,

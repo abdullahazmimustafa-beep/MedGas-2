@@ -18,6 +18,7 @@ import re
 from collections import defaultdict
 
 from . import config as C
+from .reader.gread import end_key
 
 CAP = 25
 KIND_ORDER = ("source", "source_choice", "colour_conflict", "gas_conflict", "layer_gas", "symbol", "department", "attach",
@@ -330,7 +331,7 @@ def build(model, networks, calc):
             add({"id": "dead_end|%s|%s" % (gas, floor), "kind": "dead_end", "gas": gas,
                  "places": [_place(model, pc["sheet"], pc["at"], {"points": [pc["at"]], "candidates": [
                      {"tag": i + 1, "option": None, "label": "%.1f m" % pc["length_m"], "segments": pc.get("segments", []),
-                      "key": "%d,%d" % (round(pc["at"][0]), round(pc["at"][1]))}]},
+                      "sheet": sid, "key": end_key(pc["at"])}]},
                      "%s: %d dead end(s), %.1f m in all, numbered: ignore them (or remove them from the drawing)?" % (gas, len(pcs), total))
                             for i, pc in enumerate(pcs)],
                  "text": "%s, %s: %d piece(s) of pipe, %.1f m in all, connected to the source end at no unit (dead ends): ignore them?" % (gas, floor, len(pcs), total),

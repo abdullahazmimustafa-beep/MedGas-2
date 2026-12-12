@@ -87,6 +87,42 @@ def sections_of(net, calc, label_text):
     return out
 
 
+def new_boxes(boxes):
+    """Keep original symbols. Older saved plans only had descriptive provenance."""
+    return [b for b in boxes if b.get("accepted") and
+            not b.get("drawn", str(b.get("block_basis", "")).startswith("drawn valve box"))]
+
+
+def _obstacles(msp, lib, margin):
+    """Actual tagged pipe geometry and standard symbols, including unused boxes.
+
+    Compute a local extent once per definition. Project its four corners through
+    each INSERT transform, including rotations, mirroring and nonzero base points.
+    """
+    from ezdxf import bbox
+    local = {}
+    for e in msp:
+        if e.dxftype() == "LINE" and e.has_xdata("MEDGAS"):
+            tag = e.get_xdata("MEDGAS")
+            if tag and tag[0].value == "pipe":
+                a, b = e.dxf.start, e.dxf.end
+                yield (min(a.x, b.x) - margin, min(a.y, b.y) - margin,
+                       max(a.x, b.x) + margin, max(a.y, b.y) + margin)
+        elif e.dxftype() == "INSERT" and e.dxf.name in lib.by_name:
+            name = e.dxf.name
+            if name not in local:
+                block = e.block()
+                local[name] = bbox.extents(block, fast=True) if block is not None else None
+            bb = local[name]
+            if bb is None or not bb.has_data:
+                continue
+            lo, hi = bb.extmin, bb.extmax
+            for instance in (e.multi_insert() if e.mcount > 1 else (e,)):
+                transform = instance.matrix44()
+                pts = [transform.transform((x, y, 0)) for x in (lo.x, hi.x) for y in (lo.y, hi.y)]
+                yield (min(p.x for p in pts), min(p.y for p in pts), max(p.x for p in pts), max(p.y for p in pts))
+
+
 def draw(doc, msp, state, plan, net, calc, label_text, font=None):
     L = plan["legend"]
     f = state["f"]
@@ -97,7 +133,7 @@ def draw(doc, msp, state, plan, net, calc, label_text, font=None):
         if name not in doc.layers:
             doc.layers.add(name, color=colour)
     units = [u for u in L["units"] if not u.get("drawn")]
-    boxes = [b for b in L["valve_boxes"] if b.get("accepted")]
+    boxes = new_boxes(L["valve_boxes"])
     geo = _definitions(doc, sorted({u["block"] for u in units} | {b["block"] for b in boxes}))
     th = LB.text_height(f, scale=L.get("scale"), room_text_heights=L.get("room_text_heights"))
     h = th["height"]
@@ -113,12 +149,17 @@ def draw(doc, msp, state, plan, net, calc, label_text, font=None):
         if u.get("drawn"):
             blocks.append(tuple(u["bbox"]))
     zone_xy = {z["id"]: z.get("avsu_cell_xy", z["avsu_xy"]) for z in plan["zones"]}
-    for b in boxes:
-        xy = zone_xy.get(b["id"], b["xy"])
-        _insert(msp, b["block"], geo, xy, 0.0, scale, BOX_LAYER, ["valve box", b["id"], b["block"], ",".join(b["gases"])])
+    for b in L["valve_boxes"]:
+        if not b.get("accepted"):
+            continue
+        xy = b["xy"]
+        if b in boxes:
+            xy = zone_xy.get(b["id"], xy)
+            _insert(msp, b["block"], geo, xy, 0.0, scale, BOX_LAYER, ["valve box", b["id"], b["block"], ",".join(b["gases"])])
         lo, sh = (v / f for v in lib.by_name[b["block"]]["fingerprint"]["size_m"])
         blocks.append((xy[0] - lo / 2, xy[1] - sh / 2, xy[0] + lo / 2, xy[1] + sh / 2))
-    res = LB.place_labels(sections_of(net, calc, label_text), blocks, h, f)
+    res = LB.place_labels(sections_of(net, calc, label_text), blocks, h, f,
+                          obstacles=_obstacles(msp, lib, margin=h * 0.12))
     LB.draw(msp, doc, res, h, font)
     failed = {fl.get("demand") for fn in net.floors.values() for fl in fn["failures"]}
     n_fail = 0
@@ -131,6 +172,7 @@ def draw(doc, msp, state, plan, net, calc, label_text, font=None):
         n_fail += 1
     assumed = draw_assumed(doc, msp, net, f, h)
     return {"units_inserted": len(units), "valve_boxes_inserted": len(boxes), "labels": res["summary"], "label_height": th, "assumed": assumed,
+            "omitted_details": res["omitted"],
             "omitted_labels": [o["key"] for o in res["omitted"]], "fail_markers": n_fail,
             "label_boxes": [list(p["box"]) for p in res["placed"]], "block_boxes": [list(b) for b in blocks]}
 
@@ -143,7 +185,7 @@ def draw_assumed(doc, msp, net, f, h):
     for fid, fn in net.floors.items():
         for e in fn["edges"]:
             lvl = e.get("route")
-            if lvl not in ROUTE_LAYERS or e["level"] == "terminal":
+            if lvl not in ROUTE_LAYERS or len(e["pts"]) < 2:
                 continue
             name, col = ROUTE_LAYERS[lvl]
             if name not in used and name not in doc.layers:

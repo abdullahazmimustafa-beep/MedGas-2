@@ -17,6 +17,7 @@ const LS = require('./lib/learning');
 const { buildHtml } = require('./lib/problemsPdf');
 const DEC = require('./lib/decisions');
 const TK = require('./lib/takeoff');
+const { bedCount } = require('./renderer/inputs');
 const TR = require('./lib/takeoffRun');
 const MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5'];
 const UNITS = ['mm', 'cm', 'm'];
@@ -148,6 +149,10 @@ async function readFeed() {
   return feed;
 }
 const platformKey = () => `${process.platform}-${process.arch}`;
+function validInstaller(inst, latest) {
+  return !!(inst && safeId(inst.tag) && safeId(inst.asset) && inst.version === latest &&
+    newer(String(latest), APP_VERSION) && /^[a-f0-9]{64}$/.test(inst.sha256 || ''));
+}
 async function checkUpdates() {
   if (job) return { ok: false, error: 'busy' };
   try {
@@ -161,7 +166,7 @@ async function checkUpdates() {
       if (findBundle(have, b.name, b.version)) continue;
       try {
         const buf = await repoFile(b.file);
-        if (sha256(buf) !== b.sha256) throw new Error('the downloaded file does not match the published SHA-256');
+        if (buf.length !== b.bytes || sha256(buf) !== b.sha256) throw new Error('the downloaded file does not match the published SHA-256');
         const tmp = path.join(dir('cache', 'downloads'), path.basename(b.file));
         fs.writeFileSync(tmp, buf);
         const r = await installBundle(tmp);
@@ -171,26 +176,47 @@ async function checkUpdates() {
     const latest = feed.app && feed.app.latest;
     const inst = feed.app && feed.app.installers && feed.app.installers[platformKey()];
     return { ok: true, bundles: results, app: { current: APP_VERSION, latest: latest || APP_VERSION, newer: !!latest && newer(latest, APP_VERSION),
-      installer: !!(inst && inst.tag && inst.asset && (!inst.version || inst.version === latest)), notes: (feed.app && feed.app.notes) || '' } };
+      installer: validInstaller(inst, latest), notes: (feed.app && feed.app.notes) || '' } };
   } catch (e) { return { ok: false, error: e.code || 'server', detail: e.message }; }
 }
 async function downloadAppUpdate() {
   try {
     const feed = await readFeed();
     const inst = feed.app && feed.app.installers && feed.app.installers[platformKey()];
-    if (!inst || !inst.tag || !inst.asset || !/^[A-Za-z0-9_.\-]+$/.test(inst.asset)) return { ok: false, error: 'no-installer' };
+    if (!validInstaller(inst, feed.app.latest)) return { ok: false, error: 'no-installer' };
     const rel = await (await ghFetch(`/repos/${UPDATE_REPO}/releases/tags/${encodeURIComponent(inst.tag)}`)).json();
     const asset = (rel.assets || []).find((a) => a.name === inst.asset);
     if (!asset) return { ok: false, error: 'no-installer' };
     const r = await ghFetch(`/repos/${UPDATE_REPO}/releases/assets/${asset.id}`, 'application/octet-stream');
     fs.mkdirSync(app.getPath('downloads'), { recursive: true });
-    const dest = path.join(app.getPath('downloads'), inst.asset);
-    const hash = crypto.createHash('sha256');
-    const out = fs.createWriteStream(dest);
-    const reader = r.body.getReader();
-    for (;;) { const { done, value } = await reader.read(); if (done) break; hash.update(value); if (!out.write(Buffer.from(value))) await new Promise((res) => out.once('drain', res)); }
-    await new Promise((res) => out.end(res));
-    if (inst.sha256 && hash.digest('hex') !== inst.sha256) { try { fs.unlinkSync(dest); } catch (e) { /* nothing to remove */ } return { ok: false, error: 'server', detail: 'the installer does not match the published SHA-256' }; }
+    const folder = app.getPath('downloads');
+    const part = fs.mkdtempSync(path.join(folder, '.medgas-update-'));
+    const tmp = path.join(part, 'download');
+    let dest = path.join(folder, inst.asset);
+    try {
+      const hash = crypto.createHash('sha256');
+      const out = await fs.promises.open(tmp, 'wx');
+      try {
+        const reader = r.body.getReader();
+        for (;;) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          hash.update(value);
+          await out.writeFile(Buffer.from(value));
+        }
+        await out.sync();
+      } finally { await out.close(); }
+      if (hash.digest('hex') !== inst.sha256) return {ok: false, error: 'server', detail: 'the installer does not match the published SHA-256'};
+      // Publish verified bytes atomically. Keep any file that already occupies the requested name.
+      for (let i = 1; ; i++) {
+        try { fs.linkSync(tmp, dest); break; }
+        catch (e) {
+          if (e.code !== 'EEXIST') throw e;
+          const ext = path.extname(inst.asset);
+          dest = path.join(folder, path.basename(inst.asset, ext) + '-' + i + ext);
+        }
+      }
+    } finally { fs.rmSync(part, {recursive: true, force: true}); }
     const err = await shell.openPath(dest);
     return { ok: true, file: dest, opened: !err };
   } catch (e) { return { ok: false, error: e.code || 'server', detail: e.message }; }
@@ -232,15 +258,23 @@ function getProject(id) {
 }
 function createProject({ name, drawing, unit, beds, mode, bundle }) {
   if (!UNITS.includes(unit)) return { ok: false, error: 'unit' };
-  if (!drawing || !fs.existsSync(drawing) || path.extname(drawing).toLowerCase() !== '.dxf') return { ok: false, error: 'dxf' };
+  beds = bedCount(beds);
+  if (beds === undefined) return { ok: false, error: 'beds' };
+  if (typeof drawing !== 'string' || !fs.existsSync(drawing) || !fs.statSync(drawing).isFile() || path.extname(drawing).toLowerCase() !== '.dxf') return { ok: false, error: 'dxf' };
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-  const id = 'P' + stamp;
-  const d = projectDir(id);
-  fs.mkdirSync(path.join(d, 'input'), { recursive: true });
+  // Reserve the directory atomically, including concurrent creates with the same timestamp.
+  let id, d;
+  for (let i = 1; ; i++) {
+    id = 'P' + stamp + (i > 1 ? '-' + i : '');
+    d = projectDir(id);
+    try { fs.mkdirSync(d); break; }
+    catch (err) { if (err.code !== 'EEXIST') throw err; }
+  }
+  fs.mkdirSync(path.join(d, 'input'));
   const copy = path.join(d, 'input', path.basename(drawing));
   fs.copyFileSync(drawing, copy);                     // the engineer's own file is never opened for writing
   const p = { id, name: String(name || path.basename(drawing, '.dxf')).slice(0, 120), created: new Date().toISOString(),
-    drawing: copy, original: drawing, unit, beds: beds ? Number(beds) : null };
+    drawing: copy, original: drawing, unit, beds };
   if (bundle && safeId(bundle.name) && safeId(bundle.version)) p.bundle = { name: String(bundle.name), version: String(bundle.version) };   // the engine it was created with: kept for its runs
   if (mode === 'legend') p.mode = 'legend';           // engine 5.0: the drawing is run in legend mode (its draws ask the legend questions)
   writeJson(path.join(d, 'project.json'), p);
@@ -281,16 +315,45 @@ function legendBlocks(b) {
 const shaCache = new Map();
 function fileSha(f) {
   try {
-    const st = fs.statSync(f), k = `${f}|${st.size}|${st.mtimeMs}`;
+    const st = fs.statSync(f), k = `${f}|${st.size}|${st.mtimeMs}|${st.ctimeMs}`;
     if (!shaCache.has(k)) shaCache.set(k, sha256(fs.readFileSync(f)));
     return shaCache.get(k);
   } catch (e) { return null; }
 }
-// The engineer's answers to the question cards, one file per project (medgas-answers/1.0, lib/answers.js).
-const answersFile = (projectId) => path.join(projectDir(projectId), 'answers.json');
-const readAnswers = (projectId) => readJson(answersFile(projectId), null) || AN.emptyAnswers();
-function writeAnswers(projectId, a) {
-  const f = answersFile(projectId), tmp = f + '.tmp';
+// Never reuse structural decisions or the round marker across drawing, unit, size or engine revisions.
+function answerScope(p, meta) {
+  const digest = fileSha(meta.drawing);
+  if (!digest || !meta.bundle) return null;
+  return sha256(JSON.stringify([digest, p.unit, p.beds ?? null, meta.bundle.name, meta.bundle.version]));
+}
+function currentScope(projectId, meta) {
+  const p = readJson(path.join(projectDir(projectId), 'project.json'), null);
+  if (!p || !meta) return null;
+  const scope = answerScope(p, meta);
+  if (!scope || (meta.answer_scope && scope !== meta.answer_scope)) return null;
+  const live = p.original && fs.existsSync(p.original) ? p.original : p.drawing;
+  if (fileSha(meta.drawing) !== fileSha(live) || fileSha(meta.drawing) !== fileSha(p.drawing)) return null;
+  return scope;
+}
+function answersFile(projectId, scope) {
+  if (!/^[a-f0-9]{64}$/.test(scope)) throw new Error('stale-questions');
+  return path.join(projectDir(projectId), 'answers-' + scope + '.json');
+}
+function readAnswers(projectId, scope) {
+  const saved = readJson(answersFile(projectId, scope), null);
+  if (saved) return saved;
+  // Old projects had one unscoped file. Reuse explicit choices only on an unmodified first input
+  // with the same engine. An old completion marker cannot attest to a successful handoff.
+  const legacy = readJson(path.join(projectDir(projectId), 'answers.json'), null);
+  if (!legacy) return AN.emptyAnswers();
+  const p = getProject(projectId);
+  if (p.drawing !== firstCopy(projectId, p) || !p.bundle || answerScope(p, p) !== scope ||
+      p.runs.some((r) => r.meta.bundle && (r.meta.bundle.name !== p.bundle.name || r.meta.bundle.version !== p.bundle.version))) return AN.emptyAnswers();
+  if (legacy.legend) { delete legacy.legend._round_done; delete legacy.legend._round_cards; }
+  return legacy;
+}
+function writeAnswers(projectId, scope, a) {
+  const f = answersFile(projectId, scope), tmp = f + '.tmp';
   writeJson(tmp, a);
   fs.renameSync(tmp, f);
 }
@@ -301,15 +364,19 @@ function writeAnswers(projectId, a) {
 // A draw may replay the agent replies of an earlier questions run (decisionsFrom); afterCrossing marks the draw that
 // follows the crossing questions (the chain then goes on to complete connections or the edit file).
 async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPath, bundleName, bundleVersion, useAgent, chain, chainAgent, decisionsFrom, afterCrossing,
-  drawingPath, unit, answersPath, legendFrom }) {
+  drawingPath, unit, beds, answersPath, legendFrom }) {
   if (job) return { ok: false, error: 'busy' };
   kind = kind || 'draw';
-  if (kind === 'takeoff') return startTakeoff({ drawingPath, unit, answersPath, bundleName, bundleVersion });
+  if (kind === 'takeoff') return startTakeoff({ drawingPath, unit, beds, answersPath, bundleName, bundleVersion });
   if (!['check', 'questions', 'draw', 'repair', 'edit', 'recalc'].includes(kind)) return { ok: false, error: 'kind' };
   if (kind === 'questions' && !QUESTION_STAGES.includes(stage)) return { ok: false, error: 'kind' };
+  const bundles = await listBundles();
+  // A second request may have won the race while Python was listing installed bundles.
+  if (job) return { ok: false, error: 'busy' };
   const p = getProject(projectId);
   if (!p) return { ok: false, error: 'project' };
-  const bundles = await listBundles();
+  p.beds = bedCount(p.beds);
+  if (p.beds === undefined) return { ok: false, error: 'beds' };
   let b, helper = null, fromOut = null, edited = null, fromMeta = null, decisionsOut = null;
   if (kind === 'questions' && stage === 'crossing') {         // from a finished draw run of this project, with its engine
     if (!safeId(fromRunId)) return { ok: false, error: 'run' };
@@ -356,6 +423,18 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     else useAgent = false;
   }
   if (!b) return { ok: false, error: 'bundle' };
+  const sourceRun = kind === 'draw' && (legendFrom || decisionsFrom);
+  let questionScope = null, roundCards = null;
+  if (sourceRun) {
+    const source = runMeta(projectId, sourceRun);
+    questionScope = currentScope(projectId, source);
+    if (!questionScope || source.bundle.name !== b.name || source.bundle.version !== b.version) return { ok: false, error: 'stale-questions' };
+    if (legendFrom) {
+      const qdoc = readJson(path.join(runOut(projectId, sourceRun), 'questions.json'), null);
+      if (!source.legend || !qdoc || qdoc.stage !== 'legend' || !Array.isArray(qdoc.cards)) return { ok: false, error: 'run' };
+      if (qdoc.one_round) roundCards = qdoc.cards.map((c) => c.id);
+    }
+  }
   if (kind === 'questions' && !asksQuestions(b)) return { ok: false, error: 'bundle' };
   const s = getSettings();
   const key = useAgent ? loadKey() : null;
@@ -378,12 +457,19 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     stage: kind === 'questions' ? stage : null, decisions_from: decisionsOut ? decisionsFrom : null, after_crossing: kind === 'draw' && !!afterCrossing };
   const legend = kind === 'draw' && legendRun(p, b);
   if (legend) { meta.legend = true; meta.legend_from = safeId(legendFrom) ? legendFrom : null; }
+  meta.answer_scope = answerScope(p, meta);
+  if (!meta.answer_scope || (questionScope && questionScope !== meta.answer_scope)) return { ok: false, error: 'stale-questions' };
   writeJson(path.join(runDir, 'run.json'), meta);
   // The answers as they are now, kept with the run (without the notes): the run reads this copy, so it records what it used.
-  let answersCopy = null;
-  if ((kind === 'draw' || kind === 'questions') && fs.existsSync(answersFile(projectId))) {
-    answersCopy = path.join(runDir, 'answers.json');
-    writeJson(answersCopy, AN.forEngine(readAnswers(projectId)));
+  let answersCopy = null, completedRound = null;
+  if (kind === 'draw' || kind === 'questions') {
+    const saved = readAnswers(projectId, meta.answer_scope);
+    if (roundCards) completedRound = AN.roundDone(saved, roundCards);
+    if (completedRound || saved.legend || saved.regions?.length || saved.crossing?.length ||
+        Object.keys(saved.symbols || {}).length || Object.keys(saved.labels || {}).length || saved.notes?.length) {
+      answersCopy = path.join(runDir, 'answers.json');
+      writeJson(answersCopy, AN.forEngine(completedRound || saved));
+    }
   }
   const spec = { kind, bundle_dir: b.dir, helper_dir: helper ? helper.dir : null, drawing: src.drawing, out: outDir, unit: p.unit, beds: p.beds,
     agent: useAgent ? 'anthropic' : 'none', from_out: fromOut, edited, edit_name: path.basename(src.drawing, path.extname(src.drawing)) + '-EDIT.dxf',
@@ -405,7 +491,7 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
   child.stdout.on('data', (d) => { log.write(d); tail = (tail + d).slice(-4000000); });
   child.stderr.on('data', (d) => { log.write(d); });
   const finish = async (result) => {
-    if (!job) return;
+    if (!job || job.child !== child) return;
     clearInterval(job.timer);
     const cancelled = job.cancelled;
     job = null;
@@ -413,6 +499,8 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     meta.finished = new Date().toISOString();
     meta.cancelled = cancelled;
     writeJson(path.join(runDir, 'run.json'), meta);
+    // Busy, cancelled, failed and unstarted attempts never finish the project's round.
+    if (completedRound && !cancelled && result.status === 'done') writeAnswers(projectId, meta.answer_scope, completedRound);
     // the automatic run of a project: start the next step, or say why it stops (lib/chain.js)
     let chainStep = null, next = null;
     if (meta.chain) {
@@ -441,15 +529,20 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
 }
 // Calculation only (kind "takeoff", outside the five steps): a DXF whose pipes are drawn and its unit; no project. The run
 // folder is under <data>/takeoff/<run id>; nothing is written beside the drawing. Answers file optional.
-async function startTakeoff({ drawingPath, unit, answersPath, bundleName, bundleVersion }) {
+async function startTakeoff({ drawingPath, unit, beds, answersPath, bundleName, bundleVersion, expectedSha }) {
   if (job) return { ok: false, error: 'busy' };
-  const req = TK.checkRequest({ drawing: drawingPath, unit, answers: answersPath }, (f) => fs.existsSync(f));
+  const req = TK.checkRequest({ drawing: drawingPath, unit, beds, answers: answersPath }, (f) => fs.existsSync(f) && fs.statSync(f).isFile());
   if (!req.ok) return req;
   const bundles = await listBundles();
+  if (job) return { ok: false, error: 'busy' };
+  beds = bedCount(beds);
+  const digest = fileSha(drawingPath);
+  if (!digest || (expectedSha && digest !== expectedSha)) return { ok: false, error: 'stale-takeoff' };
   const b = TK.pickEngine(bundles, bundleName, bundleVersion);
   if (!b) return { ok: false, error: 'bundle' };
   const helper = TK.pickHelper(bundles);
   if (!helper) return { ok: false, error: 'no-helper' };
+  if (beds !== null && !TK.supportsBeds(helper)) return { ok: false, error: 'takeoff-beds' };
   const stamp = 'T' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
   let runId = stamp;
   for (let i = 2; fs.existsSync(path.join(dir('takeoff'), runId)); i++) runId = stamp + '-' + i;
@@ -460,11 +553,11 @@ async function startTakeoff({ drawingPath, unit, answersPath, bundleName, bundle
   const ownAnswers = path.join(runDir, 'answers.json');
   if (answersPath) fs.copyFileSync(answersPath, ownAnswers);
   answersPath = answersPath ? ownAnswers : null;
-  const meta = { id: runId, kind: 'takeoff', drawing: drawingPath, unit, answers: answersPath || null, started: new Date().toISOString(),
+  const meta = { id: runId, kind: 'takeoff', drawing: drawingPath, sha256: digest, unit, beds, answers: answersPath || null, started: new Date().toISOString(),
     bundle: { name: b.name, version: b.version }, helper: { name: helper.name, version: helper.version }, app: APP_VERSION };
   writeJson(path.join(runDir, 'run.json'), meta);
   const specFile = path.join(runDir, 'spec.json');
-  writeJson(specFile, TK.spec({ drawing: drawingPath, unit, answers: answersPath, engine: b, helper, out: outDir, runId, appVersion: APP_VERSION }));
+  writeJson(specFile, TK.spec({ drawing: drawingPath, unit, beds, answers: answersPath, engine: b, helper, out: outDir, runId, appVersion: APP_VERSION }));
   const log = fs.createWriteStream(path.join(runDir, 'engine.log'));
   const child = spawn(pythonPath(), ['-B', path.join(runnerDir(), 'job.py'), specFile], { env: childEnv({}), windowsHide: true });
   let tail = '';
@@ -474,7 +567,7 @@ async function startTakeoff({ drawingPath, unit, answersPath, bundleName, bundle
   child.stdout.on('data', (d) => { log.write(d); tail = (tail + d).slice(-4000000); });
   child.stderr.on('data', (d) => { log.write(d); });
   const finish = (result) => {
-    if (!job) return;
+    if (!job || job.child !== child) return;
     clearInterval(job.timer);
     const cancelled = job.cancelled;
     job = null;
@@ -550,7 +643,9 @@ function questionsOf(projectId, runId) {
   const doc = readJson(path.join(runOut(projectId, runId), 'questions.json'), null);
   if (!doc || !Array.isArray(doc.cards)) return { ok: false, error: 'run' };
   if (meta.kind === 'draw' && doc.stage !== 'legend') return { ok: false, error: 'run' };
-  const answers = readAnswers(projectId);
+  const scope = currentScope(projectId, meta);
+  if (!scope) return { ok: false, error: 'stale-questions' };
+  const answers = readAnswers(projectId, scope);
   const choices = {};
   for (const c of doc.cards) choices[c.id] = AN.choiceOf(answers, c);
   const runsDir = path.join(projectDir(projectId), 'runs');
@@ -646,10 +741,15 @@ function handlers() {
         const b = meta && meta.bundle && findBundle(await listBundles(), meta.bundle.name, meta.bundle.version);
         opts = { legendBlocks: legendBlocks(b).filter((x) => x.role === 'terminal_unit').map((x) => x.name) };
       }
-      const a = AN.mergeAnswers(readAnswers(projectId), card, choice, opts);
+      if (job) return { ok: false, error: 'busy' };
+      const scope = currentScope(projectId, runMeta(projectId, runId));
+      if (!scope) return { ok: false, error: 'stale-questions' };
+      const a = AN.mergeAnswers(readAnswers(projectId, scope), card, choice, opts);
+      // Editing a prior question invalidates the completed round until the next successful draw.
+      if (a.legend) { delete a.legend._round_done; delete a.legend._round_cards; }
       const bad = AN.validateShape(a);
       if (bad.length) return { ok: false, error: bad[0] };
-      writeAnswers(projectId, a);
+      writeAnswers(projectId, scope, a);
       return { ok: true, choice: AN.choiceOf(a, card) };
     } catch (err) { return { ok: false, error: String(err.message || err) }; }
   });
@@ -660,10 +760,6 @@ function handlers() {
       if (!meta || !(meta.kind === 'questions' || (meta.kind === 'draw' && meta.legend))) return { ok: false, error: 'run' };
       const step = afterQuestions(meta.kind === 'draw' ? 'legend' : meta.stage, { runId });
       if (!step.kind) return { ok: false, error: 'kind' };
-      if (meta.kind === 'draw' && meta.legend) {         // engine 5.2: Continue on the one page ends the one round of questions
-        const qdoc = readJson(path.join(runOut(projectId, runId), 'questions.json'), null);
-        if (qdoc && qdoc.one_round) writeAnswers(projectId, AN.roundDone(readAnswers(projectId), (qdoc.cards || []).map((c) => c.id)));
-      }
       return await startJob({ projectId, kind: step.kind, bundleName: meta.bundle && meta.bundle.name, bundleVersion: meta.bundle && meta.bundle.version,
         useAgent: !!meta.chain_agent && hasKey(), chain: true, chainAgent: meta.chain_agent, decisionsFrom: step.decisionsFrom, afterCrossing: step.afterCrossing, legendFrom: step.legendFrom });
     } catch (err) { return { ok: false, error: String(err.message || err) }; }
@@ -733,7 +829,9 @@ function handlers() {
     try {
       const st = takeoffState(runId);
       const qs = (st.questions.questions || []).concat(st.questions.items_to_check_questions || []);
-      const r = TR.applyAnswers(st.answers, qs, Array.isArray(items) ? items : []);
+      const hash = st.questions.sha256 || st.meta.sha256;
+      if (hash && fileSha(st.meta.drawing) !== hash) return { ok: false, error: 'stale-takeoff' };
+      const r = TR.applyAnswers(st.answers, qs, Array.isArray(items) ? items : [], hash);
       if (!r.ok) return r;
       writeJson(path.join(st.runDir, 'answers.json'), r.doc);
       writeJson(layerMemoryFile(), TR.remember(st.memory, qs, items, new Date().toISOString()));
@@ -746,7 +844,7 @@ function handlers() {
       const st = takeoffState(runId);
       const a = path.join(st.runDir, 'answers.json');
       const unit = opt && opt.unit !== undefined ? opt.unit : st.meta.unit;        // a unit stop: the same drawing at another unit
-      return await startTakeoff({ drawingPath: st.meta.drawing, unit, answersPath: fs.existsSync(a) ? a : null,
+      return await startTakeoff({ drawingPath: st.meta.drawing, unit, beds: st.meta.beds, expectedSha: st.questions.sha256 || st.meta.sha256, answersPath: fs.existsSync(a) ? a : null,
         bundleName: st.meta.bundle && st.meta.bundle.name, bundleVersion: st.meta.bundle && st.meta.bundle.version });
     } catch (err) { return { ok: false, error: String(err.message || err) }; }
   });

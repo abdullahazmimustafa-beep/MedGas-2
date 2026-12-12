@@ -1,7 +1,7 @@
 """Build the runtime bundle of the engine as a reproducible zip.
 
 Same input tree -> byte-identical zip: entries sorted by path, fixed timestamp (1980-01-01 00:00:00),
-fixed permissions, fixed compression, no dependence on directory order.
+fixed permissions, BZip2 level 9 compression, no dependence on directory order.
 
 Usage: python3 build_bundle.py <engine_src_dir> <out_zip>     (prints the sha256 of the zip)
 """
@@ -35,13 +35,13 @@ def build_bundle(src: Path, out_zip: Path) -> str:
     version = (src / "VERSION").read_text(encoding="utf-8").strip()
     top = f"medgas-architect-v{version}"
     out_zip.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_BZIP2, compresslevel=9) as z:
         for rel in _files(src):
             info = zipfile.ZipInfo(f"{top}/{rel.as_posix()}", FIXED_DATE)
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_BZIP2
             info.external_attr = FILE_MODE
             info.create_system = 3
-            z.writestr(info, (src / rel).read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+            z.writestr(info, (src / rel).read_bytes(), compress_type=zipfile.ZIP_BZIP2, compresslevel=9)
     return hashlib.sha256(out_zip.read_bytes()).hexdigest()
 
 

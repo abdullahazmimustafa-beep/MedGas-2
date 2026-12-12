@@ -25,7 +25,7 @@ from .validate.validator import validate
 from .verify.independent import verify as verify_independent
 from .validate.invariants import check_run
 
-VERSION = "MedGas-Architect 5.2"
+VERSION = "MedGas-Architect 5.2.1"
 
 
 def _json(path, obj):
@@ -78,9 +78,11 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     # 5.1: the project's stage cache (owner's requirement of 2026-12-11 22:13): what a round of answers did not change is
     # reused; on only with a cache folder, never with maps (their pictures are not stored) or when the project says no
     sc = SCm.StageCache(cache_dir if (cache_dir and not maps and project.get("stage_cache", True)) else None, arch, SCm.engine_identity())
+    from .agent.providers import provider_identity
+    decisions_path = Path(decisions) if decisions else out / "agent-decisions.json"
     rkey = sc.key("reading", unit=unit, project={k: project.get(k) for k in SCm.READING_KEYS},
-                  provider=None if provider is None else str(getattr(provider, "label", type(provider).__name__)),
-                  decisions=SCm.file_sha(decisions) if decisions and Path(decisions).exists() else None)
+                  provider=provider_identity(provider),
+                  decisions=SCm.file_sha(decisions_path) if decisions_path.is_file() else None)
     if resume_from == "plan" and (out / "state.pkl").exists():
         model = json.loads((out / "understanding.json").read_text())      # v2.1: reuse the saved understanding
     else:
@@ -92,6 +94,14 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
             _RM.LABEL_SOURCE.clear(); _RM.LABEL_SOURCE.update(hit["globals"]["source"])
             _RM.TAG_NAME_IDS.clear(); _RM.TAG_NAME_IDS |= set(hit["globals"]["tags"])
             model = hit["model"]
+            if model.get("source") != str(arch):
+                # Geometry follows the bytes. Audit paths describe this invocation, even after a file rename.
+                model["source"] = str(arch)
+                _json(out / "understanding.json", model)
+                restored = load_state(out)
+                restored["drawing"].source = str(arch)
+                SCm.write_pickle(out / "state.pkl", restored)
+                del restored
         else:
             model = understand(arch, out, unit=unit, project=project, provider=provider, decisions_file=decisions, cache_dir=cache_dir, maps=maps)
             from .understand import rooms as _RM
@@ -163,6 +173,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         state["demands"] = dems
         reg = DM.registry_json(dems)
         for r_, d_ in zip(reg, dems):
+            if getattr(d_, "unit_kind", None) is not None:
+                r_["unit_kind"] = d_.unit_kind
             r_["approach"] = getattr(d_, "approach", None); r_["approach_basis"] = getattr(d_, "approach_basis", None)
         (out / "demand-registry.json").write_text(json.dumps(reg, indent=1, ensure_ascii=False, default=str))
         with open(out / "state.pkl", "wb") as fh:
@@ -250,7 +262,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
     xlsx_out = out / f"{name}-MGA.xlsx"
     tail_files = [dxf_out.name, xlsx_out.name, "calculation.json", "validation.json", "independent-verification.json", "check-items.json",
                   "rules-report.json", "legend-result.json", "plan.json"]
-    tkey = sc.key("tail", reading=rkey, plan=P, network=network_json(N), demands=state["demands"],
+    tkey = sc.key("tail", reading=rkey, input_path=str(arch), output_names=tail_files,
+                  plan=P, network=network_json(N), demands=state["demands"],
                   spaces={k: SCm.space_digest(v) for k, v in state["spaces"].items()}, book=SCm.digest([book.path, [r.__dict__ for r in book.rules]]),
                   project={k: v for k, v in project.items() if k not in ("legend_answers", "learning_store", "learning_key", "learning_date", "question_pictures")},
                   stage=None if not legend else stage["stage"], equipment=bool(equipment), legend=bool(legend))
@@ -287,7 +300,8 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
         prov.append("department gas programme not approved")
     marked = P.get("mode") == "equipment"
     if not project.get("source") and not (marked and P["source"]["basis"].startswith("marked")):
-        prov.append("source location proposed by the program")
+        prov.append("plant not verified, reference at riser foot, plant-to-riser excluded" if marked
+                    else "source location proposed by the program")
     if not project.get("riser") and not marked:
         prov.append("riser proposed by the program")
     if any(x.status == "proposed" for x in state["demands"]):
@@ -326,18 +340,20 @@ def run(arch, out, *, unit=None, project=None, decisions=None, provider=None, st
                 plan_map(state["drawing"], state["f"], fl, state["spaces"][fl.id], P, N, state["demands"],
                          out / "maps" / f"plan-{_slug(fl.name)}.png")
     legend_res = None
-    if legend and project.get("one_round"):
-        # 5.2 (integration 10): every rule violation the validator and the independent check found is an item with its
-        # place; the completeness is decided again with them (a design that breaks a rule is not complete)
-        vi = LMod.violation_items(V, IV, [{"id": fl.id, "name": fl.name, "bbox": fl.bbox} for fl in state["floors"]], state["f"])
+    if legend:
+        # The question protocol controls route fallback and recovery only.
+        # Every legend run must account for the same final validation findings.
+        vi = LMod.violation_items(V, IV, [{"id": fl.id, "name": fl.name, "bbox": fl.bbox} for fl in state["floors"]],
+                                  state["f"], rules=RR, checks=CHK, calc=C, units=stage["R"]["units"],
+                                  unresolved=P.get("unresolved", []))
         vi["wall_crossings"] = len(P["legend"].get("crossings") or [])
         P["legend"]["violations"] = {k: v for k, v in vi.items() if k != "items"}
-        stage["R"]["items"] = stage["R"]["items"] + LMod.add_arabic(vi["items"])
+        stage["R"]["items"].extend(LMod.add_arabic(vi["items"]))
         acc, room_names = LMod.access_of(stage, state)
         P["legend"]["completeness"] = CPL.check(stage["R"]["units"], N, state["f"], access=acc, room_names=room_names,
                                                 open_items=stage["R"]["items"], open_cards=len(stage["R"]["cards"]), assumed=assumed)
         LMod.with_xy(P["legend"]["completeness"]["items"] + stage["R"]["items"], state["f"])
-    if legend:
+        LMod.pressure_notice(P["legend"]["completeness"], C)
         if project.get("one_round"):                   # 5.2: the route level of every calculated section, for the workbook
             P["_calc_routes"] = {g: {r["id"]: r["route"] for r in gv["rows"] if r.get("route")} for g, gv in C["gases"].items()}
         LMod.workbook(xlsx_out, P)

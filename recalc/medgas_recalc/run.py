@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import VERSION, config as C
 from . import dxf_io, project as PJ
-from .reader import build
+from .reader import _node, build
 
 KEEP_OUT = ("job-result.json", "validation.json", "independent-verification.json", "rules-report.json", "calculation.json")
 
@@ -103,6 +103,144 @@ def analyse(loaded, routes, marks, heal_m=None, near_m=None, run_dir=None, edite
     return report, {"state": state, "P": P, "N": N, "book": book, "results": results, "anchors": anchors}
 
 
+def _same_routes(before, after):
+    """Compare the actual gas graph after reading, tee splitting and gas assignment.
+
+    A drawing carries no region or branch class. Those labels can be retained only if the
+    root, every gas-bearing segment and every terminal attachment still match. Compare at
+    the reader's node precision, independent of drawing direction and entity order.
+    """
+    def signature(floor):
+        pieces, terminals = Counter(), Counter()
+        for edge in floor["edges"]:
+            pts = [_node(p) for p in edge["pts"]]
+            gases = tuple(sorted(edge["gases"]))
+            for a, b in zip(pts, pts[1:]):
+                pieces[min(a, b), max(a, b), gases] += 1
+            if edge["level"] == "terminal":
+                terminals[edge["demand"], edge["zone"], pts[-1], gases] += 1
+        failed = Counter(e.get("demand") for e in floor.get("failures", []))
+        return _node(floor["root"]), pieces, terminals, failed
+
+    return bool(before and before.get("root") and after.get("root")
+                and signature(before) == signature(after))
+
+
+def annotate_edit(before, after):
+    """Keep provenance only on unchanged geometry. Direction and segmentation are immaterial."""
+    from shapely.geometry import LineString, Point
+    from shapely.strtree import STRtree
+    from shapely.ops import unary_union
+
+    by_level = defaultdict(list)
+    for edge in before["edges"]:
+        if len(edge["pts"]) >= 2:
+            by_level[edge.get("route") or "strict"].append(LineString([_node(p) for p in edge["pts"]]))
+    previous = {level: unary_union(lines) for level, lines in sorted(by_level.items())}
+    units, pieces = {}, []
+    for edge in after["edges"]:
+        line = LineString([_node(p) for p in edge["pts"]])
+        pieces.append(line)
+        touched = [lvl for lvl, shape in previous.items() if shape.intersection(line).length > 0]
+        covered = any(previous[lvl].covers(line) for lvl in touched)
+        # Never promote a former wall/direct alternative on an ambiguous partial match.
+        level = next((lvl for lvl in ("direct", "wall", "room", "edited") if lvl in touched),
+                     "strict" if covered else "edited")
+        edge["route"] = level
+        if edge.get("demand"):
+            units[edge["demand"]] = level
+    old = before.get("routes") or {}
+    index = STRtree(pieces)
+    def retained(row):
+        return bool(row.get("xy")) and len(index.query(Point(_node(row["xy"])), predicate="intersects")) > 0
+    after["routes"] = {"units": units, "zones": {}, "riser": old.get("riser"),
+                       "crossings": [v for v in old.get("crossings", []) if retained(v)],
+                       "violations": [v for v in old.get("violations", []) if retained(v)]}
+
+
+def _edit_scope(state, P, N, unchanged=()):
+    """Obtain per-unit uncertainty from the whole edited path, not only its last piece."""
+    import networkx as nx
+    from medgas_architect.generate.router import floor_graph, _node
+    order = ("strict", "edited", "room", "wall", "direct")
+    for fid, fn in N.floors.items():
+        routes = fn.get("routes")
+        if not routes or fid in unchanged:
+            continue
+        graph = floor_graph(fn["edges"])
+        root = (N.risers.get(fid) or {}).get("xy")
+        if not root or _node(root) not in graph:
+            continue
+        origin = _node(root)
+        worst = {origin: "strict"}
+        for a, b in nx.bfs_edges(graph, origin, sort_neighbors=sorted):
+            route = graph.edges[a, b].get("route") or "edited"
+            worst[b] = max(worst[a], route, key=order.index)
+        routes["units"] = {u["id"]: worst.get(_node(u["xy"]), "none")
+                           for u in P["legend"]["units"] if u["floor"] == fid and u.get("gases")}
+
+
+def _refresh_legend(out, state, P, N, result, xlsx):
+    """Re-evaluate services and issues on the edited network and keep the original answer record."""
+    from medgas_architect import legend_mode as lm
+    from medgas_architect.validate import completeness
+    from medgas_architect.pipeline import _json
+    L = P["legend"]
+    old_items = L.get("items") or []
+    items = [i for i in old_items if i.get("code") not in {"L-WALL-CROSSING", "L-ASSUMED-ROUTE",
+             "L-RULE-BROKEN", "L-ASSUMED-RISER-CELL", "L-NO-GAS", "L-EDITED", "I-PRESSURE", "L-RULE-REVIEW"} and not str(i.get("code", "")).startswith(("V-", "P-ZONEDEPT-", "P-AVSUGAS-"))]
+    one = L.get("one_round") or {}
+    assumed = bool(one.get("assumed") or one.get("assumptions"))
+    if "one_round" in L:
+        # One-round reporting understands the three automatic fallback levels. A manual route is
+        # separate: it neither proves compliance nor implies the engineer admitted a violation.
+        shadow = copy.copy(N)
+        shadow.floors = {}
+        for fid, fn in N.floors.items():
+            rt = dict(fn.get("routes") or {})
+            rt["units"] = {k: v for k, v in rt.get("units", {}).items() if v in ("strict", "room", "wall", "direct")}
+            shadow.floors[fid] = {"routes": rt}
+        R = {"units": L["units"], "items": items, "risers": N.risers, "assumptions": one.get("assumptions") or []}
+        assumed = lm.one_round_items({"R": R}, shadow, state["f"]) or assumed
+        for fid, fn in N.floors.items():
+            changed = [e for e in fn["edges"] if e.get("route") == "edited" or e.get("prior_route") == "edited"]
+            if changed:
+                items.append({"code": "L-EDITED", "level": "look", "floor": fid,
+                              "where_m": [round(float(x) * state["f"], 4) for x in changed[0]["pts"][0]],
+                              "message": f"{len(changed)} edited piece(s). Check the route against the doors and walls before approval."})
+                assumed = True
+        L["crossings"] = [c for fn in N.floors.values() for c in (fn.get("routes") or {}).get("crossings") or []]
+        floors = [{"id": fl.id, "name": fl.name, "bbox": fl.bbox} for fl in state["floors"]]
+        import inspect
+        params = {}
+        if "rules" in inspect.signature(lm.violation_items).parameters:
+            rule_path = out / "rules-report.json"
+            rr = json.loads(rule_path.read_text(encoding="utf-8"))["results"] if rule_path.exists() else []
+            params = dict(rules=rr, checks=result["check"], calc=result["calculation"], units=L["units"],
+                          unresolved=P.get("unresolved") or [])
+        vi = lm.violation_items(result["validation"], result["independent"], floors, state["f"], **params)
+        vi["wall_crossings"] = len(L["crossings"])
+        L["violations"] = {k: v for k, v in vi.items() if k != "items"}
+        items.extend(vi["items"])
+    L["items"] = lm.add_arabic(items)
+    c = completeness.check(L["units"], N, state["f"], open_items=L["items"],
+                           open_cards=L.get("open_cards", 0), assumed=assumed)
+    if hasattr(lm, "pressure_notice"):
+        lm.pressure_notice(c, result["calculation"])
+    L["completeness"] = c
+    lm.with_xy(c["items"] + L["items"], state["f"])
+    P["_calc_routes"] = {g: {row["id"]: row["route"] for row in gv["rows"] if row.get("route")}
+                         for g, gv in result["calculation"]["gases"].items()}
+    lm.workbook(xlsx, P)
+    stage_path = out / "legend-stage.json"
+    stage = json.loads(stage_path.read_text(encoding="utf-8")) if stage_path.is_file() else {}
+    _json(out / "legend-result.json", {"status": c["status"], "headline": c["headline"], "completeness": c,
+          "stage": stage, "violations": L.get("violations"), "export": L.get("export"),
+          "recommended_answers": L.get("recommended", False), "recalculated": True})
+    _json(out / "plan.json", P)
+
+
+
 def to_network(parts):
     """The hand-drawn tree as the bundle's own network: same structure, the engineer's geometry."""
     state, P, N0, results, anchors = parts["state"], parts["P"], parts["N"], parts["results"], parts["anchors"]
@@ -120,6 +258,9 @@ def to_network(parts):
         fails = [{"floor": fid, "zone": a.zone, "demand": a.id, "what": "terminal", "reason": "no pipe drawn to this outlet by the engineer"}
                  for a in anchors.get(fid, []) if a.kind == "outlet" and a.id not in got]
         N.floors[fid] = {"edges": edges, "failures": fails}
+        if P.get("legend_mode") and P.get("legend", {}).get("one_round") is not None:
+            annotate_edit(N0.floors.get(fid, {"edges": []}), N.floors[fid])
+            N.floors[fid]["root"] = r.get("root") if r else None
     return N
 
 
@@ -140,12 +281,39 @@ def recalc(run_dir, arch, edited, out, project=None, log=print, heal_m=None, nea
         from medgas_architect import pipeline
         import gc
         state, P, book = parts["state"], copy.deepcopy(parts["P"]), parts["book"]
+        if (project or {}).get("hospital_beds"):
+            # The initial DXF sizing pass must see the same capacity as the workbook.
+            P["hospital_beds"] = project["hospital_beds"]
         N = to_network(parts)
         for fn_ in run_dir.iterdir():
             if fn_.is_file() and fn_.suffix.lower() not in (".dxf", ".xlsx") and fn_.name not in KEEP_OUT:
                 shutil.copy2(fn_, out / fn_.name)
         dem = {x.id: x for x in state["demands"]}
         assign_gases(N, dem, P)
+        if P.get("legend_mode") and P.get("legend", {}).get("one_round") is not None:
+            # Restore only routing provenance. Clearance, sizing, validation and export
+            # still run on every floor, even if the engineer changed only the bed count.
+            unchanged = set()
+            for fid, fn in N.floors.items():
+                original = parts["N"].floors.get(fid)
+                if _same_routes(original, fn) and original.get("routes"):
+                    N.floors[fid] = copy.deepcopy(original)
+                    unchanged.add(fid)
+            import importlib.util
+            if importlib.util.find_spec("medgas_architect.generate.clearance") is not None:
+                from medgas_architect.generate.clearance import check_bundle_clearance
+                for fn in N.floors.values():
+                    # Retain raster evidence. Exact per-gas hits are recomputed below.
+                    rt = fn["routes"]
+                    rt["crossings"] = [c for c in rt.get("crossings", []) if not c.get("gases")]
+                check_bundle_clearance(state, P, N)
+            else:
+                # An immutable pre-patch engine cannot calculate a new route level.
+                for fn in N.floors.values():
+                    for e in fn["edges"]:
+                        if e.get("route") == "edited":
+                            e.pop("route")
+            _edit_scope(state, P, N, unchanged)
         dump = lambda o: o.tolist() if hasattr(o, "tolist") else str(o)
         (out / "network.json").write_text(json.dumps(network_json(N), indent=1, default=dump))
         (out / "plan.json").write_text(json.dumps(P, indent=1, ensure_ascii=False, default=dump))
@@ -154,9 +322,16 @@ def recalc(run_dir, arch, edited, out, project=None, log=print, heal_m=None, nea
         dxf_out = out / f"{_slug(Path(arch).stem) or 'drawing'}-MGA.dxf"
         state["drawing"] = None; parts.clear(); gc.collect()
         export_dxf(arch, dxf_out, state, P, N, Cc)
-        del state; gc.collect()
+        refresh = bool(P.get("legend_mode") and P.get("legend"))
+        if refresh:
+            (out / "plan.json").write_text(json.dumps(P, indent=1, ensure_ascii=False, default=dump))
+        else:
+            del state
+        gc.collect()
         log("drawing written; validating and writing the workbook")
         r = pipeline.resume_after_export(arch, out, project=dict(project or {}), maps=False)
+        if refresh:
+            _refresh_legend(out, state, r["plan"], r["network"], r, dxf_out.with_suffix(".xlsx"))
         v = r["validation"]["summary"]
         report["outputs"] = {"dxf": str(dxf_out), "xlsx": str(dxf_out.with_suffix(".xlsx"))}
         report["validation"] = v

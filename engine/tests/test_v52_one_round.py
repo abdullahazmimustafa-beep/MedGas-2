@@ -125,12 +125,12 @@ def test_the_52_bundle_ships_the_budget_and_the_version(tmp_path):
     engine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     sys.path.insert(0, os.path.join(engine, "tools"))
     from build_bundle import build_bundle
-    assert open(os.path.join(engine, "VERSION")).read().strip() == "5.2"
+    assert open(os.path.join(engine, "VERSION")).read().strip() == "5.2.1"
     build_bundle(engine, tmp_path / "b.zip")
     names = zipfile.ZipFile(tmp_path / "b.zip").namelist()
-    assert "medgas-architect-v5.2/medgas_architect/plan/budget.py" in names
+    assert "medgas-architect-v5.2.1/medgas_architect/plan/budget.py" in names
     from medgas_architect.pipeline import VERSION
-    assert VERSION == "MedGas-Architect 5.2"
+    assert VERSION == "MedGas-Architect 5.2.1"
 
 
 def test_a_card_without_a_suggestion_takes_its_first_option_and_a_riser_answered_none_is_guessed():

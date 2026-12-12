@@ -34,6 +34,7 @@ gas, makes the flow of every section it loads None, and what depends on it None.
 """
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 
 import networkx as nx
@@ -68,7 +69,9 @@ def calculate(model, networks, answers=None, sizing=None):
     dep_of = lambda gid: dep_answers.get(gid, groups[gid]["department"]) if gid in groups else None
     out = {"gases": {}, "issues": [], "unknown_flow_groups": [], "method": [p.strip() for p in __doc__.split("\n\n")[2:4]],
            "excluded": [], "not_judged": [], "questions": [], "notes": []}
-    if answers.get("hospital_beds"):
+    if answers.get("hospital_beds") is not None:
+        if type(answers["hospital_beds"]) is not int or answers["hospital_beds"] <= 0:
+            raise ValueError("hospital_beds must be a positive integer or omitted")
         out["hospital_beds"] = {"value": int(answers["hospital_beds"]), "basis": "engineer's answer hospital_beds"}
     else:
         nb = sum(len(g.get("unit_sheet") or {}) for g in model["groups"] if dep_of(g["id"]) != "theatre" and not g.get("repeat_of"))
@@ -142,8 +145,15 @@ def calculate(model, networks, answers=None, sizing=None):
         # ---- what hangs below every node: (group, counting item, unit, entered at a riser)
         below = defaultdict(set)
         term_node = {}
+        terminal_types = {}
         for t in sorted(net["terminals"], key=lambda t: t["unit"]):
-            term_node[t["unit"]] = t["node"]
+            h = t["unit"]
+            term_node[h] = t["node"]
+            group = groups[t["group"]]
+            if h in model.get("declared_units", {}):
+                terminal_types[h] = model["declared_units"][h]["unit_type"]
+            else:
+                terminal_types[h] = group.get("unit_types", {}).get(h, group.get("unit_type"))
         entries = [(t["node"], (t["group"], t["item"], t["unit"], False)) for t in net["terminals"]]
         for node, entry in entries:
             u = node
@@ -195,8 +205,9 @@ def calculate(model, networks, answers=None, sizing=None):
                        "sheet": net["nodes"][end]["sheet"], "floor": sheets.get(net["nodes"][end]["sheet"], {}).get("name"),
                        "level": "riser" if any(x["kind"] == "riser" for x in data) else "pipe",
                        "through_valve_box": any(x["kind"] == "box" for x in data),
-                       "drawn_m": round(sum(x["drawn_m"] for x in data), 2), "floors_crossed": sum(x["floors"] for x in data),
+                       "drawn_m": math.fsum(x["drawn_m"] for x in data), "floors_crossed": sum(x["floors"] for x in data),
                        "provenance": "inferred" if any(x.get("provenance") == "inferred" for x in data) else "read",
+                       "ambiguous_size_text": any(x.get("ambiguous_size_text", False) for x in data),
                        "layers": sorted({x["layer"] for x in data if x.get("layer")}),
                        "notes": sorted({x["note"] for x in data if x.get("note")}),
                        "terminal": here[0] if here else None, "terminals_here": here,
@@ -242,9 +253,12 @@ def calculate(model, networks, answers=None, sizing=None):
                 r["flow_basis"] = "%s formula, n=%d" % (parts[0]["department"], parts[0]["n"])
             else:
                 r["flow_basis"] = "sum of group flows: " + " + ".join("%s(%s,n=%d)=%g" % (p["group"], p["department"], p["n"], p["flow_lpm"]) for p in parts)
-            unit = groups[next(t["group"] for t in net["terminals"] if t["unit"] == r["terminal"])].get("unit_type") if r["terminal"] else None
-            if r["terminal"] in (model.get("declared_units") or {}):      # a unit the engineer declared: the type he gave
-                unit = model["declared_units"][r["terminal"]]["unit_type"]
+            kinds = {terminal_types[h] for h in r["terminals_here"]}
+            unit = next(iter(kinds)) if len(kinds) == 1 else None
+            if kinds and unit not in C.DECLARED_UNIT_TYPES:
+                unit = None
+                r["length_basis"] = "lower bound: terminal type unknown or conflicting, vertical drop excluded"
+                note("%s: %s" % (r["id"], r["length_basis"]))
             r["unit_kind"] = unit
             r["design_m"] = (AP.design_length(max(r["drawn_m"], 0.0), floors_crossed=r["floors_crossed"], unit=unit)
                              if (r["drawn_m"] > 0 or r["floors_crossed"] or unit) else 0.0)
@@ -266,14 +280,18 @@ def calculate(model, networks, answers=None, sizing=None):
 
         # ---- computed diameters: the engine's own sizing on these rows
         blind = [r for r in rows if r["flow_lpm"] is None]
-        for r in blind:
-            r["flow_lpm"] = 0.0                         # only so that the engine's loop can run; undone below
         eng = {"rows": rows, "terminals": [], "limit": None, "unit": None}
         system = None
         try:
             if pressure:
                 system = PR.system_of(gas, project)
-                EC._size(gas, T, rows, sec_of_node, term_node, project, eng, source, sizing, beds)
+                if blind and not getattr(EC, "SUPPORTS_NULLABLE_FLOW", False):
+                    # Legacy engines cannot size a network with unknown flows. Never inject a zero.
+                    limit = project["path_loss_limits"].get(gas, {})
+                    eng.update(limit=limit.get("value"), unit=limit.get("unit"))
+                    note("computed sizing unavailable: this engine cannot handle unknown section flows")
+                else:
+                    EC._size(gas, T, rows, sec_of_node, term_node, project, eng, source, sizing, beds)
             elif sizing["start"].get(gas):
                 paths = {u: EC._path_rows(T, sec_of_node, n) for u, n in term_node.items()}
                 EC._apply_rule_minimums(gas, rows, paths, sec_of_node, sizing, beds, list(SZ.TUBE_MM), None, eng)
@@ -281,29 +299,27 @@ def calculate(model, networks, answers=None, sizing=None):
         except KeyError as ex:
             pressure = g_out["pressure"] = False
             note("no pressure table or limit for this gas in the engine (%s); flows only" % (ex.args[0] if ex.args else ex))
-        for r in blind:
-            r["flow_lpm"] = None
-        partial = bool(blind)
+        partial = bool(blind) or any(r.get("length_basis") for r in rows)
         for k in ("limit", "unit", "sizing_failures", "rule_minimums"):
             if k in eng:
                 g_out[k] = eng[k]
         g_out["terminals_computed"] = None if partial else eng.get("terminals", [])
         g_out["computed_state"] = "lower_bound" if partial else "calculated"
         if partial:
-            note("%d section(s) have an unknown flow: computed diameters and drops of this gas are lower bounds or unknown until the flow is known" % len(blind))
+            note("unknown flow or terminal type: computed diameters and drops of this gas are provisional or unknown")
 
         # ---- written, computed and used diameters; drops
         def drop_of(r, mm):
-            """(drop or None, table could serve it)."""
+            """Return unrounded loss, table eligibility and any caveats for this specific diameter."""
             if not pressure or mm is None or r["flow_lpm"] is None:
-                return None, None
+                return None, None, []
             if r["flow_lpm"] <= 0 or r["design_m"] <= 0:
-                return 0.0, True
+                return 0.0, True, []
             try:
                 res = PR.segment_drop(system, mm, r["design_m"], r["flow_lpm"], project=project)
-            except (KeyError, ValueError):              # not a tube of this table, or a length off the table
-                return None, False
-            return (res["drop"], True) if res["ok"] else (None, False)      # unrounded: rounded for display only
+            except (KeyError, ValueError) as exc:
+                return None, False, [str(exc)]
+            return res["drop"] if res["ok"] else None, res["ok"], list(res.get("warnings") or [])
 
         engineer = answers.get("diameters") or {}
         for r in rows:
@@ -311,10 +327,16 @@ def calculate(model, networks, answers=None, sizing=None):
             r["min_mm"], r["min_rule"] = r.get("min_mm"), r.get("min_rule")
             computed = r.pop("diameter_mm", None)
             r.pop("table_ok", None)
-            drop_c = r.pop("drop", None)
+            r.pop("drop", None)
+            r.pop("drop_exact", None)
+            r["computed_table_error"] = r.pop("table_error", None)
+            drop_c, _, r["computed_table_warnings"] = drop_of(r, computed)
+            r["drop_computed_exact"] = drop_c
             r["computed_mm"] = None if r["flow_lpm"] is None else computed
             r["computed_state"] = "unknown" if r["flow_lpm"] is None else g_out["computed_state"]
-            r["drop_computed"] = None if (r["flow_lpm"] is None or not pressure) else drop_c
+            r["drop_computed"] = round(drop_c, 4) if drop_c is not None else None
+            if pressure and computed is None:
+                r["computed_state"] = "unknown"
             reads = sorted({x["written_mm"] for x in data if x["label_state"] == "read" and x["written_mm"] is not None})
             froms = sorted({x.get("size_from") for x in data if x["label_state"] == "read" and x.get("size_from")})
             r["size_from"] = None
@@ -329,7 +351,7 @@ def calculate(model, networks, answers=None, sizing=None):
                 note("%s: the section carries different written diameters (%s mm); none is used" % (r["id"], ", ".join(str(v) for v in reads)))
             else:
                 r["written_mm"], r["label_state"] = None, "ambiguous" if any(x["label_state"] == "ambiguous" for x in data) else "none"
-            r["drop_written"], ok_w = drop_of(r, r["written_mm"])
+            r["drop_written"], _, r["written_table_warnings"] = drop_of(r, r["written_mm"])
             r["drop_written"] = None if r["drop_written"] is None else round(r["drop_written"], 4)
             if r["id"] in engineer:
                 r["used_mm"], r["size_source"] = int(engineer[r["id"]]), "engineer"
@@ -360,7 +382,9 @@ def calculate(model, networks, answers=None, sizing=None):
                 r["estimated_basis"] = "raised from the computed %d mm to %d mm, the largest diameter written downstream" % (r["used_mm"], m)
                 r["used_mm"] = m
         for r in rows:
-            r["_drop_raw"], r["table_ok"] = drop_of(r, r["used_mm"])
+            r["_drop_raw"], r["table_ok"], r["table_warnings"] = drop_of(r, r["used_mm"])
+            for warning in r["table_warnings"]:
+                note("%s: %s" % (r["id"], warning))
             r["drop"] = None if r["_drop_raw"] is None else round(r["_drop_raw"], 4)
             r["diameter_mm"] = r["used_mm"]
             if pressure and r["table_ok"] is False:
@@ -417,16 +441,34 @@ def calculate(model, networks, answers=None, sizing=None):
         gas_blockers = _verdict_blockers(out, gas)
         if net.get("source_choice"):
             gas_blockers = sorted(gas_blockers + ["more than one pipe end touches a plant symbol: the source is a question"])
+        if blind:
+            gas_blockers.append("a group of this gas has an unknown flow")
+        if pressure and lim is not None and g_out["unit"] != PR._table(system, project)["loss_levels_alt"]["unit"]:
+            gas_blockers.append("the pressure table and limit units do not match")
         g_out["not_judged_because"] = gas_blockers
         narrow = set()
         if pressure:
             for unit in sorted(term_node):
                 p = EC._path_rows(T, sec_of_node, term_node[unit])
-                tot = round(sum(r["_drop_raw"] for r in p), 4) if all(r["_drop_raw"] is not None for r in p) else None
-                tot_c = round(sum(r["drop_computed"] for r in p), 4) if all(r["drop_computed"] is not None for r in p) else None
+                rooted = bool(p) and p[-1]["_start"] == source
+                exact = math.fsum(r["_drop_raw"] for r in p) if rooted and all(r["_drop_raw"] is not None for r in p) else None
+                exact_c = math.fsum(r["drop_computed_exact"] for r in p) if rooted and all(r["drop_computed_exact"] is not None for r in p) else None
+                tot = _display_loss(exact, lim)
+                tot_c = _display_loss(exact_c, lim)
                 why = list(gas_blockers)
+                if not rooted:
+                    why.append("no complete path to the source")
+                elif exact is not None and not any(r["flow_lpm"] > 0 and r["design_m"] > 0 for r in p):
+                    why.append("no positive-length loaded section")
+                for r in p:
+                    if r.get("length_basis"):
+                        why.append("%s: %s" % (r["id"], r["length_basis"]))
+                    why.extend("%s: %s" % (r["id"], warning) for warning in r["table_warnings"])
+                if any(r["ambiguous_size_text"] or r["label_state"] == "ambiguous" for r in p):
+                    why.append("a size text on this path is ambiguous")
                 if any(r["provenance"] == "inferred" for r in p):
-                    why.append("the path passes a riser inferred from open ends, not read")
+                    why.append("the path includes an inferred riser: " + ", ".join(
+                        n for r in p if r["provenance"] == "inferred" for n in r["notes"]))
                 if any(r["label_state"] == "conflict" for r in p):
                     why.append("a section of the path has a diameter conflict (layer and size text disagree)")
                 if any(r["size_source"] in ("estimated", "unknown") for r in p):
@@ -435,14 +477,17 @@ def calculate(model, networks, answers=None, sizing=None):
                     why.append("a section of the path has no drop (unknown flow, or a diameter the table cannot serve)")
                 if lim is None:
                     why.append("no limit for this gas")
-                within = None if why else tot <= lim + 1e-9
-                g_out["terminals"].append({"demand": unit, "rows": [r["id"] for r in reversed(p)], "total": tot, "total_computed": tot_c,
+                within = None if why else exact <= lim + 1e-9
+                computed_review = (partial or any(r["computed_table_warnings"] for r in p)
+                                   or not rooted or not any(r["design_m"] > 0 and r["flow_lpm"] for r in p))
+                g_out["terminals"].append({"demand": unit, "rows": [r["id"] for r in reversed(p)], "total": tot, "total_exact": exact,
+                                           "total_computed": tot_c, "total_computed_exact": exact_c,
                                            "length_m": round(sum(r["design_m"] for r in p), 1),
                                            "estimated_sizes": sum(1 for r in p if r["size_source"] == "estimated"),
                                            "within_limit": within,
                                            "verdict": "not judged" if within is None else "within limit" if within else "over limit",
                                            "not_judged_because": why,
-                                           "within_limit_computed": None if tot_c is None or lim is None else tot_c <= lim + 1e-9})
+                                           "within_limit_computed": None if computed_review or exact_c is None or lim is None else exact_c <= lim + 1e-9})
                 # a written diameter narrower than both its written neighbours along the path is listed (a misread text?)
                 seq = [r for r in reversed(p) if r["size_source"] == "written"]
                 for a, b, c in zip(seq, seq[1:], seq[2:]):
@@ -463,8 +508,9 @@ def calculate(model, networks, answers=None, sizing=None):
                 out["not_judged"].append({"gas": gas, "paths": len(g_out["terminals"]) - len(judged),
                                           "reasons": sorted({w for t in g_out["terminals"] for w in t["not_judged_because"]}), "places": open_paths})
             if g_out["terminals"]:
-                g_out["index_path"] = max(g_out["terminals"], key=lambda t: (t["length_m"], t["total"] or 0, t["demand"]))
-                g_out["worst_path"] = max(g_out["terminals"], key=lambda t: ((t["total"] or 0), t["demand"]))
+                loss = lambda t: t["total_exact"] if t["total_exact"] is not None else -1
+                g_out["index_path"] = max(g_out["terminals"], key=lambda t: (t["length_m"], loss(t), t["demand"]))
+                g_out["worst_path"] = max(g_out["terminals"], key=lambda t: (t["within_limit"] is False, loss(t), t["demand"]))
         first = by_start.get(source, [])
         g_out["source_flow_lpm"] = round(sum(r["flow_lpm"] for r in first), 2) if first and all(r["flow_lpm"] is not None for r in first) else None
         g_out["source_flow_partial"], g_out["excluded_flow_lpm"] = _excluded_flow(out, gas, net, groups, dep_of)
@@ -501,6 +547,10 @@ def calculate(model, networks, answers=None, sizing=None):
 
 def _exclusions(out, gas, net, model):
     """What of this gas is left out of the calculation, with the reason per item."""
+    for x in net.get("unresolved_risers", []):
+        out["excluded"].append({"kind": "riser_unresolved", "gas": gas, "units": 0, "metres": 0.0,
+                                "floor": next(sh["name"] for sh in model["sheets"] if sh["id"] == x["upper_sheet"]),
+                                "reason": x["reason"]})
     for c in net.get("conflicts", []):
         if c.get("answer") is None:
             out["questions"].append({"kind": "gas_conflict", "id": c["id"], "gas": gas, "options": [c["pipe_gas"], c["text_gas"]], "at": c["at"],
@@ -733,7 +783,7 @@ def _sheet_at(model, xy):
 
 
 def _verdict_blockers(out, gas):
-    kinds = {"gas_blocked": "the gas is blocked by a conflict", "unit_not_on_network": "unit(s) of this gas are not on the network",
+    kinds = {"riser_unresolved": "an inter-floor connection is unresolved", "gas_blocked": "the gas is blocked by a conflict", "unit_not_on_network": "unit(s) of this gas are not on the network",
              "isolated_pipe": "pipe of this gas is not connected to the source", "unknown_flow": "a group of this gas has an unknown flow",
              "unit_without_group": "unit(s) on a line of this gas are tied to no valve-box group",
              "unit_near_pipe_end": "a unit stands near a pipe end of this gas without being attached",
@@ -778,12 +828,34 @@ def _group_flows(out, model, dep_of):
                                    "basis": "direct sum of group flows (no diversity between groups)"} for gas, v in sorted(tot.items())}
 
 
+def _display_loss(exact, limit):
+    """Round for display only. Keep an exceedance visible even at a four-decimal boundary."""
+    if exact is None:
+        return None
+    shown = round(exact, 4)
+    return exact if limit is not None and shown <= limit and exact > limit + 1e-9 else shown
+
+
+def _verdict(values):
+    values = set(values)
+    if "over limit" in values:
+        return "over limit"
+    if "not judged" in values or not values:
+        return "not judged"
+    return "within limit" if "within limit" in values else "flow only"
+
+
 def _status(out):
     """COMPLETE only when nothing is excluded, every path is judged and no question is open; else INCOMPLETE."""
     units = sum(x["units"] for x in out["excluded"])
     metres = round(sum(x["metres"] for x in out["excluded"]), 2)
     out["status"] = "COMPLETE" if not out["excluded"] and not out["not_judged"] and not out["questions"] and out["gases"] else "INCOMPLETE"
-    out["summary"] = {"status": out["status"], "units_excluded": units, "metres_excluded": metres,
+    for g in out["gases"].values():
+        g["paths_over_limit"] = sum(t["within_limit"] is False for t in g["terminals"])
+        g["pressure_verdict"] = _verdict(t["verdict"] for t in g["terminals"]) if g["pressure"] else "flow only"
+    out["summary"] = {"pressure_verdict": _verdict(g["pressure_verdict"] for g in out["gases"].values()),
+                      "paths_over_limit": sum(g["paths_over_limit"] for g in out["gases"].values()),
+                      "status": out["status"], "units_excluded": units, "metres_excluded": metres,
                       "unit_gas_pairs_excluded_note": "units are counted per gas: a unit missing for two gases counts twice",
                       "excluded_items": len(out["excluded"]),
                       "terminal_symbols_without_pipe": sum(x["units"] for x in out["excluded"] if x["kind"] == "terminal_symbol_without_pipe"), "gases_not_judged": sorted({x["gas"] for x in out["not_judged"]}),

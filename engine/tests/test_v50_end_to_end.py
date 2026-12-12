@@ -89,16 +89,31 @@ def runs(hospital):
     return d, cli(d, p, "run1", 1), cli(d, p, "run2", 2)
 
 
+def _assert_pending_checks(d):
+    # The benchmark connects all outlets. Treatment still needs three flow
+    # formulas, and AGSS isolation has no supporting valve in two boxes.
+    result = json.loads((d / "legend-result.json").read_text())
+    comp = result["completeness"]
+    assert result["status"] == comp["status"] == "INCOMPLETE", result["headline"]
+    assert comp["complete"] == comp["units"] == 18
+    assert result["violations"]["valid_routes"] == "18 of 18"
+    fixes = [item for item in comp["other_items"] if item["level"] == "fix"]
+    assert {item["gas"] for item in fixes if item["code"] == "I-PRESSURE"} == {"CO2", "N2O", "SA7"}
+    gaps = [item for item in fixes if item["code"].startswith("P-AVSUGAS-")]
+    assert len(gaps) == 2 and all("AGSS" in item["message"] for item in gaps)
+
+
 def test_the_run_says_complete_or_incomplete_first_and_serves_six_room_kinds(runs):
     d, out1, _ = runs
-    assert out1.splitlines()[0].startswith(("COMPLETE", "INCOMPLETE"))
+    assert out1.splitlines()[0].startswith("INCOMPLETE")
     res = json.loads((d / "run1" / "legend-result.json").read_text())
     plan = json.loads((d / "run1" / "plan.json").read_text())
     units = plan["legend"]["units"]
     kinds = {u["room_kind"] for u in units}
     assert len(kinds) >= 6 and {"ward", "critical", "theatre", "nicu", "endoscopy", "plaster"} <= kinds
     assert {u["floor_name"] for u in units} == {"FIRST FLOOR PLAN", "SECOND FLOOR PLAN"}
-    assert res["status"] == "COMPLETE", res["headline"]
+    _assert_pending_checks(d / "run1")
+    assert res["completeness"]["route_levels"] is None  # legacy recovery mode keeps its strict routing protocol
     assert res["completeness"]["units"] == len(units) == res["completeness"]["complete"]
     ot = [u for u in units if u["room_kind"] == "theatre"]
     assert ot and all(u["services"] and "engineer rule" in u["services_basis"] for u in ot)      # the legend states none for the pendant
@@ -125,5 +140,6 @@ def test_the_application_entry_point_runs_the_legend_mode(hospital):
     assert res["status"] == "stopped" and res["message"].startswith("INCOMPLETE") and res["legend"]["open_questions"] >= 2
     assert os.path.exists(res["legend"]["questions"])
     res = run_job(p, d / "job1", unit="m", mode="legend", answers_file=d / "answers.json", project={"programme": {"approved": True}})
-    assert res["status"] == "done" and res["message"].startswith("COMPLETE") and res["legend"]["status"] == "COMPLETE"
+    assert res["status"] == "done" and res["message"].startswith("INCOMPLETE") and res["legend"]["status"] == "INCOMPLETE"
+    _assert_pending_checks(d / "job1")
     assert res["outlets"]["routed"] == res["outlets"]["marked"] == 18

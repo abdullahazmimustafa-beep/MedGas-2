@@ -38,6 +38,7 @@ def equipment(state, R, lib):
                      gas_basis="legend services" if u["services"] else "not stated in the legend",
                      zone=next(b["id"] for b in R["valve_boxes"] if b["accepted"] and uid in b["units"]),
                      outlets=dict(u["services"]) if u["services"] else None)
+        t.unit_type = u.get("unit_type")
         t.department = u["department"]
         t.department_basis = f"legend room kind '{u['room_kind']}' (room text '{u['room_label']}')"
         eq.terminals.append(t)

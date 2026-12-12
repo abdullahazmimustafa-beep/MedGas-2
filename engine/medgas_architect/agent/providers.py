@@ -86,6 +86,14 @@ def system_prompt(task, prompt):
 DOCUMENT_TASKS = ("floor_reading",)
 
 
+def provider_identity(provider):
+    """Public model settings that affect answers. Never serialise clients, credentials or per-call state."""
+    if provider is None:
+        return None
+    return {"label": str(getattr(provider, "label", type(provider).__name__)),
+            "model": getattr(provider, "model", None), "max_tokens": getattr(provider, "max_tokens", None)}
+
+
 def document_system(prompt):
     """A document task's system text: its fixed prompt and the schema of the one JSON reply."""
     from ..understand.visual import schema

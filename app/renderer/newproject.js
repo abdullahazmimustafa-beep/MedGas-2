@@ -87,7 +87,10 @@
     const fileName = h('span', { class: 'mono np-file' }, d.drawing ? d.drawing.split(/[\\/]/).pop() : tr('لم يُختر ملف'));
     const title = h('input', { type: 'text', class: 'np-title', value: d.name || '', placeholder: tr('اسم المشروع'), 'aria-label': tr('اسم المشروع') });
     const unitBtns = state.info.units.map((u) => h('button', { class: 'np-unit', 'data-u': u, 'aria-pressed': d.unit === u ? 'true' : 'false', onclick: () => { d.unit = u; unitBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.u === u ? 'true' : 'false')); refreshSteps(); } }, u));
-    const beds = h('input', { type: 'number', min: '1', step: '1', value: d.beds || '', placeholder: tr('اختياري'), id: 'npBeds', class: 'np-beds' });
+    const beds = h('input', { type: 'text', inputmode: 'numeric', dir: 'ltr', value: d.beds || '', placeholder: tr('اختياري'), id: 'npBeds', class: 'np-beds' });
+    const bedError = h('span', { id: 'npBedError', class: 'small warnv', role: 'alert', hidden: true }, tr('أدخل عددًا صحيحًا موجبًا للأسرّة، أو اترك الحقل فارغًا.'));
+    beds.setAttribute('aria-describedby', 'npBedError');
+    beds.addEventListener('input', refreshSteps);
     const bundle = h('select', { 'aria-label': tr('إصدار المحرّك'), dir: 'ltr' }, list.map((b) => h('option', { value: b.version, selected: def && b.version === def.version }, `${b.name} ${b.version}` + (b.experimental ? ' · ' + tr('تجريبي — يعمل على رسمات القوالب الثابتة') : ''))));
     const agent = h('input', { type: 'checkbox', id: 'useAgent', checked: !!state.settings.hasKey });
     const startBtn = h('button', { class: 'primary np-go' }, tr('ابدأ: الفحص والأسئلة ثم الرسم والحساب'));
@@ -102,9 +105,11 @@
       h('button', { onclick: async () => { const p = await api.pickDxf(); if (p) { d.drawing = p; fileName.textContent = p.split(/[\\/]/).pop(); if (!title.value) title.value = p.split(/[\\/]/).pop().replace(/\.dxf$/i, ''); fit(); refreshSteps(); } } }, d.drawing ? tr('تغيير الملف') : tr('اختر ملف DXF'))));
     const s2 = step(2, '', h('div', { class: 'np-grid2' },
       h('div', {}, h('label', {}, tr('وحدة الرسم '), h('span', { class: 'np-must' }, tr('(إلزامية)'))), h('div', { class: 'np-units' }, unitBtns), h('span', { class: 'muted np-hint' }, tr('وحدة خاطئة تُفسد كل الأطوال وهبوط الضغط'))),
-      h('div', {}, h('label', { for: 'npBeds' }, tr('عدد أسرّة المستشفى')), beds, h('span', { class: 'muted np-hint' }, R.bedsHint))));
+      h('div', {}, h('label', { for: 'npBeds' }, tr('عدد أسرّة المستشفى')), beds, bedError, h('span', { class: 'muted np-hint' }, R.bedsHint))));
     function refreshSteps() {
-      const ok = { 1: !!d.drawing, 2: !!d.unit };
+      bedError.hidden = window.MGInputs.bedCount(beds.value) !== undefined;
+      beds.setAttribute('aria-invalid', String(!bedError.hidden));
+      const ok = { 1: !!d.drawing, 2: !!d.unit && bedError.hidden };
       [s1, s2].forEach((el, i) => el.classList.toggle('done', !!ok[i + 1]));
       startBtn.disabled = !(ok[1] && ok[2]) || !list.length;
     }
@@ -127,10 +132,20 @@
     // engine 5.0 on: the project runs in legend mode (the engineer's standard blocks, corridors only, picture questions)
     const legendOf = () => { const v = bundle.value || (def && def.version); const b = list.find((x) => x.version === v); return !!(b && b.legend); };
     const legendTitle = h('b', {}, tr('وضع الدليل (المحرّك {0})', [bundle.value || (def && def.version) || '']));
+    const legendDescription = h('span', {});
     const legendHint = h('div', { class: 'np-wide muted np-legend', hidden: true },
-      legendTitle, ' ',
-      tr('يتعرّف على البلوكات القياسية في دليلك أو يقترحها في الغرف، ويمدّ الأنابيب في الممرات فقط ويدخل كل غرفة من بابها، ويسأل بالصور عمّا لا يحسمه. ملفات الإخراج تقول أولًا: مكتمل أو غير مكتمل.'));
-    const paintLegend = () => { legendHint.hidden = !legendOf(); legendTitle.textContent = tr('وضع الدليل (المحرّك {0})', [bundle.value || (def && def.version) || '']); };
+      legendTitle, ' ', legendDescription);
+    const paintLegend = () => {
+      const v = bundle.value || (def && def.version) || '';
+      const [major, minor] = v.split('.').map(Number);
+      const single = legendOf() && (major > 5 || (major === 5 && minor >= 2));
+      legendHint.hidden = !legendOf();
+      legendTitle.textContent = tr('وضع الدليل (المحرّك {0})', [v]);
+      legendDescription.textContent = single
+        ? tr('يبدأ بالمسارات داخل الممرات. قد يقترح مسارات عبر الغرف أو الجدران أو خطوطًا مباشرة. راجع الافتراضات ومخالفات القواعد قبل اعتماد النتيجة.')
+        : tr('يتعرّف على البلوكات القياسية في دليلك أو يقترحها في الغرف، ويمدّ الأنابيب في الممرات فقط ويدخل كل غرفة من بابها، ويسأل بالصور عمّا لا يحسمه. ملفات الإخراج تقول أولًا: مكتمل أو غير مكتمل.');
+      if (single && qAbout) qAbout.textContent = tr('جولة واحدة تضمّ حتى 25 سؤالًا. تُسجَّل الإجابات الافتراضية للمراجعة.');
+    };
     bundle.addEventListener('change', paintEngine);
     bundle.addEventListener('change', paintLegend);
     const left = h('section', { class: 'np-main' },
@@ -153,10 +168,12 @@
         state.info.memoryGb < 12 ? h('div', { class: 'np-wide muted' }, tr('ذاكرة هذا الجهاز {0} غيغابايت. مستشفى بنحو ألف مخرج يحتاج 6 إلى 7 غيغابايت.', [state.info.memoryGb])) : null));
     startBtn.addEventListener('click', async () => {
       save();
+      const count = window.MGInputs.bedCount(d.beds);
+      if (count === undefined) { beds.setAttribute('aria-invalid', 'true'); bedError.hidden = false; beds.focus(); return; }
       if (!list.length) return toast(tr('لا توجد حزمة منصَّبة.'), true);
       if (agent.checked && !state.settings.hasKey) return toast(ERR['no-key'], true);
       startBtn.disabled = true;
-      const r = await api.createProject(Object.assign({ name: d.name, drawing: d.drawing, unit: d.unit, beds: d.beds, bundle: { name: 'medgas-architect', version: bundle.value } }, legendOf() ? { mode: 'legend' } : {}));   // the project keeps this engine
+      const r = await api.createProject(Object.assign({ name: d.name, drawing: d.drawing, unit: d.unit, beds: count, bundle: { name: 'medgas-architect', version: bundle.value } }, legendOf() ? { mode: 'legend' } : {}));   // the project keeps this engine
       if (!r.ok) { startBtn.disabled = false; return toast(errText(r), true); }
       const j = await api.startJob({ projectId: r.project.id, kind: 'check', bundleName: 'medgas-architect', bundleVersion: bundle.value, chain: true, chainAgent: agent.checked });
       state.draft = {};

@@ -26,6 +26,7 @@ from ..legacy.medgas import approved as AP
 from ..legacy.medgas import pressure as PR
 from ..generate.router import floor_graph, _node
 
+SUPPORTS_NULLABLE_FLOW = True
 NO_PRESSURE = {"AGSS"}
 UNIT_KIND = {"ceiling_pendant": "pendant", "operating_table": "pendant", "headwall_unit": "bedhead", "patient_bed": "bedhead",
              "infant_cot_or_incubator": "bedhead", "delivery_bed": "bedhead", "examination_couch": "bedhead",
@@ -56,35 +57,40 @@ def calculate(state, plan, net, sizing=None):
         out["hospital_beds"] = {"value": nb, "basis": "ESTIMATE: terminal units marked outside theatres (set hospital_beds in the project file to fix it)"}
     src_floor = plan["source"]["floor"]
     lvl = lambda fid: ((0, floors[fid].level_index, floors[fid].order) if floors[fid].level_index is not None else (1, floors[fid].order, 0))
-    order = sorted(net.risers, key=lvl)
+    order = sorted(net.risers, key=lambda fid: (lvl(fid), fid))
     # v2.1: floors crossed = difference of RANK among the plan floors (a title level such as ROOF = 99 is an order
     # marker, not a storey count)
-    ranked = sorted([k for k, v in floors.items() if not (v.auxiliary is True or v.auxiliary == "True")], key=lvl)
+    ranked = sorted([k for k, v in floors.items() if not (v.auxiliary is True or v.auxiliary == "True")], key=lambda fid: (lvl(fid), fid))
     rank = {k: i for i, k in enumerate(ranked)}
     for gas in gases:
         T = nx.DiGraph()
-        root = ("SRC",)
-        T.add_node(root)
-        # vertical chain: source floor riser, then floors in level order, each crossing counted once
-        prev = None
+        # Use the physical source as the unique root. A virtual edge to a lower floor
+        # would bypass both the source feed and the vertical leg when supplying downwards.
         from ..export.engineer_style import tail_length
-        tail = {fid: tail_length(net.risers[fid]) * f for fid in order}       # v3.2: routing cell -> drawn riser circles
-        froot = {fid: _node(net.risers[fid]["xy"]) for fid in order}
-        if src_floor in net.floors and net.floors[src_floor].get("root"):
-            froot[src_floor] = net.floors[src_floor]["root"]
-            T.add_edge(root, (src_floor, froot[src_floor]), kind="riser", floor=src_floor, drawn=0.0, crossed=0, level="riser")
-        for fid in order:
-            rn = (fid, _node(net.risers[fid]["xy"]))
-            if prev is None:
-                if fid != src_floor:
-                    T.add_edge(root, rn, kind="riser", floor=fid, drawn=tail[fid], crossed=0, level="riser")
-            else:
-                a, b = floors[prev[0]], floors[fid]
-                crossed = abs(rank.get(fid, 0) - rank.get(prev[0], 0)) or 1
-                T.add_edge(prev, rn, kind="riser", floor=fid, drawn=tail[prev[0]] + tail[fid], crossed=crossed, level="riser")
-            prev = rn
+        tail = {fid: tail_length(net.risers[fid]) * f for fid in order}
+        riser = {fid: (fid, _node(net.risers[fid]["xy"])) for fid in order}
+        froot = {fid: node[1] for fid, node in riser.items()}
+        source_floor = net.floors.get(src_floor, {})
+        source_xy = (getattr(net, "source", None) or {}).get("cell_xy") or source_floor.get("root")
+        if source_xy is not None:
+            froot[src_floor] = _node(source_xy)
+        source_failed = any(e.get("what") in ("source", "source-riser") for e in source_floor.get("failures", []))
+        root = (src_floor, froot[src_floor]) if src_floor in froot and not source_failed else ("SRC",)
+        T.add_node(root)
+        if src_floor in order:
+            pos = order.index(src_floor)
+            for direction in (order[pos + 1:], reversed(order[:pos])):
+                prev = src_floor
+                for fid in direction:
+                    if fid not in rank or prev not in rank:
+                        out["issues"].append(f"{gas}: cannot determine floor crossing from {prev} to {fid}")
+                        break
+                    crossed = abs(rank[fid] - rank[prev])
+                    T.add_edge(riser[prev], riser[fid], kind="riser", floor=fid,
+                               drawn=tail[prev] + tail[fid], crossed=crossed, level="riser")
+                    prev = fid
         term_nodes = {}
-        for fid, fn in net.floors.items():
+        for fid, fn in sorted(net.floors.items()):
             G = floor_graph(fn["edges"], gas)
             if G.number_of_nodes() == 0 or fid not in net.risers:
                 continue
@@ -95,7 +101,7 @@ def calculate(state, plan, net, sizing=None):
             for comp in nx.connected_components(G):
                 if rn not in comp:
                     out["issues"].append(f"{gas} {fid}: {len(comp)} network nodes not connected to the riser")
-            tree = nx.bfs_tree(G, rn)
+            tree = nx.bfs_tree(G, rn, sort_neighbors=sorted)
             for a, b in tree.edges:
                 dd = G.edges[a, b]
                 T.add_edge((fid, a), (fid, b), kind="pipe", floor=fid, drawn=math.dist(a, b) * f, crossed=0, level=dd["level"], zone=dd["zone"],
@@ -103,17 +109,46 @@ def calculate(state, plan, net, sizing=None):
             for e in fn["edges"]:
                 if e["level"] == "terminal" and gas in e["gases"]:
                     term_nodes[e["demand"]] = (fid, _node(e["pts"][-1]))
-        # demands below each node
+        # A terminal marker on a disconnected component is not a source-fed outlet.
+        expected = {d for z in plan["zones"] for d in z["demands"] if gas in dem[d].gases}
+        reached = nx.descendants(T, root)
+        term_nodes = {d: n for d, n in sorted(term_nodes.items()) if n in reached and d in expected}
+        unconnected = sorted(expected - term_nodes.keys())
+        if unconnected:
+            out["issues"].append(f"{gas}: no source path for " + ", ".join(unconnected))
+        at_node = defaultdict(list)
+        for d, n in term_nodes.items():
+            at_node[n].append(d)
         below = {}
         for n in reversed(list(nx.topological_sort(T))):
-            s = set()
-            for c in T.successors(n):
-                s |= below[c]
-            s |= {d_ for d_, tn in term_nodes.items() if tn == n}
-            below[n] = s
-        # sections: chains of single-child nodes without terminals
+            below[n] = set(at_node.get(n, ()))
+            for child in T.successors(n):
+                below[n].update(below[child])
+        # Drop dead stubs before finding branch points. A valve or riser, even when
+        # degree two, separates the pressure-table lookups on either side.
+        T.remove_nodes_from([n for n in T if n != root and not below[n]])
+        # Q15/Q16 add the vertical length only at the terminal. Where another
+        # run continues along the ceiling, give the outlet its own vertical leg.
+        # This also separates coincident terminal symbols with different drops.
+        for n, ids in list(at_node.items()):
+            if not T.out_degree(n) and len(ids) == 1:
+                continue
+            del at_node[n]
+            for d in ids:
+                leaf = (*n, d)
+                T.add_edge(n, leaf, kind="drop", level="terminal", floor=n[0], drawn=0.0, crossed=0)
+                below[leaf] = {d}
+                at_node[leaf] = [d]
+                term_nodes[d] = leaf
+        boundaries = {root, *riser.values(), *at_node}
+        for z in plan["zones"]:
+            xy = z.get("avsu_cell_xy") or z.get("avsu_xy")
+            if xy is not None and gas in z["gases"]:
+                boundaries.add((z["floor"], _node(xy)))
+
         def is_break(n):
-            return T.out_degree(n) != 1 or n == root or any(tn == n for tn in term_nodes.values()) or T.in_degree(n) == 0
+            return n in boundaries or T.out_degree(n) != 1
+
         rows = []
         starts = [root] + [n for n in T.nodes if n != root and is_break(n)]
         sec_of_node = {}
@@ -123,21 +158,21 @@ def calculate(state, plan, net, sizing=None):
                 while not is_break(chain[-1]):
                     chain.append(next(iter(T.successors(chain[-1]))))
                 data = [T.edges[a, b] for a, b in zip(chain, chain[1:])]
-                drawn = sum(x["drawn"] for x in data)
+                drawn = math.fsum(x["drawn"] for x in data)
                 crossed = sum(x["crossed"] for x in data)
                 lvls = [x["level"] for x in data]
                 end = chain[-1]
                 ds = sorted(below[end])
-                term = next((d_ for d_, tn in term_nodes.items() if tn == end), None)
-                rows.append({"id": f"{gas}-S{len(rows) + 1:03d}", "from": _lbl(s0), "to": _lbl(end), "floor": data[-1]["floor"],
+                term = at_node[end][0] if end in at_node else None
+                rows.append({"id": f"{gas}-S{len(rows) + 1:03d}", "from": "SOURCE" if s0 == root else _lbl(s0), "to": _lbl(end), "floor": data[-1]["floor"],
                              "level": "riser" if "riser" in lvls else max(lvls, key=["terminal", "room", "zone", "backbone"].index),
-                             "drawn_m": round(drawn, 2), "floors_crossed": crossed, "terminal": term, "demands": ds,
+                             "drawn_m": drawn, "floors_crossed": crossed, "terminal": term, "demands": ds,
                              "_end": end, "_start": s0,
                              "_segments": [(a[0], a[1], b[1]) for a, b in zip(chain, chain[1:])
-                                           if a != ("SRC",) and T.edges[a, b]["kind"] == "pipe"]})
+                                           if T.edges[a, b]["kind"] == "pipe"]})
                 rts = [x["route"] for x in data if x.get("route")]    # 5.2: the least certain route level of the section
                 if rts:
-                    rows[-1]["route"] = max(rts, key=["strict", "room", "wall", "direct"].index)
+                    rows[-1]["route"] = max(rts, key=["strict", "edited", "room", "wall", "direct"].index)
                 segs_ = rows[-1]["_segments"]
                 if segs_:
                     longest = max(segs_, key=lambda s_: math.dist(s_[1], s_[2]))
@@ -154,19 +189,35 @@ def calculate(state, plan, net, sizing=None):
                 n = _count(ds, dem)
                 try:
                     q = AP.approved_flow(dep, gas, n)
-                    parts.append((z, dep, n, q))
                 except KeyError as e:
-                    out["issues"].append(f"{gas} {r['id']}: {e}")
+                    q = None
+                    out["issues"].append(f"{gas} {r['id']} {z}: {e}")
+                parts.append((z, dep, n, q))
             r["zones"] = [p[0] for p in parts]
             r["departments"] = sorted({p[1] for p in parts if p[1]})
             r["theatres"] = sum(p[2] for p in parts if p[1] == "theatre")
             r["n"] = sum(p[2] for p in parts)
-            r["flow_lpm"] = round(sum(p[3] for p in parts), 2)
-            r["flow_basis"] = (f"{parts[0][1]} formula, n={parts[0][2]}" if len(parts) == 1 else
-                               "sum of zone flows: " + " + ".join(f"{p[0]}({p[1]},n={p[2]})={p[3]:g}" for p in parts))
-            unit = UNIT_KIND.get(dem[r["terminal"]].position_type) if r["terminal"] else None
+            unknown = [p for p in parts if p[3] is None]
+            r["flow_known_lpm"] = round(math.fsum(p[3] for p in parts if p[3] is not None), 2)
+            r["flow_lpm"] = None if unknown else r["flow_known_lpm"]
+            r["flow_state"] = "unknown" if unknown else "calculated"
+            if unknown:
+                r["flow_basis"] = "UNKNOWN: no approved formula for " + ", ".join(
+                    f"{z} ({dep}, {gas}, n={n})" for z, dep, n, _ in unknown)
+            elif len(parts) == 1:
+                r["flow_basis"] = f"{parts[0][1]} formula, n={parts[0][2]}"
+            else:
+                r["flow_basis"] = "sum of zone flows: " + " + ".join(
+                    f"{z}({dep},n={n})={q:g}" for z, dep, n, q in parts)
+            terminal = dem.get(r["terminal"])
+            unit = (getattr(terminal, "unit_kind", None) or UNIT_KIND.get(terminal.position_type)) if terminal else None
+            if unit not in ("bedhead", "wall_outlet", "pendant"):
+                unit = None
             r["unit_kind"] = unit
-            r["design_m"] = AP.design_length(max(r["drawn_m"], 0.0), floors_crossed=r["floors_crossed"], unit=unit) if (r["drawn_m"] > 0 or r["floors_crossed"] or unit) else 0.0
+            if r["terminal"] and unit is None:
+                r["length_basis"] = "lower bound: terminal type unknown or conflicting, vertical drop excluded"
+                out["issues"].append(f"{gas} {r['id']}: {r['length_basis']}")
+            r["design_m"] = AP.design_length(r["drawn_m"], floors_crossed=r["floors_crossed"], unit=unit)
         # A section never carries less design flow than a section it feeds (physical consistency). Needed where a
         # diversity formula is not monotonic in n (e.g. the approved SA7 rule gives 875 L/min at n=4, 700 at n=5).
         by_start = defaultdict(list)
@@ -174,15 +225,19 @@ def calculate(state, plan, net, sizing=None):
             by_start[r["_start"]].append(r)
         for r in sorted(rows, key=lambda r: -len(nx.ancestors(T, r["_end"]))):
             kids = by_start.get(r["_end"], [])
-            mx = max((k["flow_lpm"] for k in kids), default=0)
-            if mx > r["flow_lpm"]:
+            mx = max((k["flow_lpm"] for k in kids if k["flow_lpm"] is not None), default=0)
+            if r["flow_lpm"] is not None and mx > r["flow_lpm"]:
                 r["flow_basis"] += f"; raised to {mx:g} L/min = largest downstream section (formula gave {r['flow_lpm']:g})"
                 r["flow_lpm"] = mx
                 out["issues"].append(f"{gas} {r['id']}: diversity formula not monotonic in n; section flow raised to the downstream maximum")
         g_out = {"rows": rows, "terminals": [], "limit": None, "unit": None, "pressure": gas not in NO_PRESSURE}
+        g_out["unconnected"] = unconnected
+        g_out["source_provisional"] = bool(plan["source"].get("provisional"))
         beds = out["hospital_beds"]["value"]
         if gas not in NO_PRESSURE:
             _size(gas, T, rows, sec_of_node, term_nodes, project, g_out, root, sizing, beds)
+            out["issues"].extend(f"{gas}: {msg}" for msg in g_out.get("sizing_failures", []))
+            out["issues"].extend(f"{gas} {r['id']}: {warning}" for r in rows for warning in r["table_warnings"])
         elif sizing["start"].get(gas):
             # no pressure table for this gas (AGSS): the engineer's rules alone give the diameters
             paths = {d_: _path_rows(T, sec_of_node, tn) for d_, tn in term_nodes.items()}
@@ -190,7 +245,6 @@ def calculate(state, plan, net, sizing=None):
             g_out["diameter_basis"] = "engineer's rules only (no pressure table for this gas)"
         for r in rows:
             r.pop("_end", None); r.pop("_start", None)
-        g_out["unconnected"] = sorted(set(d_ for z in plan["zones"] for d_ in z["demands"] if gas in dem[d_].gases) - set(term_nodes))
         out["gases"][gas] = g_out
     return out
 
@@ -198,7 +252,8 @@ def calculate(state, plan, net, sizing=None):
 def _lbl(n):
     if n == ("SRC",):
         return "SOURCE"
-    return f"{n[0]}:{n[1][0]:.2f},{n[1][1]:.2f}"
+    suffix = f" outlet {n[2]}" if len(n) == 3 else ""
+    return f"{n[0]}:{n[1][0]:.2f},{n[1][1]:.2f}{suffix}"
 
 
 def _count(ds, dem):
@@ -280,65 +335,129 @@ def _size(gas, T, rows, sec_of_node, term_nodes, project, g_out, root, sizing=No
     g_out["limit"], g_out["unit"] = lim.get("value"), lim.get("unit")
     paths = {d_: _path_rows(T, sec_of_node, tn) for d_, tn in term_nodes.items()}
     _apply_rule_minimums(gas, rows, paths, sec_of_node, sizing, beds, sizes, dmin, g_out)
-    children = defaultdict(list)
-    for r in rows:
-        if r["_start"] in sec_of_node:
-            children[id(sec_of_node[r["_start"]])].append(r)
-
-    def drop(r):
-        if r["flow_lpm"] <= 0 or r["design_m"] <= 0:
+    # A section that cannot be evaluated must not turn into a zero-loss link.
+    # Invalid lengths cannot be repaired by upsizing. Flow outside the current
+    # column, in contrast, can often be served by the next diameter.
+    def evaluate(r):
+        r["table_warnings"] = []
+        r["table_error"] = None
+        if r["flow_lpm"] is None:
+            return None, None
+        if r["flow_lpm"] == 0 or r["design_m"] == 0:
             return 0.0, True
-        res = PR.segment_drop(system, r["diameter_mm"], r["design_m"], r["flow_lpm"], project=project)
-        return (res["drop"] if res["ok"] else math.inf), res["ok"]
+        try:
+            res = PR.segment_drop(system, r["diameter_mm"], r["design_m"], r["flow_lpm"], project=project)
+        except (KeyError, ValueError) as exc:
+            r["table_error"] = str(exc)
+            return None, False
+        r["table_warnings"] = list(res.get("warnings") or [])
+        return res["drop"] if res["ok"] else None, res["ok"]
 
-    for _ in range(4000):
-        for r in rows:
-            r["drop"], r["table_ok"] = drop(r)
-        totals = {d_: sum(r["drop"] for r in p) for d_, p in paths.items()}
-        worst = max(totals.items(), key=lambda kv: (kv[1], kv[0])) if totals else None
-        bad = [r for r in rows if not r["table_ok"]]
-        # engine 4.0: the section to enlarge is chosen among those that can still grow (a section already at the
-        # largest table diameter cannot help); the order among them is unchanged. Stop only when none can grow.
-        can_grow = lambda r: r["diameter_mm"] < sizes[-1]
-        target, stuck = None, None
-        if bad:
-            cand = [r for r in bad if can_grow(r)]
-            if cand:
-                target = max(cand, key=lambda r: (r["flow_lpm"], r["id"]))
-            else:
-                stuck = max(bad, key=lambda r: (r["flow_lpm"], r["id"]))
-        elif worst and lim.get("value") is not None and worst[1] > lim["value"]:
-            steep = lambda r: (r["drop"] / max(r["design_m"], 1e-9), r["id"])
-            cand = [r for r in paths[worst[0]] if can_grow(r)]
-            if cand:
-                target = max(cand, key=steep)
-            else:
-                stuck = max(paths[worst[0]], key=steep)
-        if stuck is not None:
-            g_out.setdefault("sizing_failures", []).append(f"{stuck['id']}: largest table diameter still insufficient "
-                                                           f"(every section that could help is at {sizes[-1]} mm)")
-            break
+    limit = g_out["limit"]
+    # Each pass increases at least one diameter strictly, up to the finite
+    # table maximum. An impossible path does not stop other branches sizing.
+    dirty = list(rows)
+    failures = {}
+    while dirty:
+        for r in dirty:
+            r["drop_exact"], r["table_ok"] = evaluate(r)
+        dirty = []
+        growable = [r for r in rows if r["table_ok"] is False and not r["table_error"]
+                    and r["diameter_mm"] < sizes[-1]]
+        target = max(growable, key=lambda r: (r["flow_lpm"], r["id"]), default=None)
+        if target is None and limit is not None:
+            worst = None
+            for d, path in paths.items():
+                if not path or any(r["drop_exact"] is None for r in path):
+                    continue
+                total = math.fsum(r["drop_exact"] for r in path)
+                if total <= limit + 1e-9:
+                    continue
+                candidates = [r for r in path if r["diameter_mm"] < sizes[-1]]
+                if not candidates:
+                    failures[d] = f"{d}: largest table diameter still insufficient (all sections at {sizes[-1]} mm)"
+                    continue
+                if worst is None or (total, d) > worst:
+                    worst = (total, d)
+                    target = max(candidates, key=lambda r: (r["drop_exact"] / max(r["design_m"], 1e-9), r["id"]))
         if target is None:
             break
-        bigger = [s for s in sizes if s > target["diameter_mm"]]
-        target["diameter_mm"] = bigger[0]
-        # never narrower toward the source: propagate up the chain
+        target["diameter_mm"] = next(d for d in sizes if d > target["diameter_mm"])
+        dirty.append(target)
+        # A parent is never narrower than a child.
         node = target["_start"]
-        dmin_up = target["diameter_mm"]
         while node in sec_of_node:
             up = sec_of_node[node]
-            if up["diameter_mm"] < dmin_up:
-                up["diameter_mm"] = dmin_up
-            dmin_up = up["diameter_mm"]
+            if up["diameter_mm"] >= target["diameter_mm"]:
+                break
+            up["diameter_mm"] = target["diameter_mm"]
+            dirty.append(up)
             node = up["_start"]
+
     for r in rows:
-        r["drop"] = None if r["drop"] == math.inf else round(r["drop"], 4)
-    for d_, p in sorted(paths.items()):
-        tot = sum((r["drop"] or 0) for r in p) if all(r["drop"] is not None for r in p) else None
-        g_out["terminals"].append({"demand": d_, "rows": [r["id"] for r in reversed(p)], "total": None if tot is None else round(tot, 4),
-                                   "length_m": round(sum(r["design_m"] for r in p), 1),
-                                   "within_limit": None if tot is None or lim.get("value") is None else tot <= lim["value"] + 1e-9})
+        if r["table_ok"] is False:
+            reason = r["table_error"] or f"largest table diameter still insufficient ({sizes[-1]} mm)"
+            g_out.setdefault("sizing_failures", []).append(f"{r['id']}: {reason}")
+        if r["drop_exact"] is None:
+            r["diameter_mm"] = None
+        r["drop"] = None if r["drop_exact"] is None else round(r["drop_exact"], 4)
+    if failures:
+        g_out.setdefault("sizing_failures", []).extend(failures[d] for d in sorted(failures))
+
+    incomplete = set()
+    source_reason = "provisional source, plant-to-riser loss not established"
+    lower_bound_reasons = {source_reason}
+    if g_out.get("unconnected"):
+        incomplete.add("No source path for " + ", ".join(g_out["unconnected"]))
+    for d, path in sorted(paths.items()):
+        reasons = []
+        rooted = bool(path) and path[-1]["_start"] == root
+        if not rooted:
+            reasons.append("no complete path to the source")
+        if g_out.get("source_provisional"):
+            reasons.append(source_reason)
+        if limit is None or g_out["unit"] != table["loss_levels_alt"]["unit"]:
+            reasons.append("no matching pressure limit and unit")
+        for r in path:
+            if r["flow_lpm"] is None:
+                reasons.append(f"{r['id']}: unknown flow")
+            elif r["drop_exact"] is None:
+                reasons.append(f"{r['id']}: " + (r["table_error"] or "no valid pressure-table loss"))
+            if r.get("length_basis"):
+                reason = f"{r['id']}: {r['length_basis']}"
+                reasons.append(reason)
+                lower_bound_reasons.add(reason)
+            reasons.extend(f"{r['id']}: {msg}" for msg in r["table_warnings"])
+        if rooted and not any(r["flow_lpm"] is not None and r["flow_lpm"] > 0 and r["design_m"] > 0 for r in path):
+            reasons.append("no positive-length loaded section")
+        exact = (math.fsum(r["drop_exact"] for r in path)
+                 if rooted and all(r["drop_exact"] is not None for r in path) else None)
+        within = None if reasons or exact is None else exact <= limit + 1e-9
+        # An omitted supply segment cannot reduce the loss already established
+        # on a fully quantified downstream path. Never infer a pass from it.
+        if reasons == [source_reason] and exact is not None and exact > limit + 1e-9:
+            within = False
+        total = None if exact is None else round(exact, 4)
+        if within is False and total <= limit:
+            total = exact  # Keep a failing value visibly above the limit.
+        incomplete.update(reasons)
+        g_out["terminals"].append({"demand": d, "rows": [r["id"] for r in reversed(path)],
+                                   "total": total, "total_exact": exact,
+                                   "length_m": round(math.fsum(r["design_m"] for r in path), 1) if rooted else None,
+                                   "within_limit": within, "not_judged_because": reasons})
     if g_out["terminals"]:
-        idx = max(g_out["terminals"], key=lambda t: (t["length_m"], t["total"] or 0, t["demand"]))
-        g_out["index_path"] = idx
-        g_out["worst_path"] = max(g_out["terminals"], key=lambda t: ((t["total"] or 0), t["demand"]))
+        def loss(t):
+            return t["total_exact"] if t["total_exact"] is not None else -1
+        g_out["index_path"] = max(g_out["terminals"], key=lambda t: (t["length_m"] or 0, loss(t), t["demand"]))
+        # Never let an unknown or provisional total hide an established failure.
+        g_out["worst_path"] = max(g_out["terminals"], key=lambda t: (t["within_limit"] is False, loss(t), t["demand"]))
+    else:
+        incomplete.add("no connected terminal path")
+    g_out["not_judged_because"] = sorted(incomplete)
+    g_out["pressure_state"] = "incomplete" if incomplete else "complete"
+    lower_bound_only = (bool(incomplete) and incomplete <= lower_bound_reasons
+                        and limit is not None and not g_out.get("sizing_failures")
+                        and all(t["total_exact"] is not None and t["total_exact"] <= limit + 1e-9
+                                for t in g_out["terminals"]))
+    g_out["pressure_scope_only"] = lower_bound_only and incomplete == {source_reason}
+    g_out["pressure_lower_bound_only"] = lower_bound_only

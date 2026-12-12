@@ -357,9 +357,10 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                                      f"({'under ' + format(dp['min_ask_m'], 'g') + ' m in all' if metres < dp['min_ask_m'] else 'they reach ' + str(reached) + ' placed unit(s)'}): "
                                      "they are left out of the wall reading and nothing is asked."})
         elif a == "route_anew":
+            basis = "ASSUMED. " if answers.get("_assumed_drawn_pipes") else ""
             items.append({"code": "L-DRAWN-PIPES", "level": "confirm",
-                          "message": f"The drawing already has pipes ({gases}; they reach {reached} placed units). As you answered, they are ignored and the "
-                                     "pipes are routed anew: the drawn pipes are not in the calculation."})
+                          "message": f"{basis}The drawing already has pipes ({gases}, reaching {reached} placed units). "
+                                     "The existing pipes are ignored in this calculation. A new network is routed."})
         elif a in ("calculation_only", "stop"):
             stop = {"answer": a, "reason": ("The drawing already has pipes and you chose to calculate them as drawn: nothing is routed here. "
                                             "Open the drawing with the \"Calculation only\" button on the home page." if a == "calculation_only"
@@ -388,6 +389,11 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
     found = []
     asked, unknown, plant, off_floor = {}, {}, {}, {}
     for r in recognised:
+        if r.get("reading_issue"):
+            items.append({"code": "L-BLOCK-UNREADABLE", "level": "fix", "where_m": _m(r["xy"], f),
+                          "floor": names.get(floor_of(r["xy"])), "handle": r["handle"],
+                          "message": f"{r['name']} ({r['handle']}) could not be fully read. {r['reading_issue']}."})
+            continue
         block, ev = r["block"], r["evidence"]
         clues = r.get("gas_clues") or []
         if not block and not r["question"]:
@@ -432,13 +438,18 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         rs = asked[name]
         r0 = rs[0]
         fid = first_floor(rs)
-        cands = r0["question"]["candidates"]
-        cards.append(_card("legend_block", fid, [{"key": name, "inserts": len(rs), "reason": r0["question"]["reason"], "floors": per_floor(rs)}],
+        cands = list(dict.fromkeys(c for r in rs for c in r["question"]["candidates"]))
+        reason = " / ".join(dict.fromkeys(r["question"]["reason"] for r in rs))
+        signatures = sorted({r["fingerprint_id"] for r in rs if r.get("fingerprint_id")})
+        cards.append(_card("legend_block", fid, [{"key": name, "inserts": len(rs), "reason": reason, "floors": per_floor(rs)}],
                            {"floor": fid, "bbox": _bbox_of([r0["bbox"]], 1.5 / f), "marks": marks_of(rs, fid, name)[1], "regions": []},
                            [{"value": c, "text": c} for c in cands] + [{"value": "none", "text": "not a standard block"}],
                            {name: r0["suggested"]} if r0.get("suggested") in cands else None,
                            {"answer": "none", "note": "not read as a standard block; listed"},
-                           {"candidates": cands, "reason": r0["question"]["reason"], "block_name": library.norm_name(name)}, len(rs)))
+                           {"candidates": cands, "reason": reason, "block_name": library.norm_name(name),
+                            "fingerprints": signatures,
+                            "size_ratios": sorted({r.get("size_ratio") for r in rs if r.get("size_ratio") is not None})}, len(rs)))
+        cards[-1]["signature"]["reusable"] = len(signatures) == 1 and all(r.get("fingerprint_id") for r in rs)
     for name in sorted(unknown):
         rs = unknown[name]
         fid = first_floor(rs)
@@ -447,7 +458,8 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
         role = rs[0].get("role_by_name")
         near = rs[0].get("nearest") or []
         ranked = {n["block"] for n in near}
-        fpid = rs[0].get("fingerprint_id")
+        fingerprints = {r.get("fingerprint_id") for r in rs}
+        fpid = next(iter(fingerprints)) if len(fingerprints) == 1 else None
         cards.append(_card("unknown_block", fid,
                            [{"key": name, "inserts": len(rs), "clues": clues, "role_by_name": role, "floors": per_floor(rs), "nearest": near,
                              "layers": sorted({r["layer"] for r in rs})}],
@@ -880,7 +892,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                 items.append({"code": "L-VISUAL-RISER", "level": "look", "floor": fl.name, "where_m": vr.get("point_m"),
                               "message": f"{fl.name}: the riser point of the visual reading is not offered: {got_v['reason']}."})
         gopt = None
-        if guess and not uniq:                              # 5.2: a riser is guessed, ASSUMED, and offered as the suggestion
+        if guess and (not uniq or (vopt and len(uniq) == 1)):  # a visual point alone needs an independent fallback
             gxy, gbasis = guess_riser(state, fl.id, found, lib, conf, f)
             if gxy is not None:
                 gopt = {"value": "g", "text": gbasis, "xy_m": _m(gxy, f), "assumed": True}
@@ -1042,7 +1054,7 @@ def propose(state, recognised, answers, legend=None, frames=None, pendant_rule=N
                    "rooms": sorted({u["room_label"] for u in g}), "gases": gases, "block": pick["name"] if pick else None,
                    "block_basis": "the box with exactly these gases" if exact else ("the smallest box that holds these gases" if larger else "no box of the legend holds these gases"),
                    "xy": best[1] if best else None, "id": f"V-{fl.id}-{gi + 1}", "accepted": False, "units_without_services": unknown,
-                   "box_gases": in_box, "gases_past_box": past}
+                   "box_gases": in_box, "gases_past_box": past, "drawn": False, "handle": None}
             if box_assumed:
                 rec["assumed_place"] = box_assumed
                 items.append({"code": "L-ASSUMED-BOX", "level": "look", "floor": fl.name, "where_m": _m(best[1], f),

@@ -1,4 +1,11 @@
-# MedGas-Takeoff 0.1 (round 2)
+# MedGas-Takeoff 0.1.1
+
+Summary checks all paths for a gas. Inspect the per-terminal paths, the longest run and the worst pressure loss separately.
+Written diameters stay in force until an explicit choice for that row of this drawing. The drawing digest and
+target identity constrain answer reuse. Supply hospital_beds as a positive integer when known. An inferred count
+is not confirmation. Riser pairing requires two-axis registration. Review inferred title-only alignment, unresolved
+links and diameter conflicts before accepting results.
+
 
 Reads a hospital DXF whose medical-gas pipes are already drawn in full by the engineer (one layer per gas) and
 calculates flow and pressure drop on that network. It draws nothing and never writes to the input drawing.
