@@ -78,7 +78,8 @@ const settingsFile = () => path.join(dataDir(), 'settings.json');
 const keyFile = () => path.join(dataDir(), 'agent-key.bin');
 function getSettings() {
   const s = readJson(settingsFile(), {});
-  return { model: s.model || MODELS[0], defaultBundle: s.defaultBundle || null, rulesAcknowledged: s.rulesAcknowledged || {} };
+  // visualReading: the AI reading of each floor picture in a legend draw (slow, many tokens): off unless the engineer turns it on
+  return { model: s.model || MODELS[0], defaultBundle: s.defaultBundle || null, rulesAcknowledged: s.rulesAcknowledged || {}, visualReading: s.visualReading === true };
 }
 function setSettings(patch) { const s = Object.assign(getSettings(), patch); writeJson(settingsFile(), s); return s; }
 function canStoreKey() { try { return safeStorage.isEncryptionAvailable(); } catch (e) { return false; } }
@@ -391,6 +392,7 @@ async function startJob({ projectId, kind, stage, fromRunId, editRunId, editedPa
     stage: meta.stage, from_run: kind === 'questions' ? fromOut : null, answers: answersCopy, decisions_from: decisionsOut,
     ...DEC.specExtras(p, kind) };      // task Z: the 4.1 rules the engineer declined (exclude all) for this project
   if (legend) { spec.mode = 'legend'; spec.learning_store = learningFile(); spec.learning_key = projectId; }   // the store counts a project once
+  if (legend) { spec.visual_reading = s.visualReading === true; meta.visual_reading = spec.visual_reading; }   // the setting: off unless turned on
   // a legend project is checked in legend terms (standard blocks, questions to come), never as a marked drawing
   if (kind === 'check' && legendRun(p, b)) spec.mode = 'legend';
   const specFile = path.join(runDir, 'spec.json');
@@ -769,6 +771,7 @@ function handlers() {
     if (patch && typeof patch.model === 'string' && /^[A-Za-z0-9_.\-]{3,80}$/.test(patch.model)) clean.model = patch.model;
     if (patch && patch.defaultBundle && safeId(patch.defaultBundle.name) && safeId(patch.defaultBundle.version)) clean.defaultBundle = { name: patch.defaultBundle.name, version: patch.defaultBundle.version };
     if (patch && patch.rulesAcknowledged && typeof patch.rulesAcknowledged === 'object') clean.rulesAcknowledged = patch.rulesAcknowledged;
+    if (patch && typeof patch.visualReading === 'boolean') clean.visualReading = patch.visualReading;
     return setSettings(clean);
   });
   ipcMain.handle('key:set', async (e, key) => saveKey(key));

@@ -564,7 +564,7 @@
       missing: Array.isArray(i.missing) ? i.missing.slice() : [], reason: i.reason ? causeOf(i.reason) : (arabic() && i.message_ar ? i.message_ar : (i.message || '')), level: i.level || 'fix',
       code: i.code || '', where: Array.isArray(i.where_m) ? i.where_m.slice() : null }));
     const vr = L.visual_reading || null;
-    const visual = vr && vr.status === 'not run' ? (/no API key|no engineering provider/i.test(String(vr.reason || '')) ? tr('القراءة البصرية لم تُشغَّل: لا مفتاح API.') : tr('القراءة البصرية لم تُشغَّل.'))
+    const visual = vr && vr.status === 'not run' ? (/switched off/i.test(String(vr.reason || '')) ? tr('القراءة البصرية مطفأة (من الإعدادات).') : /no API key|no engineering provider/i.test(String(vr.reason || '')) ? tr('القراءة البصرية لم تُشغَّل: لا مفتاح API.') : tr('القراءة البصرية لم تُشغَّل.'))
       : vr && vr.status === 'run' ? tr('شُغّلت القراءة البصرية: اقتراحاتها معلَّمة في الأسئلة ولا يُستعمل منها شيء بلا جوابك.') : '';
     // engine 5.2: the units by route level (strict rules, through rooms, through a wall, direct line, no pipe) and the one round
     const rl = L.route_levels && typeof L.route_levels === 'object' ? L.route_levels : null;

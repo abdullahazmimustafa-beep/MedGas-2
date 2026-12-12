@@ -239,6 +239,11 @@
       group(tr('الـ agent'), tr('يُستعمل في «الأسئلة» و«الرسم والحساب»، وفي «إكمال الوصل» للرسمة المعلَّمة. المفتاح يُخزَّن مشفّرًا في خزنة النظام ولا يُكتب في أي ملف نتائج أو سجل أو تقرير.'),
         h('div', { class: 'row' }, h('label', {}, tr('مفتاح API')), key, saveKeyBtn, keyState, s.hasKey ? h('button', { class: 'danger', onclick: async () => { await api.clearKey(); toast(tr('حُذف المفتاح.')); go('settings'); } }, tr('احذف المفتاح')) : null),
         h('div', { class: 'row' }, h('label', {}, tr('النموذج')), model, h('button', { onclick: async () => { await api.setSettings({ model: model.value }); toast(tr('حُفظ النموذج.')); } }, tr('احفظ النموذج'))),
+        h('div', { class: 'row' }, h('input', { type: 'checkbox', id: 'visualReading', checked: !!s.visualReading, onchange: async (ev) => {
+          const on = !!ev.currentTarget.checked; state.settings = Object.assign({}, state.settings, await api.setSettings({ visualReading: on }));
+          toast(on ? tr('شُغّلت القراءة البصرية للطوابق.') : tr('أُطفئت القراءة البصرية للطوابق.')); } }),
+          h('label', { for: 'visualReading' }, tr('القراءة البصرية للطوابق (تجريبية، مطفأة افتراضيًا)'))),
+        h('p', { class: 'muted small' }, tr('عند تشغيلها يرسل «الرسم والحساب» صورة كل طابق وبياناته إلى الـ AI agent قبل صفحة الأسئلة. بطيئة (دقائق لكل طابق) وتستهلك رصيد API كبيرًا. وهي مطفأة، تأتي الأسئلة من قراءة التطبيق نفسه دون إنترنت.')),
         h('div', { class: 'netinfo' }, h('span', { class: 'i', 'aria-hidden': 'true' }, 'i'), h('div', {}, h('b', {}, tr('متى يحتاج التطبيق الإنترنت؟')),
           h('p', {}, tr('ثلاث خطوات فقط تستعمل الـ AI agent عند حفظ مفتاح: «الأسئلة» (تسمية الغرف غير المسمّاة من صورها)، وقراءة الرموز غير المقروءة في «الرسم والحساب»، و«إكمال الوصل» (للرسمة المعلَّمة). تحتاج إنترنت وتستهلك قليلًا من رصيد API. بقية الخطوات تعمل دون إنترنت.'))))),
       group(tr('التحديثات'), tr('زر واحد ينزّل الحزم الجديدة وينصّبها بجانب القديمة بعد مطابقة بصمتها، ويخبرك إن صدر إصدار أحدث من التطبيق.'),

@@ -84,6 +84,8 @@ def _draw(spec, out):
     proj = {k: list(spec[k]) for k in ("assumptions_off", "proposals_accepted") if spec.get(k)}   # engine 4.1: his decisions
     if extra.get("mode") == "legend" and spec.get("learning_key"):
         proj["learning_key"] = str(spec["learning_key"])   # engine 5.0: learned answers are counted once per project, not per round
+    if extra.get("mode") == "legend" and isinstance(spec.get("visual_reading"), bool):
+        proj["visual_reading"] = spec["visual_reading"]    # the application's setting: off unless the engineer turned it on
     if proj and "project" in have:
         extra["project"] = proj
     src = spec.get("decisions_from")

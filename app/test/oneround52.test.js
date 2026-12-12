@@ -42,7 +42,7 @@ test('the feed lists 5.2 as a normal (not experimental) engine for app 2.0.0-alp
   assert.notStrictEqual(e.experimental, true);
   assert.strictEqual(e.file, 'bundles/medgas-architect-v5.2.zip');
   assert.strictEqual(e.min_app, '2.0.0-alpha.9');
-  assert.strictEqual(feed.app.latest, '2.0.0-alpha.9');
+  assert.strictEqual(feed.app.latest, '2.0.0-alpha.12');
   assert.ok(fs.existsSync(path.join(__dirname, '..', '..', e.file)));
   for (const v of ['5.0', '5.1']) assert.ok(fs.existsSync(path.join(__dirname, '..', '..', `bundles/medgas-architect-v${v}.zip`)), v);
 });
