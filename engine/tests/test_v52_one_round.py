@@ -55,9 +55,10 @@ def test_the_page_starts_with_the_blocks_after_the_pipes_already_drawn():       
     assert [c["id"] for c in asked] == ["c", "a"] and [c["id"] for c in rest] == ["b"]
 
 
-def test_no_kind_of_question_takes_the_whole_page():
-    # 5.3: thirty uncertain sheet frames (no suggestion) and a few block, corridor and riser cards: every kind is on the
-    # page, the blocks come first, and within a kind the card that gates most units comes first
+def test_only_the_questions_that_change_the_result_most_are_asked_and_no_kind_takes_the_page():
+    # 5.3 (owner, 2026-12-12 23:20 and 23:45): thirty uncertain sheet frames, block cards, a corridor, a riser and a valve
+    # box card: only the block kinds and the riser are asked (BG.ASK_KINDS), the blocks first, each kind in turn, the card
+    # that gates most units first; corridors, valve boxes and sheet frames take their default
     def card(i, kind, floor="F1", sug=True, **sub):
         return {"id": f"{kind}-{i:02d}", "kind": kind, "floor": floor, "subjects": [dict({"key": f"{kind}{i}"}, **sub)],
                 "suggestion": {"answers": {}} if sug else None, "signature": {"evidence": {"k": f"{kind}{i}"}}}
@@ -65,15 +66,15 @@ def test_no_kind_of_question_takes_the_whole_page():
     cs += [card(i, "room_block", rooms=i + 1) for i in range(4)] + [card(i, "unknown_block", inserts=5 - i) for i in range(4)]
     cs += [card(0, "corridors"), card(0, "riser"), card(0, "valve_box", units=3)]
     R = {"units": [{"id": f"U{i}", "floor": "F1"} for i in range(9)], "proposed_units": []}
-    asked, rest = BG.select({c["id"]: c for c in cs}, R, budget=12)
-    kinds = [c["kind"] for c in asked]
-    assert len(asked) == 12 and len(rest) == len(cs) - 12
-    assert kinds[:6] == ["room_block"] * 3 + ["unknown_block"] * 3, kinds        # three turns: one card of each kind per turn
-    assert {"corridors", "riser", "valve_box"} <= set(kinds) and kinds.count("sheet_frame") == 3, kinds
-    assert [c["id"] for c in asked[:3]] == ["room_block-03", "room_block-02", "room_block-01"]
-    assert kinds == sorted(kinds, key=BG.PAGE_ORDER.index)
-    again, _ = BG.select({c["id"]: c for c in reversed(cs)}, R, budget=12)
+    asked, rest = BG.select({c["id"]: c for c in cs}, R, budget=5)
+    assert [c["id"] for c in asked] == ["room_block-03", "room_block-02", "unknown_block-00", "unknown_block-01", "riser-00"]
+    assert len(rest) == len(cs) - 5 and {"corridors", "valve_box", "sheet_frame"} <= {c["kind"] for c in rest}
+    wide, rest = BG.select({c["id"]: c for c in cs}, R, budget=50)
+    assert [c["kind"] for c in wide] == ["room_block"] * 4 + ["unknown_block"] * 4 + ["riser"]
+    assert {c["kind"] for c in rest} == {"corridors", "valve_box", "sheet_frame"} and len(rest) == 32
+    again, _ = BG.select({c["id"]: c for c in reversed(cs)}, R, budget=5)
     assert [c["id"] for c in again] == [c["id"] for c in asked], "the page does not depend on the order the cards were found in"
+    assert BG.BUDGET == 10
 
 
 def test_after_the_round_nothing_is_asked_again_and_every_unit_has_a_pipe():
@@ -146,12 +147,13 @@ def test_the_52_bundle_ships_the_budget_and_the_version(tmp_path):
     engine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     sys.path.insert(0, os.path.join(engine, "tools"))
     from build_bundle import build_bundle
-    assert open(os.path.join(engine, "VERSION")).read().strip() == "5.2"
+    v = open(os.path.join(engine, "VERSION")).read().strip()
+    assert v in ("5.2", "5.3")                     # 5.3 keeps the one round of 5.2 (page order and speed only)
     build_bundle(engine, tmp_path / "b.zip")
     names = zipfile.ZipFile(tmp_path / "b.zip").namelist()
-    assert "medgas-architect-v5.2/medgas_architect/plan/budget.py" in names
+    assert f"medgas-architect-v{v}/medgas_architect/plan/budget.py" in names
     from medgas_architect.pipeline import VERSION
-    assert VERSION == "MedGas-Architect 5.2"
+    assert VERSION == f"MedGas-Architect {v}"
 
 
 def test_a_card_without_a_suggestion_takes_its_first_option_and_a_riser_answered_none_is_guessed():

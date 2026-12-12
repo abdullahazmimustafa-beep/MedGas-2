@@ -99,7 +99,7 @@ def test_a_drawn_network_is_stated_at_the_check_and_stops_the_run_at_the_enginee
     af.write_text(json.dumps({"format": "medgas-answers/1.0", "legend": {"drawn_pipes": {"drawing": "route_anew"}}}))
     r = run_job(p, str(tmp_path / "o2"), unit="m", mode="legend", project=PROJECT, answers_file=str(af))
     kinds = [c["kind"] for c in json.loads((tmp_path / "o2" / "questions.json").read_text())["cards"]]
-    assert "drawn_pipes" not in kinds and "corridors" in kinds                   # the ordinary questions follow
+    assert "drawn_pipes" not in kinds and "room_block" in kinds                  # the ordinary questions follow (5.3: corridors are not asked)
 
 
 def _sheet_and_detail(doc, pipes=False):

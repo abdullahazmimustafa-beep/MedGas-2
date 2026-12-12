@@ -1,9 +1,14 @@
 # Changelog
 
 ## 5.3
-Engine 5.3 is a new bundle beside 5.2 (kept as released). Owner, 2026-12-12 23:20: the app must start by proposing the
+Engine 5.3 is a new bundle beside 5.2 (kept as released). Owner, 2026-12-12 23:20 and 23:45: the app must start by proposing the
 blocks; the check and the reading took too long.
 
+- **Few questions, only those that change the result most** (owner, 2026-12-12 23:45; `plan/budget.py` `ASK_KINDS`,
+  `BUDGET` 10, was 25). Asked: pipes already drawn, the standard block of a room kind, an unclear block, a look-alike
+  block, the riser of a floor, a part drawn outside a floor (its blocks wait for the answer). Not asked: corridors (the engine's own reading is used), unit places and capacities,
+  valve boxes, sheet frames. They take their default, ASSUMED and listed, to be corrected at the edit
+  stage. `project["question_budget"]` still sets another number.
 - **The one page starts with the blocks, and no kind of question takes the whole page** (`plan/budget.py` `select`,
   `PAGE_ORDER`). In 5.2 the gatekeeper kinds came first and one of them could fill the page: on a three-floor test
   drawing all 25 questions were sheet frames (no suggestion) and the 39 block questions were never shown. Now the kinds

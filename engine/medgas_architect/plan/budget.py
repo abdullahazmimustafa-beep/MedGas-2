@@ -20,7 +20,12 @@ import json
 
 from . import proposals as PR
 
-BUDGET = 25                    # the owner's decision of 2026-12-12: one round, at most 25 questions
+BUDGET = 10                    # the owner, 2026-12-12 23:45: few questions (5.2: 25), only those that change the result most
+# 5.3 (owner, 2026-12-12 23:45): the kinds worth the engineer's time: what decides the kind of a block and where the
+# pipes start. Corridors are the engine's own reading (not asked); places, capacities, valve boxes and sheet
+# frames take their default. A floor part is asked: the blocks drawn in it wait for the answer. Everything not asked is
+# ASSUMED and listed, to be corrected at the edit stage.
+ASK_KINDS = ("drawn_pipes", "room_block", "unknown_block", "legend_block", "riser", "floor_part")
 # 5.3: the order of the kinds on the one page, and of their turns (``select``); a kind not named comes after, in card order
 PAGE_ORDER = ["drawn_pipes", "room_block", "unknown_block", "legend_block", "unit_place", "unit_capacity", "corridors", "riser",
               "valve_box", "valve_box_place", "floor_part", "sheet_frame"]
@@ -129,8 +134,10 @@ def select(seen, R, budget=BUDGET, answered=None):
     kinds are served in turn in ``PAGE_ORDER`` (pipes already drawn, then the blocks: the standard block of a room kind,
     an unclear block, a look-alike, the place and the capacity of a unit; then corridors, risers, valve boxes; floor
     parts and sheet frames last), one card of each kind per turn, the card that gates most units first, until the
-    budget is spent. The page lists the chosen cards kind by kind in the same order."""
+    budget is spent. The page lists the chosen cards kind by kind in the same order. Only the kinds of ``ASK_KINDS`` are
+    asked; the other candidates are in ``rest`` with their defaults."""
     cards = [c for c in seen.values() if not (answered and c["id"] in answered)]
+    every, cards = cards, [c for c in cards if c["kind"] in ASK_KINDS]
     rank = {k: i for i, k in enumerate(PAGE_ORDER)}
     kind_rank = lambda k: rank.get(k, len(PAGE_ORDER) + (PR.CARD_ORDER.index(k) if k in PR.CARD_ORDER else 99))
     key = lambda c: (-units_gated(c, R), 0 if not c.get("suggestion") else 1, c["id"])
@@ -158,4 +165,4 @@ def select(seen, R, budget=BUDGET, answered=None):
         if rep:
             c["repeats"] = [r["id"] for r in rep]
     ids = {c["id"] for c in asked}
-    return asked, [c for c in cards if c["id"] not in ids]
+    return asked, [c for c in every if c["id"] not in ids]
