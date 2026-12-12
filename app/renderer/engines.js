@@ -2,7 +2,7 @@
 // process and under `node --test`.
 //  - The update feed may mark an engine entry "experimental" (updates.json). The app keeps those flags from the last feed
 //    it read (flagsFromFeed) and adds them to the installed engines it lists (withFlags).
-//  - The default engine is defined by the app itself (APP_DEFAULT, owner's decision of 2026-12-12: engine 5.2), never by
+//  - The default engine is defined by the app itself (APP_DEFAULT: engine 5.3, which replaces 5.2, the owner's decision of 2026-12-12), never by
 //    the update feed. A default the engineer saved is kept, unless it is an experimental engine a newer engine of the same
 //    name replaces (5.0, 5.1 -> 5.2). With the app's default not installed: the newest installed engine that is not
 //    experimental, by the feed's flag or by the app's own list (APP_EXPERIMENTAL).
@@ -11,7 +11,9 @@
 'use strict';
 (function (root) {
   const key = (name, version) => `${name}@${version}`;
-  const APP_DEFAULT = { name: 'medgas-architect', version: '5.2' };
+  const APP_DEFAULT = { name: 'medgas-architect', version: '5.3' };
+  // engines the app's default replaces: a default saved on one of them gives way to it (5.3 is 5.2 with a better question page)
+  const APP_SUPERSEDED = { 'medgas-architect': ['5.2', '5.2.1'] };
   const APP_EXPERIMENTAL = { 'medgas-architect': ['5.0', '5.1'] };       // known to the app, whatever the feed says
   function flagsFromFeed(feed) {
     const out = {};
@@ -33,11 +35,11 @@
   function pickDefault(list, saved) {
     list = list || [];
     const s = saved && list.find((b) => b.name === saved.name && b.version === saved.version);
-    const replaced = (b) => b.experimental && list.some((x) => x.name === b.name && cmp(x.version, b.version) > 0);
+    const replaced = (b) => (b.experimental && list.some((x) => x.name === b.name && cmp(x.version, b.version) > 0))
+      || ((APP_SUPERSEDED[b.name] || []).includes(String(b.version)) && list.some((x) => x.name === APP_DEFAULT.name && x.version === APP_DEFAULT.version));
     if (s && !replaced(s)) return s;
     const app = list.find((b) => b.name === APP_DEFAULT.name && b.version === APP_DEFAULT.version);
     if (app) return app;
-    if (s) return s;
     const stable = list.filter((b) => !b.experimental);
     return stable[stable.length - 1] || list[list.length - 1] || null;
   }

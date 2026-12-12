@@ -43,7 +43,7 @@ def test_the_budget_caps_the_page_and_the_rest_is_assumed():
     assert stage["one_round"]["will_assume"], "the questions not asked are listed with the default they will take"
 
 
-def test_the_order_puts_the_cards_that_gate_most_units_first():
+def test_the_page_starts_with_the_blocks_after_the_pipes_already_drawn():        # 5.3 (owner, 2026-12-12 23:20)
     cards = {"a": {"id": "a", "kind": "room_block", "floor": "F1", "subjects": [{"key": "ward", "rooms": 3, "positions_drawn": 6}],
                    "suggestion": {"answers": {}}, "signature": {"evidence": {"k": 1}}},
              "b": {"id": "b", "kind": "corridors", "floor": "F1", "subjects": [{"key": "F1|R1"}], "suggestion": {"answers": {}},
@@ -52,7 +52,28 @@ def test_the_order_puts_the_cards_that_gate_most_units_first():
                    "signature": {"evidence": {"k": 3}}}}
     R = {"units": [{"id": f"U{i}", "floor": "F1"} for i in range(9)], "proposed_units": []}
     asked, rest = BG.select(cards, R, budget=2)
-    assert [c["id"] for c in asked] == ["c", "b"] and [c["id"] for c in rest] == ["a"]
+    assert [c["id"] for c in asked] == ["c", "a"] and [c["id"] for c in rest] == ["b"]
+
+
+def test_no_kind_of_question_takes_the_whole_page():
+    # 5.3: thirty uncertain sheet frames (no suggestion) and a few block, corridor and riser cards: every kind is on the
+    # page, the blocks come first, and within a kind the card that gates most units comes first
+    def card(i, kind, floor="F1", sug=True, **sub):
+        return {"id": f"{kind}-{i:02d}", "kind": kind, "floor": floor, "subjects": [dict({"key": f"{kind}{i}"}, **sub)],
+                "suggestion": {"answers": {}} if sug else None, "signature": {"evidence": {"k": f"{kind}{i}"}}}
+    cs = [card(i, "sheet_frame", sug=False) for i in range(30)]
+    cs += [card(i, "room_block", rooms=i + 1) for i in range(4)] + [card(i, "unknown_block", inserts=5 - i) for i in range(4)]
+    cs += [card(0, "corridors"), card(0, "riser"), card(0, "valve_box", units=3)]
+    R = {"units": [{"id": f"U{i}", "floor": "F1"} for i in range(9)], "proposed_units": []}
+    asked, rest = BG.select({c["id"]: c for c in cs}, R, budget=12)
+    kinds = [c["kind"] for c in asked]
+    assert len(asked) == 12 and len(rest) == len(cs) - 12
+    assert kinds[:6] == ["room_block"] * 3 + ["unknown_block"] * 3, kinds        # three turns: one card of each kind per turn
+    assert {"corridors", "riser", "valve_box"} <= set(kinds) and kinds.count("sheet_frame") == 3, kinds
+    assert [c["id"] for c in asked[:3]] == ["room_block-03", "room_block-02", "room_block-01"]
+    assert kinds == sorted(kinds, key=BG.PAGE_ORDER.index)
+    again, _ = BG.select({c["id"]: c for c in reversed(cs)}, R, budget=12)
+    assert [c["id"] for c in again] == [c["id"] for c in asked], "the page does not depend on the order the cards were found in"
 
 
 def test_after_the_round_nothing_is_asked_again_and_every_unit_has_a_pipe():

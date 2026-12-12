@@ -10,9 +10,9 @@ boxes): later cards open only once earlier ones are answered, and the defaults a
 best guess of ``guess``; a card with neither (an uncertain sheet frame: kept as drawn) is listed and left as read.
 
 ``select`` scores each candidate by the units it gates (the units of its floor for corridors and risers, of its boxes
-for valve boxes, the inserts of a block, the rooms or units of a room kind) with the gatekeepers first (pipes already
-drawn, floor parts, sheet frames), merges exact repeats (same kind and evidence), and keeps the first ``budget``.
-Deterministic: the order is (tier, units gated, no suggestion first, card order, card id).
+for valve boxes, the inserts of a block, the rooms or units of a room kind), merges exact repeats (same kind and
+evidence), and serves the kinds in turn (``PAGE_ORDER``: the blocks first, sheet frames last) until ``budget`` is spent.
+Deterministic: within a kind the order is (units gated, no suggestion first, card id).
 """
 from __future__ import annotations
 
@@ -21,7 +21,9 @@ import json
 from . import proposals as PR
 
 BUDGET = 25                    # the owner's decision of 2026-12-12: one round, at most 25 questions
-TIER = {"drawn_pipes": 3, "floor_part": 2, "sheet_frame": 1}
+# 5.3: the order of the kinds on the one page, and of their turns (``select``); a kind not named comes after, in card order
+PAGE_ORDER = ["drawn_pipes", "room_block", "unknown_block", "legend_block", "unit_place", "unit_capacity", "corridors", "riser",
+              "valve_box", "valve_box_place", "floor_part", "sheet_frame"]
 
 
 def guess(card):
@@ -121,16 +123,35 @@ def units_gated(card, R):
 
 
 def select(seen, R, budget=BUDGET, answered=None):
-    """(asked, rest): the cards to ask (at most ``budget``, best first) and the others (their defaults are kept)."""
-    order = {k: i for i, k in enumerate(PR.CARD_ORDER)}
+    """(asked, rest): the cards to ask (at most ``budget``) and the others (their defaults are kept).
+
+    5.3 (owner, 2026-12-12 23:20): the page starts with the blocks and no kind of question takes the whole page. The
+    kinds are served in turn in ``PAGE_ORDER`` (pipes already drawn, then the blocks: the standard block of a room kind,
+    an unclear block, a look-alike, the place and the capacity of a unit; then corridors, risers, valve boxes; floor
+    parts and sheet frames last), one card of each kind per turn, the card that gates most units first, until the
+    budget is spent. The page lists the chosen cards kind by kind in the same order."""
     cards = [c for c in seen.values() if not (answered and c["id"] in answered)]
-    key = lambda c: (-TIER.get(c["kind"], 0), -units_gated(c, R), 0 if not c.get("suggestion") else 1, order.get(c["kind"], 99), c["id"])
+    rank = {k: i for i, k in enumerate(PAGE_ORDER)}
+    kind_rank = lambda k: rank.get(k, len(PAGE_ORDER) + (PR.CARD_ORDER.index(k) if k in PR.CARD_ORDER else 99))
+    key = lambda c: (-units_gated(c, R), 0 if not c.get("suggestion") else 1, c["id"])
     groups = {}
-    for c in sorted(cards, key=key):
+    for c in sorted(cards, key=lambda c: (kind_rank(c["kind"]),) + key(c)):
         g = (c["kind"], json.dumps(c["signature"].get("evidence"), sort_keys=True, default=str))
         groups.setdefault(g, []).append(c)
-    firsts = sorted((v[0] for v in groups.values()), key=key)
-    asked = firsts[:max(0, int(budget))]
+    by_kind = {}
+    for v in groups.values():
+        by_kind.setdefault(v[0]["kind"], []).append(v[0])
+    kinds = sorted(by_kind, key=kind_rank)
+    for k in kinds:
+        by_kind[k].sort(key=key)
+    asked, turn = [], 0
+    cap = max(0, int(budget))
+    while len(asked) < cap and any(turn < len(by_kind[k]) for k in kinds):
+        for k in kinds:
+            if turn < len(by_kind[k]) and len(asked) < cap:
+                asked.append(by_kind[k][turn])
+        turn += 1
+    asked.sort(key=lambda c: (kind_rank(c["kind"]),) + key(c))
     for c in asked:
         c["gates_units"] = units_gated(c, R)
         rep = groups[(c["kind"], json.dumps(c["signature"].get("evidence"), sort_keys=True, default=str))][1:]

@@ -1,5 +1,22 @@
 # Changelog
 
+## 5.3
+Engine 5.3 is a new bundle beside 5.2 (kept as released). Owner, 2026-12-12 23:20: the app must start by proposing the
+blocks; the check and the reading took too long.
+
+- **The one page starts with the blocks, and no kind of question takes the whole page** (`plan/budget.py` `select`,
+  `PAGE_ORDER`). In 5.2 the gatekeeper kinds came first and one of them could fill the page: on a three-floor test
+  drawing all 25 questions were sheet frames (no suggestion) and the 39 block questions were never shown. Now the kinds
+  are served in turn (pipes already drawn; the standard block of a room kind; an unclear block; a look-alike; the place
+  and capacity of a unit; corridors; risers; valve boxes; floor parts; sheet frames), one card of each kind per turn,
+  the card that gates most units first. What is not asked takes its default, ASSUMED, as before.
+- **Faster reading, same results.** The openings and corridor proposals of a floor do not depend on the answers but were
+  computed on every proposal round (6 times in one draw): now once per floor reading (`understand/corridors.py`
+  `_read_floor`). `rooms.oriented_extents` finds the distinct cell corners on one integer key instead of a row-wise
+  unique (same array, same hull). Measured on the three-floor test drawing (537 units, 2 cores): check 76 s to 15 s,
+  first draw 74 s to 14 s, draw after the page 120 s to 63 s; every output file identical to 5.2 before the page order
+  changed (34 files, 73,664 workbook cells).
+
 ## 5.2
 Engine 5.2 is a new bundle beside 5.0 and 5.1 (both kept as released). Design: amendment "engine 5.2: one round, always
 draw" at the end of `docs/superpowers/specs/2026-12-11-engine-5.0-design.md`. Owner's decision of 2026-12-12 04:27, after
